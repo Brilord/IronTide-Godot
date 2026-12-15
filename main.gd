@@ -6,6 +6,10 @@ const FIELD = 2600.0
 const SEA = 330.0
 const MAX_STAGE = 100
 const EXP = preload("res://expansion.gd")
+const HARBOR = preload("res://harbor.gd")
+const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET"]
+const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor"]
+const SQUADRONS = [[0,1],[0,2,6],[1,3,9],[2,4,7],[1,5,8],[3,4,9]]
 signal survival_done(waves: int)
 var survival = false
 var wave_number = 1
@@ -62,6 +66,12 @@ var difficulty_button: Button
 var elapsed = 0.0
 var enemy_timer = 4.0
 var boss_state = 0 # 0 not triggered, 1 alive, 2 defeated
+var harbor_progress: Array[float] = [0,0,0,0,0,0]
+var turret_progress = 0.0
+var squadron: Array[int] = []
+var squadron_number = 0
+var harbor_notice = ""
+var harbor_notice_time = 0.0
 var turrets = 0
 var turret_timer = 0.0
 var artillery_angle = 35.0
@@ -134,6 +144,8 @@ func make_ui():
  pause_button = button(layer,Vector2(850,7),Vector2(91,47),"Pause",toggle_pause)
  speed_button = button(layer,Vector2(948,7),Vector2(91,47),"1x",toggle_speed)
  next_button = button(layer,Vector2(1046,7),Vector2(98,47),"Restart",next_stage)
+ var guide = button(layer,Vector2(177,72),Vector2(122,43),"Fleet guide",show_fleet_guide)
+ guide.tooltip_text = "How unit roles and base upgrades work"
  var panel = ColorRect.new()
  panel.position = Vector2(0,454)
  panel.size = Vector2(W,194)
@@ -151,6 +163,7 @@ func make_ui():
  button(layer,Vector2(1057,423),Vector2(89,32),"Enemy",jump_enemy)
  for i in range(DATA.size()):
   var b = button(layer,Vector2(6+i*114,461),Vector2(110,89),"",deploy.bind(i))
+  b.tooltip_text = ROLE[i] + " • " + DATA[i].name
   b.icon = textures[DATA[i].art]
   b.expand_icon = true
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -216,16 +229,29 @@ func upgrade(i: int):
  cash -= up_cost(i)
  lv[i]+=1
  if i==5: home_hp+=600.0
+ harbor_notice = "%s expanded to level %d" % [UPGRADE_NAMES[i],lv[i]]
+ harbor_notice_time = 2.4
 
 func buy_turret():
  if not active() or turrets>=1+lv[5] or cash<turret_cost(): return
  cash-=turret_cost()
  turrets+=1
+ harbor_notice = "New harbor battery is online"
+ harbor_notice_time = 2.4
 
 func toggle_artillery():
  artillery_on = not artillery_on
 func change_angle(amount: float):
  artillery_angle=clampf(artillery_angle+amount,10.0,70.0)
+func show_fleet_guide():
+ var guide = AcceptDialog.new()
+ guide.title="Fleet & harbor"
+ guide.dialog_text="Destroyers and helicopters counter submarines.\nCruisers and fighters counter aircraft.\nSubmarines hit heavy surface ships harder.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
+ guide.confirmed.connect(guide.queue_free)
+ guide.canceled.connect(guide.queue_free)
+ add_child(guide)
+ guide.popup_centered()
+
 func request_menu():
  menu_requested.emit()
 
@@ -261,6 +287,12 @@ func restart(_unused: bool):
  flights.clear()
  wave_number=1
  hud_timer=0.0
+ squadron.clear()
+ squadron_number=0
+ harbor_progress=[0,0,0,0,0,0]
+ turret_progress=0.0
+ harbor_notice=""
+ harbor_notice_time=0.0
  projectiles.clear()
  effects.clear()
  orders.clear()
@@ -332,10 +364,33 @@ func damage_base(side: int, amount: float):
   else: enemy_hp-=amount
  else: home_hp-=amount
 
+func game_counter(attacker: int, target: int) -> float:
+ # Deliberately abstract arcade counters, not real-world platform behavior.
+ if target < 0: return 1.0
+ var lane: int = DATA[target].lane
+ if lane==1 and attacker in [2,8]: return 1.45
+ if lane==2 and attacker in [3,9]: return 1.4
+ if target in [3,4,5] and attacker in [6,7]: return 1.28
+ if target in [3,4,5] and attacker==0: return 0.55
+ return 1.0
+
+func form_enemy_squadron() -> void:
+ squadron_number += 1
+ var pattern: Array = SQUADRONS[(squadron_number-1+int((stage-1)/10)) % SQUADRONS.size()]
+ for kind in pattern:
+  if stage>=UNLOCK[kind] and (kind<2 or elapsed>=UNLOCK[kind]*9):
+   squadron.append(kind)
+ if squadron.is_empty(): squadron.append(0)
+ if boss_state==1 and squadron.size()<4:
+  squadron.append(1 if stage>=2 else 0)
+
 func _process(delta: float):
  if active():
   var dt=minf(delta,0.05)*speed
   elapsed+=dt
+  HARBOR.advance(harbor_progress,lv,dt)
+  turret_progress=move_toward(turret_progress,float(turrets),dt*2.2)
+  harbor_notice_time=maxf(0.0,harbor_notice_time-dt)
   if survival:
    wave_number=1+floori(elapsed/30.0)
    if wave_number>1 and int(elapsed)%30==0 and units.size()<100 and enemy_timer>1.0: enemy_timer=0.5
@@ -350,13 +405,14 @@ func _process(delta: float):
     orders.pop_front()
   enemy_timer-=dt
   if enemy_timer<=0 and units.size()<140:
-   var pool: Array[int]=[0,0,1,6]
-   for i in range(DATA.size()):
-    if stage>=UNLOCK[i] and elapsed>UNLOCK[i]*12: pool.append(i)
-   for idx in enemy_bias:
-    if stage>=UNLOCK[idx]: pool.append(idx)
-   spawn(pool[rng.randi_range(0,pool.size()-1)],-1)
-   enemy_timer=maxf(1.7,4.8-stage*0.035-(wave_number-1)*0.13)*[1.25,1.0,0.8][difficulty]*rng.randf_range(0.8,1.2)
+   if squadron.is_empty(): form_enemy_squadron()
+   var next_kind: int = squadron.pop_front()
+   if not enemy_bias.is_empty() and squadron_number%3==0 and squadron.is_empty():
+    var favored: int = enemy_bias[squadron_number % enemy_bias.size()]
+    if stage>=UNLOCK[favored] and elapsed>=UNLOCK[favored]*9: next_kind=favored
+   spawn(next_kind,-1)
+   var break_time=maxf(3.4,7.8-stage*0.045-(wave_number-1)*0.2)
+   enemy_timer=(break_time if squadron.is_empty() else 1.15)*[1.25,1.0,0.8][difficulty]
   for u in units:
    if u.hp<=0: continue
    var d: Dictionary=DATA[u.kind]
@@ -381,6 +437,7 @@ func _process(delta: float):
      if u.side==1 and d.lane==2: bonus+=research[3]*0.05
      if u.side==1 and u.kind in [4,5,7]: bonus+=research[{4:6,5:8,7:7}[u.kind]]*0.09
      if u.side==1 and commander%4==0 and skill_timer>0.0: bonus*=1.6
+     if not target.is_empty(): bonus*=game_counter(u.kind,target.kind)
      if rng.randf()<0.09: bonus*=1.5
      if u.kind==5 and flights.size()<48:
       flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
@@ -455,7 +512,8 @@ func update_hud():
  elif boss_state==2: msg="Flagship sunk. Finish the enemy base."
  if paused: msg="PAUSED"
  if result!="": msg=result.to_upper()+(" — sector complete" if result=="Victory" else " — restart to try again")
- message.text=msg+"    |    Queue: %d/18"%orders.size()
+ if harbor_notice_time>0.0 and result=="" and not paused: msg=harbor_notice
+ message.text=msg+"   |   Queue: %d/18"%orders.size()
  for i in range(DATA.size()):
   var n=0
   var progress=0.0
@@ -532,17 +590,27 @@ func _draw():
   var x: float=90.0 if side==1 else FIELD-90.0
   draw_rect(Rect2(x-90,SEA-6,180,34),Color("393939") if side==1 else Color("8c3333"))
   sprite("base",side,x,SEA-5,175)
-  hp_bar(x,SEA-116,145,home_hp/max_home() if side==1 else enemy_hp/max_enemy(),side)
+  if side==1: HARBOR.draw(self,SEA,harbor_progress,1.0-home_hp/max_home(),elapsed)
+  hp_bar(x,SEA-122,145,home_hp/max_home() if side==1 else enemy_hp/max_enemy(),side)
  for i in range(turrets):
-  sprite("turret",1,56+i*25,SEA-25,45)
+  var build=clampf(turret_progress-i,0.0,1.0)
+  if build>0: sprite("turret",1,46+i*22,SEA-13-14*build,38+7*build)
  for u in units:
   if u.x<camera_x-250 or u.x>camera_x+W+250: continue
   var d: Dictionary=DATA[u.kind]
   var width: float=d.width*(1.9 if u.boss else 1.0)
   var y: float=u.y+sin(u.age*2.0)*1.5
   if d.lane==0:
-   draw_line(Vector2(u.x-width*0.65*u.side,SEA+2),Vector2(u.x-width*0.15*u.side,SEA+2),Color(0.9,0.9,0.9,0.6),2)
+   var wake=Vector2(u.x-width*0.40*u.side,SEA+2)
+   for trail in range(3):
+    var tail=wake-Vector2(u.side*(14+trail*11),0)
+    var alpha=0.30-trail*0.06
+    draw_line(wake,tail+Vector2(0,2+trail*2),Color(0.84,0.95,1.0,alpha),1.3)
   sprite(d.art,u.side,u.x,y,width)
+  if d.lane==0 and width>=85.0:
+   var hull_label: String = HULL_CODE[u.kind]
+   var label_pos=Vector2(u.x+u.side*width*0.24-8,y-6)
+   draw_string(ThemeDB.fallback_font,label_pos,hull_label,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("c7d5dc") if u.side==1 else Color("ffc0ad"))
   if d.lane==0 and u.kind!=5:
    var pivot: Vector2=Vector2(u.x+width*0.18*u.side,y-width*0.15)
    draw_circle(pivot,4,Color("333333"))
@@ -580,6 +648,8 @@ func _draw():
  draw_rect(Rect2(100,410,950,10),Color("555555"))
  for u in units:
   draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,Color.BLACK if u.side==1 else Color("e22a2a"))
+ if harbor_notice_time>0.0:
+  draw_circle(Vector2(106,415),3.0+2.0*sin(elapsed*13.0),Color("f3c066"))
  draw_rect(Rect2(100+camera_x/FIELD*950,410,W/FIELD*950,10),Color.WHITE,false,1)
  if result!="":
   draw_rect(Rect2(396,162,360,92),Color(0.1,0.1,0.1,0.85))

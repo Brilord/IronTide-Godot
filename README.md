@@ -19,3 +19,9 @@ The Android workflow requires a full repository including assets and must be run
 
 ## Known limits
 This development build is not a verified v1.0 release. No Godot executable or Android SDK was available in the authoring environment. Static file and data checks only; engine import, smoke test, balance, APK, and device performance are unverified. Stages share one battlefield geometry; boss names/profiles are generated and reuse ship sprites. Four officers are recolored variants and abilities share four archetypes. Personal missions reuse campaign battle logic, not bespoke voiced stories. Shipyard refits use existing ship classes; advanced research improves those classes rather than unlocking new unique models. Carrier animations, independent aiming, sinking and weather are simplified 2D effects. Audio is synthesized, not an orchestral soundtrack. No full skeletal or Live2D animation.
+
+### v0.5: Fleet and harbor
+- Original, side-profile navy silhouettes remain in use, with class markings and water wakes.
+- Enemy ships arrive in groups with gaps to rebuild; ship counters remain arcade-style.
+- Every combat upgrade grows a visible part of the same harbor: gantries, lamps, storage, recycler modules, repair bays, or armor. Battery construction animates separately.
+- Use Fleet guide in battle for the counter and upgrade overview.
