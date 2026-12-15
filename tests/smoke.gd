@@ -12,7 +12,9 @@ func run():
  root.add_child(menu)
  await process_frame
  assert(is_instance_valid(menu.root))
- menu.opened=[100,100,100]
+ # Preserve Array[int] type on the dynamically instantiated campaign node.
+ for i in range(3):
+  menu.opened[i]=100
  menu.choose_difficulty(1)
  assert(menu.page==9)
  menu.commander=19
