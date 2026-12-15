@@ -5,7 +5,7 @@ const OPERATIONS = ["Patrol","Convoy","Intercept","Blockade","Counterattack","Re
 const OFFICERS = ["Rin","Luna","Akane","Elise","Mio","Vera","Nao","Hana","Skye","Yuki","Rei","Sofia","Iris","Faye","Clara","Kuro","Rin — Winter","Luna — Night","Akane — Reserve","Elise — Honor"]
 const SKILLS = ["Full barrage","Supply drop","Emergency repair","Rapid build"]
 const RESEARCH = ["Gunnery","Armor","Sonar","Aviation","Industry","Logistics","Dreadnought program","Deep fleet program","Carrier program"]
-const SHIP_CLASSES = ["Patrol","Frigate","Destroyer","Cruiser","Battleship","Carrier","Submarine","Deep submarine","Helicopter","Fighter"]
+const SHIP_CLASSES = ["Patrol","Frigate","Destroyer","Cruiser","Battleship","Carrier","Submarine","Deep submarine","Helicopter","Fighter","Corvette","Torpedo boat","Fleet tender","AA escort"]
 static func chapter(st: int) -> int:
  return clampi(floori(float(st-1)/10.0),0,9)
 static func operation(st: int) -> String:
@@ -18,3 +18,5 @@ static func skill_type(i: int) -> int:
  return i%4
 static func prerequisite(i: int) -> int:
  return -1 if i<6 else [0,2,3][i-6]
+
+const SHIP_UNLOCK = [1,1,2,3,4,5,1,6,2,3,1,2,3,4]

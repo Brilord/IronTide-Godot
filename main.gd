@@ -7,14 +7,14 @@ const SEA = 330.0
 const MAX_STAGE = 100
 const EXP = preload("res://expansion.gd")
 const HARBOR = preload("res://harbor.gd")
-const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET"]
-const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor"]
-const SQUADRONS = [[0,1],[0,2,6],[1,3,9],[2,4,7],[1,5,8],[3,4,9]]
+const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET","K","PT","AT","AA"]
+const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor","Fast sub screen","Heavy raider","Fleet repair","Air screen"]
+const SQUADRONS = [[0,10],[11,2,6],[1,3,9],[2,4,7,12],[13,5,8],[3,4,11]]
 signal survival_done(waves: int)
 var survival = false
 var wave_number = 1
 var research: Array = [0,0,0,0,0,0,0,0,0]
-var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0]
+var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var officer_bonus = 0.0
 var muted = false
 var sfx: Array[AudioStreamPlayer] = []
@@ -47,9 +47,17 @@ const DATA = [
  {"name":"Submarine", "art":"submarine", "cost":160, "hp":160.0,"speed":56.0,"range":220.0,"dmg":48.0,"rate":1.8,"build":2.7,"lane":1,"mask":3,"width":95.0},
  {"name":"Deep sub", "art":"deep_submarine", "cost":280, "hp":245.0,"speed":48.0,"range":285.0,"dmg":73.0,"rate":2.2,"build":4.1,"lane":1,"mask":3,"width":120.0},
  {"name":"Helicopter", "art":"helicopter", "cost":130, "hp":100.0,"speed":115.0,"range":195.0,"dmg":26.0,"rate":0.9,"build":2.2,"lane":2,"mask":3,"width":70.0},
- {"name":"Fighter", "art":"fighter", "cost":210, "hp":135.0,"speed":155.0,"range":285.0,"dmg":42.0,"rate":1.1,"build":3.0,"lane":2,"mask":5,"width":85.0}]
+ {"name":"Fighter", "art":"fighter", "cost":210, "hp":135.0,"speed":155.0,"range":285.0,"dmg":42.0,"rate":1.1,"build":3.0,"lane":2,"mask":5,"width":85.0},
+ {"name":"Corvette","art":"corvette","cost":85,"hp":110.0,"speed":80.0,"range":177.0,"dmg":18.0,"rate":0.85,"build":1.65,"lane":0,"mask":3,"width":82.0},
+ {"name":"Torpedo boat","art":"torpedo_boat","cost":125,"hp":100.0,"speed":99.0,"range":167.0,"dmg":40.0,"rate":1.60,"build":2.15,"lane":0,"mask":1,"width":72.0},
+ {"name":"Fleet tender","art":"fleet_tender","cost":190,"hp":210.0,"speed":55.0,"range":0.0,"dmg":0.0,"rate":1.0,"build":3.8,"lane":0,"mask":0,"width":112.0},
+ {"name":"AA escort","art":"escort_cruiser","cost":245,"hp":290.0,"speed":52.0,"range":325.0,"dmg":34.0,"rate":0.95,"build":3.65,"lane":0,"mask":5,"width":122.0}]
 const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
-const UNLOCK = [1,1,2,3,4,5,1,6,2,3]
+const UNLOCK = EXP.SHIP_UNLOCK
+const FLEET_PAGE_SIZE = 10
+const SUPPORT_KIND = 12
+var fleet_page = 0
+var fleet_page_button: Button
 var textures: Dictionary = {}
 var units: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
@@ -102,7 +110,7 @@ func _ready():
   add_child(player)
   sfx.append(player)
  for d in DATA:
-  load_art(d.art)
+  load_art(d.art, "svg" if DATA.find(d)>=10 else "png")
  load_art("base")
  load_art("turret")
  textures["background"] = load("res://assets/battlefield.png")
@@ -110,9 +118,9 @@ func _ready():
  make_ui()
  restart(false)
 
-func load_art(key: String):
- textures[key] = load("res://assets/"+key+".png")
- textures[key+"_enemy"] = load("res://assets/"+key+"_enemy.png")
+func load_art(key: String, ext: String="png"):
+ textures[key] = load("res://assets/%s.%s" % [key,ext])
+ textures[key+"_enemy"] = load("res://assets/%s_enemy.%s" % [key,ext])
 
 func make_ui():
  var layer = CanvasLayer.new()
@@ -146,6 +154,7 @@ func make_ui():
  next_button = button(layer,Vector2(1046,7),Vector2(98,47),"Restart",next_stage)
  var guide = button(layer,Vector2(177,72),Vector2(122,43),"Fleet guide",show_fleet_guide)
  guide.tooltip_text = "How unit roles and base upgrades work"
+ fleet_page_button = button(layer,Vector2(304,72),Vector2(152,43),"",swap_fleet_page)
  var panel = ColorRect.new()
  panel.position = Vector2(0,454)
  panel.size = Vector2(W,194)
@@ -162,7 +171,8 @@ func make_ui():
  button(layer,Vector2(6,423),Vector2(89,32),"Home",jump_home)
  button(layer,Vector2(1057,423),Vector2(89,32),"Enemy",jump_enemy)
  for i in range(DATA.size()):
-  var b = button(layer,Vector2(6+i*114,461),Vector2(110,89),"",deploy.bind(i))
+  var slot = i%FLEET_PAGE_SIZE
+  var b = button(layer,Vector2(6+slot*114,461),Vector2(110,89),"",deploy.bind(i))
   b.tooltip_text = ROLE[i] + " • " + DATA[i].name
   b.icon = textures[DATA[i].art]
   b.expand_icon = true
@@ -172,18 +182,30 @@ func make_ui():
   b.add_theme_constant_override("icon_max_width",76)
   unit_buttons.append(b)
   var bar = ProgressBar.new()
-  bar.position = Vector2(8+i*114,550)
+  bar.position = Vector2(8+slot*114,550)
   bar.size = Vector2(106,6)
   bar.show_percentage = false
   bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
   layer.add_child(bar)
   progress_bars.append(bar)
+ show_fleet_page(0)
  for i in range(6):
   upgrade_buttons.append(button(layer,Vector2(6+i*145,564),Vector2(141,78),"",upgrade.bind(i)))
  turret_button = button(layer,Vector2(876,564),Vector2(132,78),"",buy_turret)
  artillery_button = button(layer,Vector2(1012,564),Vector2(134,36),"Fire: ON",toggle_artillery)
  button(layer,Vector2(1012,604),Vector2(65,38),"Angle -",change_angle.bind(-5.0))
  button(layer,Vector2(1081,604),Vector2(65,38),"Angle +",change_angle.bind(5.0))
+
+func swap_fleet_page():
+ show_fleet_page(1-fleet_page)
+
+func show_fleet_page(page: int):
+ fleet_page=clampi(page,0,1)
+ fleet_page_button.text="New units  ▶" if fleet_page==0 else "◀  Core fleet"
+ for i in range(unit_buttons.size()):
+  var on_page: bool = (i<FLEET_PAGE_SIZE) == (fleet_page==0)
+  unit_buttons[i].visible=on_page
+  progress_bars[i].visible=on_page
 
 func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
  var b = Button.new()
@@ -246,7 +268,7 @@ func change_angle(amount: float):
 func show_fleet_guide():
  var guide = AcceptDialog.new()
  guide.title="Fleet & harbor"
- guide.dialog_text="Destroyers and helicopters counter submarines.\nCruisers and fighters counter aircraft.\nSubmarines hit heavy surface ships harder.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
+ guide.dialog_text="Destroyers and helicopters counter submarines.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
  guide.confirmed.connect(guide.queue_free)
  guide.canceled.connect(guide.queue_free)
  add_child(guide)
@@ -325,11 +347,14 @@ func load_save():
   unlocked=clampi(int(cfg.get_value("campaign","unlocked",1)),1,MAX_STAGE)
  stage=unlocked
 
+func refit_level(i: int) -> int:
+ return int(ship_levels[i]) if i>=0 and i<ship_levels.size() else 0
+
 func spawn(i: int, side: int, boss: bool=false):
  var d: Dictionary=DATA[i]
  var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
  if boss: scale_hp*=5.5+float(stage)/15.0
- if side==1: scale_hp*=1.0+ship_levels[i]*0.08+research[1]*0.06
+ if side==1: scale_hp*=1.0+refit_level(i)*0.08+research[1]*0.06
  var hp: float=d.hp*scale_hp
  var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
  units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0})
@@ -340,7 +365,7 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
  for v in units:
   if v.side==u.side or v.hp<=0: continue
   if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
-  if DATA[v.kind].lane==1 and v.depth>0.6 and not (int(u.get("kind",1)) in [1,2,6,7,8]): continue
+  if DATA[v.kind].lane==1 and v.depth>0.6 and not (int(u.get("kind",1)) in [1,2,6,7,8,10]): continue
   var dd: float=absf(v.x-u.x)
   if dd<dist:
    best=v
@@ -368,9 +393,10 @@ func game_counter(attacker: int, target: int) -> float:
  # Deliberately abstract arcade counters, not real-world platform behavior.
  if target < 0: return 1.0
  var lane: int = DATA[target].lane
- if lane==1 and attacker in [2,8]: return 1.45
- if lane==2 and attacker in [3,9]: return 1.4
- if target in [3,4,5] and attacker in [6,7]: return 1.28
+ if lane==1 and attacker in [2,8,10]: return 1.45
+ if lane==2 and attacker in [3,9,13]: return 1.4
+ if target in [3,4,5,13] and attacker==11: return 1.55
+ if target in [3,4,5,13] and attacker in [6,7]: return 1.28
  if target in [3,4,5] and attacker==0: return 0.55
  return 1.0
 
@@ -383,6 +409,26 @@ func form_enemy_squadron() -> void:
  if squadron.is_empty(): squadron.append(0)
  if boss_state==1 and squadron.size()<4:
   squadron.append(1 if stage>=2 else 0)
+
+func tender_tick(tender: Dictionary, dt: float) -> void:
+ # Repairs one nearby, damaged surface ship. Tenders cannot repair each other.
+ var patient: Dictionary={}
+ var front: Dictionary={}
+ for ally in units:
+  if ally.side!=tender.side or ally.hp<=0 or ally.kind==SUPPORT_KIND or DATA[ally.kind].lane!=0: continue
+  var gap: float = (ally.x-tender.x)*float(tender.side)
+  if gap>=0.0 and (front.is_empty() or absf(ally.x-tender.x)<absf(front.x-tender.x)): front=ally
+  if absf(gap)<=145.0 and ally.hp<ally.max_hp and (patient.is_empty() or ally.hp/ally.max_hp<patient.hp/patient.max_hp): patient=ally
+ if not patient.is_empty():
+  patient.hp=minf(patient.max_hp,patient.hp+dt*(19.0+refit_level(SUPPORT_KIND)*2.0 if tender.side==1 else 19.0))
+  tender.repair_target=Vector2(patient.x,patient.y-10)
+ else:
+  tender.repair_target=null
+ if not front.is_empty() and absf(front.x-tender.x)>100.0:
+  tender.x=move_toward(tender.x,front.x-100.0*tender.side,dt*DATA[SUPPORT_KIND].speed)
+ elif front.is_empty():
+  var hold: float=260.0 if tender.side==1 else FIELD-260.0
+  tender.x=move_toward(tender.x,hold,dt*DATA[SUPPORT_KIND].speed)
 
 func _process(delta: float):
  if active():
@@ -417,6 +463,9 @@ func _process(delta: float):
    if u.hp<=0: continue
    var d: Dictionary=DATA[u.kind]
    u.age+=dt
+   if u.kind==SUPPORT_KIND:
+    tender_tick(u,dt)
+    continue
    if d.lane==1:
     u.depth=clampf(0.5+sin(u.age*0.6)*0.48,0.0,1.0)
     u.y=SEA+29+u.depth*43.0
@@ -431,9 +480,10 @@ func _process(delta: float):
    if not target.is_empty() or can_base:
     if u.cool<=0:
      var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.y-8)
-     var arc: float=25.0 if d.lane==0 else 0.0
+     var shot_lane: int = 1 if u.kind==11 else d.lane
+     var arc: float=25.0 if shot_lane==0 else 0.0
      u.aim=atan2(dest.y-(u.y-12),dest.x-u.x)
-     var bonus: float=(1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+ship_levels[u.kind]*0.05) if u.side==1 else (1.0+(wave_number-1)*0.05)
+     var bonus: float=(1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+refit_level(u.kind)*0.05) if u.side==1 else (1.0+(wave_number-1)*0.05)
      if u.side==1 and d.lane==2: bonus+=research[3]*0.05
      if u.side==1 and u.kind in [4,5,7]: bonus+=research[{4:6,5:8,7:7}[u.kind]]*0.09
      if u.side==1 and commander%4==0 and skill_timer>0.0: bonus*=1.6
@@ -442,7 +492,7 @@ func _process(delta: float):
      if u.kind==5 and flights.size()<48:
       flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
      else:
-      fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,d.lane)
+      fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,shot_lane)
      if elapsed-last_shot_sound>0.12:
       play_sound("shot")
       last_shot_sound=elapsed
@@ -549,8 +599,11 @@ func _unhandled_input(event: InputEvent):
   elif event.keycode==KEY_UP: change_angle(5)
   elif event.keycode==KEY_DOWN: change_angle(-5)
   elif event.keycode==KEY_SPACE: toggle_artillery()
-  elif event.keycode>=KEY_1 and event.keycode<=KEY_9: deploy(event.keycode-KEY_1)
-  elif event.keycode==KEY_0: deploy(9)
+  elif event.keycode==KEY_TAB: swap_fleet_page()
+  elif event.keycode>=KEY_1 and event.keycode<=KEY_9:
+   var slot: int=event.keycode-KEY_1 + fleet_page*FLEET_PAGE_SIZE
+   if slot<DATA.size(): deploy(slot)
+  elif event.keycode==KEY_0 and fleet_page==0: deploy(9)
 
 func play_sound(key: String):
  if muted or sfx.is_empty(): return
@@ -611,7 +664,11 @@ func _draw():
    var hull_label: String = HULL_CODE[u.kind]
    var label_pos=Vector2(u.x+u.side*width*0.24-8,y-6)
    draw_string(ThemeDB.fallback_font,label_pos,hull_label,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("c7d5dc") if u.side==1 else Color("ffc0ad"))
-  if d.lane==0 and u.kind!=5:
+  if u.kind==SUPPORT_KIND and u.get("repair_target") is Vector2:
+   var end: Vector2=u.repair_target
+   var pulse: Vector2=Vector2(u.x,y-13).lerp(end,fposmod(elapsed*3.2,1.0))
+   draw_circle(pulse,3.0,Color("8febbd"))
+  if d.lane==0 and u.kind not in [5,SUPPORT_KIND,11]:
    var pivot: Vector2=Vector2(u.x+width*0.18*u.side,y-width*0.15)
    draw_circle(pivot,4,Color("333333"))
    draw_line(pivot,pivot+Vector2(cos(u.aim),sin(u.aim))*minf(22.0,width*.23),Color("252525"),3)

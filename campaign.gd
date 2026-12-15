@@ -5,7 +5,8 @@ const SAVE = "user://campaign_v04.cfg"
 const EXP = preload("res://expansion.gd")
 var credits: int = 300
 var research: Array[int] = [0,0,0,0,0,0,0,0,0]
-var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0]
+var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+var yard_page = 0
 var officer_xp: Dictionary = {}
 var bonds: Dictionary = {}
 var equipment: Dictionary = {}
@@ -316,13 +317,20 @@ func show_shipyard():
  screen()
  label_at("SHIPYARD  /  %d credits"%credits,38,25,1080,34)
  label_at("Refit your ships for +8% hull and +5% damage per level. Construction uses credits.",38,68,1080,18)
- for i in range(10):
+ for slot in range(10):
+  var i: int=slot+yard_page*10
+  if i>=EXP.SHIP_CLASSES.size(): break
   var cost: int=90+ship_levels[i]*70+i*8
-  var x: float=38+(i%5)*216
-  var y: float=115+floori(float(i)/5)*170
-  var unlocked_ship: bool=highest_unlock()>=[1,1,2,3,4,5,1,6,2,3][i]
+  var x: float=38+(slot%5)*216
+  var y: float=115+floori(float(slot)/5)*170
+  var unlocked_ship: bool=highest_unlock()>=EXP.SHIP_UNLOCK[i]
   btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"LOCKED" if not unlocked_ship else ("MAX" if ship_levels[i]>=5 else "%d credits"%cost)],x,y,204,150,refit.bind(i)).disabled=not unlocked_ship or ship_levels[i]>=5 or credits<cost
  btn("BACK",38,558,175,58,show_main)
+ btn("NEW UNITS  ▶" if yard_page==0 else "◀  CORE FLEET",915,558,198,58,toggle_yard_page)
+
+func toggle_yard_page():
+ yard_page=1-yard_page
+ show_shipyard()
 
 func refit(i: int):
  var cost: int=90+ship_levels[i]*70+i*8

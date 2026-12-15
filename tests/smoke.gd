@@ -24,6 +24,38 @@ func run():
  var battle=menu.battle
  assert(battle.stage==100)
  assert(battle.commander==19)
+ battle.set_process(false)
+ assert(EXP.SHIP_CLASSES.size()==14 and EXP.SHIP_UNLOCK.size()==14)
+ assert(menu.ship_levels.size()==14 and battle.ship_levels.size()==14)
+ assert(battle.unit_buttons[0].visible and not battle.unit_buttons[10].visible)
+ battle.fleet_page_button.pressed.emit()
+ assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible)
+ battle.cash=1000
+ battle.update_hud()
+ battle.unit_buttons[13].pressed.emit()
+ assert(battle.orders.size()==1 and battle.orders[0].kind==13)
+ battle.orders.clear()
+ battle.fleet_page_button.pressed.emit()
+ assert(battle.unit_buttons[0].visible and not battle.unit_buttons[13].visible)
+ for i in range(10,14):
+  battle.spawn(i,1)
+  assert(battle.units[-1].kind==i and battle.units[-1].hp>0)
+  assert(battle.textures[battle.DATA[i].art] is Texture2D)
+  assert(battle.textures[battle.DATA[i].art+"_enemy"] is Texture2D)
+ battle.units.clear()
+ battle.spawn(12,1)
+ battle.spawn(0,1)
+ battle.spawn(0,-1)
+ battle.units[1].hp-=30
+ battle.units[2].x=battle.units[0].x
+ battle.units[2].hp-=30
+ var before_heal: float=battle.units[1].hp
+ var enemy_before: float=battle.units[2].hp
+ battle.tender_tick(battle.units[0],0.5)
+ assert(battle.units[1].hp>before_heal and battle.units[1].hp<=battle.units[1].max_hp)
+ assert(battle.units[2].hp==enemy_before)
+ assert(battle.game_counter(10,6)>1 and battle.game_counter(11,4)>1 and battle.game_counter(13,9)>1)
+ battle.units.clear()
  battle.deploy(0)
  assert(battle.orders.size()==1)
  battle.cash=1200.0

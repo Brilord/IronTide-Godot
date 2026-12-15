@@ -25,3 +25,9 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Enemy ships arrive in groups with gaps to rebuild; ship counters remain arcade-style.
 - Every combat upgrade grows a visible part of the same harbor: gantries, lamps, storage, recycler modules, repair bays, or armor. Battery construction animates separately.
 - Use Fleet guide in battle for the counter and upgrade overview.
+
+### v0.6: Reinforcements
+- Four new original silhouettes: Corvette, Torpedo boat, Fleet tender and AA escort.
+- Their roles are fast anti-sub screening, close-range attacks on heavy units, nearby surface-ship repair and anti-air screening, respectively.
+- Tap **New units** in battle or the Shipyard; the core fleet keeps its original-sized buttons. Use Tab on desktop.
+- New ships unlock at stages 1–4. Existing save/refit indexes are preserved.
