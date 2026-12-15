@@ -56,6 +56,13 @@ func run():
  assert(battle.units[2].hp==enemy_before)
  assert(battle.game_counter(10,6)>1 and battle.game_counter(11,4)>1 and battle.game_counter(13,9)>1)
  battle.units.clear()
+ assert(battle.projectile_style(11,0)==battle.FX_TORPEDO)
+ assert(battle.projectile_style(13,2)==battle.FX_FLAK)
+ assert(battle.projectile_style(10,1)==battle.FX_DEPTH)
+ battle.fire_burst(Vector2.ZERO,Vector2(100,0),1,90.0,{},5,battle.FX_FLAK,3)
+ assert(battle.projectiles.size()==3 and battle.projectiles[1].time<0.0)
+ assert(is_equal_approx(battle.projectiles[0].damage+battle.projectiles[1].damage+battle.projectiles[2].damage,90.0))
+ battle.projectiles.clear()
  battle.deploy(0)
  assert(battle.orders.size()==1)
  battle.cash=1200.0

@@ -55,6 +55,15 @@ const DATA = [
 const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
 const UNLOCK = EXP.SHIP_UNLOCK
 const FLEET_PAGE_SIZE = 10
+const FX_SHELL = 0
+const FX_TORPEDO = 1
+const FX_BOMB = 2
+const FX_TRACER = 3
+const FX_FLAK = 4
+const FX_DEPTH = 5
+const MAX_PROJECTILES = 520
+const MAX_DRAW_IMPACTS = 140
+const SHOT_SPEED = [610.0,420.0,520.0,1180.0,960.0,470.0]
 const SUPPORT_KIND = 12
 var fleet_page = 0
 var fleet_page_button: Button
@@ -372,9 +381,33 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
    dist=dd
  return best
 
-func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int):
- var flight=clampf(a.distance_to(b)/620.0,0.12,1.6)
- projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":0.0,"flight":flight,"kind":kind})
+func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0):
+ if projectiles.size()>=MAX_PROJECTILES: return
+ var flight=clampf(a.distance_to(b)/SHOT_SPEED[kind],0.09,1.6)
+ projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind})
+
+func fire_burst(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,count: int):
+ var shots: int=mini(count,MAX_PROJECTILES-projectiles.size())
+ if shots<=0: return
+ for i in range(shots):
+  var offset: float=(float(i)-(shots-1)*0.5)*5.0
+  fire(a+Vector2(-side*i*4,0),b+Vector2(0,offset),side,damage/shots,target,arc+absf(offset),kind,float(i)*0.075)
+
+func projectile_style(attacker: int, target_lane: int) -> int:
+ if target_lane==2 and attacker in [1,3,9,13]: return FX_FLAK
+ if target_lane==1 and attacker in [1,2,8,10]: return FX_DEPTH
+ if attacker in [6,7,11]: return FX_TORPEDO
+ if attacker in [0,8,9,10,13]: return FX_TRACER
+ return FX_SHELL
+
+func projectile_burst_size(attacker: int, style: int) -> int:
+ if style==FX_TRACER or style==FX_FLAK: return 3
+ if attacker in [3,4,7,11]: return 2
+ return 1
+
+func add_impact(p: Vector2, kind: int, size: float, duration: float):
+ if effects.size()<MAX_DRAW_IMPACTS:
+  effects.append({"p":p,"life":duration,"max":duration,"size":size,"kind":kind})
 
 func damage_base(side: int, amount: float):
  if survival and side==1: return
@@ -480,8 +513,9 @@ func _process(delta: float):
    if not target.is_empty() or can_base:
     if u.cool<=0:
      var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.y-8)
-     var shot_lane: int = 1 if u.kind==11 else d.lane
-     var arc: float=25.0 if shot_lane==0 else 0.0
+     var target_lane: int=0 if target.is_empty() else DATA[target.kind].lane
+     var style: int=projectile_style(u.kind,target_lane)
+     var arc: float=[40.0,0.0,0.0,1.0,12.0,22.0][style]
      u.aim=atan2(dest.y-(u.y-12),dest.x-u.x)
      var bonus: float=(1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+refit_level(u.kind)*0.05) if u.side==1 else (1.0+(wave_number-1)*0.05)
      if u.side==1 and d.lane==2: bonus+=research[3]*0.05
@@ -492,7 +526,11 @@ func _process(delta: float):
      if u.kind==5 and flights.size()<48:
       flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
      else:
-      fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,shot_lane)
+      var start=Vector2(u.x,u.y-10)
+      if style==FX_TORPEDO:
+       start.y=maxf(SEA+5.0,start.y)
+       dest.y=maxf(SEA+4.0,dest.y)
+      fire_burst(start,dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,style,projectile_burst_size(u.kind,style))
      if elapsed-last_shot_sound>0.12:
       play_sound("shot")
       last_shot_sound=elapsed
@@ -506,7 +544,7 @@ func _process(delta: float):
    var range_art: float=350.0+artillery_angle*14.0
    var t=nearest_target({"side":1,"x":100.0},7,range_art)
    if not t.is_empty():
-    fire(Vector2(110,SEA-70),Vector2(t.x,t.y-7),1,48.0*turrets,t,artillery_angle*2.2,0)
+    fire_burst(Vector2(110,SEA-70),Vector2(t.x,t.y-7),1,48.0*turrets,t,artillery_angle*2.2,FX_SHELL,mini(4,turrets+1))
     turret_timer=2.4
   for f in flights:
    f.time+=dt
@@ -515,7 +553,7 @@ func _process(delta: float):
     var dest: Vector2=f.target_pos
     var target: Dictionary=f.target
     if not target.is_empty() and target.hp>0: dest=Vector2(target.x,target.y-8)
-    fire(Vector2(dest.x,SEA-145),dest,f.side,f.damage,target,0.0,2)
+    fire_burst(Vector2(dest.x,SEA-145),dest,f.side,f.damage,target,0.0,FX_BOMB,2)
   flights=flights.filter(func(f):return f.time<3.0)
   for p in projectiles:
    p.time+=dt
@@ -523,15 +561,16 @@ func _process(delta: float):
     var t: Dictionary=p.target
     if t.is_empty(): damage_base(p.side,p.damage)
     elif t.hp>0:
-     var armor: float=0.18 if t.kind in [3,4,5] and p.kind==0 else 0.0
+     var armor: float=0.18 if t.kind in [3,4,5] and p.kind in [FX_SHELL,FX_TRACER,FX_FLAK] else 0.0
      t.hp-=p.damage*(1.0-armor)
      if t.hp<=0:
       wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
       play_sound("explosion")
       if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
       if t.boss: boss_state=2
-      effects.append({"p":Vector2(t.x,t.y-12),"life":0.7,"max":0.7,"size":25.0 if not t.boss else 60.0})
-    effects.append({"p":p.b,"life":0.25,"max":0.25,"size":10.0})
+      add_impact(Vector2(t.x,t.y-12),FX_SHELL,25.0 if not t.boss else 60.0,0.7)
+    var center: Vector2=p.b if t.is_empty() else Vector2(t.x,t.y-8)
+    add_impact(center,p.kind,11.0,0.33)
   projectiles=projectiles.filter(func(p):return p.time<p.flight)
   units=units.filter(func(u):return u.hp>0)
   for e in effects: e.life-=dt
@@ -688,18 +727,41 @@ func _draw():
   var pos: Vector2=f.origin.lerp(Vector2(f.target_pos.x,SEA-145),t)-Vector2(0,sin(t*PI)*40)
   sprite("fighter",f.side if f.time<1.5 else -f.side,pos.x,pos.y,46)
  for p in projectiles:
+  if p.time<0.0: continue
   var f: float=clampf(p.time/p.flight,0,1)
   var pos: Vector2=p.a.lerp(p.b,f)-Vector2(0,sin(f*PI)*p.arc)
-  if p.kind==1:
-   draw_line(pos-Vector2(15*p.side,0),pos,Color("e0e8eb"),2)
-   draw_circle(pos,2,Color("343434"))
-  else: draw_circle(pos,3.0,Color("262626") if p.side==1 else Color("b41b1b"))
-  var tail: Vector2=pos-(p.b-p.a).normalized()*12
-  draw_line(tail,pos,Color("e9d4a1"),2)
+  if pos.x<camera_x-80 or pos.x>camera_x+W+80: continue
+  var previous=maxf(0.0,f-0.085)
+  var tail: Vector2=p.a.lerp(p.b,previous)-Vector2(0,sin(previous*PI)*p.arc)
+  match p.kind:
+   FX_TORPEDO:
+    draw_line(tail-Vector2(9*p.side,0),pos,Color("abdfec"),2)
+    draw_circle(pos,2.8,Color("244855"))
+   FX_DEPTH:
+    draw_circle(pos,3.4,Color("89c4d8"))
+    draw_circle(tail,2.0,Color(0.67,0.87,0.95,0.46))
+   FX_TRACER,FX_FLAK:
+    draw_line(tail,pos,Color("f7ee9d") if p.kind==FX_TRACER else Color("aeeaff"),1.8)
+    draw_circle(pos,1.6,Color.WHITE)
+   FX_BOMB:
+    draw_line(tail,pos,Color("c79870"),1.5)
+    draw_circle(pos,3.9,Color("2d353e"))
+   _:
+    draw_line(tail,pos,Color("efb067"),2)
+    draw_circle(pos,3.0,Color("fff2cc"))
  for e in effects:
+  if e.p.x<camera_x-100 or e.p.x>camera_x+W+100: continue
   var f: float=e.life/e.max
-  draw_circle(e.p,e.size*(1.0-f*0.4),Color(0.19,0.19,0.19,f*0.45))
-  draw_circle(e.p,e.size*f*0.6,Color(1.0,0.43,0.08,f))
+  if e.kind in [FX_TORPEDO, FX_DEPTH]:
+   draw_arc(e.p,e.size*(1.0-f*0.65),0.0,TAU,12,Color(0.61,0.89,1.0,f),1.6)
+   draw_line(e.p,e.p-Vector2(-4,(1-f)*15),Color(0.63,0.9,1.0,f),2)
+  elif e.kind==FX_FLAK:
+   for k in range(5):
+    var ray=Vector2.from_angle(k*TAU/5.0)*e.size
+    draw_line(e.p+ray*(1.0-f),e.p+ray*(1.3-f),Color(0.82,0.93,1.0,f),1.2)
+  else:
+   draw_circle(e.p,e.size*(1.0-f*0.4),Color(0.19,0.19,0.19,f*0.45))
+   draw_circle(e.p,e.size*f*0.6,Color(1.0,0.43,0.08,f))
  draw_set_transform(Vector2.ZERO)
  # Tactical overview, fixed to screen, independent of battlefield scrolling.
  draw_rect(Rect2(100,410,950,10),Color("555555"))
