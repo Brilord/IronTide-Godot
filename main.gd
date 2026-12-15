@@ -1,0 +1,438 @@
+extends Node2D
+
+# Independent reconstruction: values are deliberately tunable, not extracted Flash data.
+const W = 1152.0
+const FIELD = 2600.0
+const SEA = 330.0
+const MAX_STAGE = 12
+const DATA = [
+ {"name":"Patrol", "art":"patrol", "cost":60, "hp":85.0,"speed":90.0,"range":155.0,"dmg":15.0,"rate":0.85,"build":1.3,"lane":0,"mask":1,"width":65.0},
+ {"name":"Frigate", "art":"frigate", "cost":110, "hp":145.0,"speed":68.0,"range":220.0,"dmg":23.0,"rate":1.0,"build":2.1,"lane":0,"mask":7,"width":87.0},
+ {"name":"Destroyer", "art":"destroyer", "cost":180, "hp":235.0,"speed":57.0,"range":255.0,"dmg":36.0,"rate":1.3,"build":3.0,"lane":0,"mask":3,"width":110.0},
+ {"name":"Cruiser", "art":"cruiser", "cost":260, "hp":340.0,"speed":48.0,"range":300.0,"dmg":45.0,"rate":1.3,"build":3.8,"lane":0,"mask":5,"width":135.0},
+ {"name":"Battleship", "art":"battleship", "cost":430, "hp":620.0,"speed":36.0,"range":350.0,"dmg":83.0,"rate":2.1,"build":5.2,"lane":0,"mask":1,"width":170.0},
+ {"name":"Carrier", "art":"carrier", "cost":550, "hp":520.0,"speed":31.0,"range":410.0,"dmg":58.0,"rate":1.65,"build":6.0,"lane":0,"mask":7,"width":195.0},
+ {"name":"Submarine", "art":"submarine", "cost":160, "hp":160.0,"speed":56.0,"range":220.0,"dmg":48.0,"rate":1.8,"build":2.7,"lane":1,"mask":3,"width":95.0},
+ {"name":"Deep sub", "art":"deep_submarine", "cost":280, "hp":245.0,"speed":48.0,"range":285.0,"dmg":73.0,"rate":2.2,"build":4.1,"lane":1,"mask":3,"width":120.0},
+ {"name":"Helicopter", "art":"helicopter", "cost":130, "hp":100.0,"speed":115.0,"range":195.0,"dmg":26.0,"rate":0.9,"build":2.2,"lane":2,"mask":3,"width":70.0},
+ {"name":"Fighter", "art":"fighter", "cost":210, "hp":135.0,"speed":155.0,"range":285.0,"dmg":42.0,"rate":1.1,"build":3.0,"lane":2,"mask":5,"width":85.0}]
+const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
+const UNLOCK = [1,1,2,3,4,5,1,6,2,3]
+var textures: Dictionary = {}
+var units: Array[Dictionary] = []
+var projectiles: Array[Dictionary] = []
+var effects: Array[Dictionary] = []
+var orders: Array[Dictionary] = []
+var lv: Array[int] = [0,0,0,0,0,0]
+var cash = 350.0
+var home_hp = 3000.0
+var enemy_hp = 3000.0
+var stage = 1
+var unlocked = 1
+var difficulty = 1
+var difficulty_button: Button
+var elapsed = 0.0
+var enemy_timer = 4.0
+var boss_state = 0 # 0 not triggered, 1 alive, 2 defeated
+var turrets = 0
+var turret_timer = 0.0
+var artillery_angle = 35.0
+var artillery_on = true
+var result = ""
+var speed = 1.0
+var paused = false
+var camera_x = 0.0
+var hud: Label
+var message: Label
+var unit_buttons: Array[Button] = []
+var upgrade_buttons: Array[Button] = []
+var progress_bars: Array[ProgressBar] = []
+var turret_button: Button
+var next_button: Button
+var pause_button: Button
+var speed_button: Button
+var artillery_button: Button
+var scroll_slider: HSlider
+var rng = RandomNumberGenerator.new()
+
+func _ready():
+ rng.randomize()
+ for d in DATA:
+  load_art(d.art)
+ load_art("base")
+ load_art("turret")
+ textures["background"] = load("res://assets/battlefield.png")
+ load_save()
+ make_ui()
+ restart(false)
+
+func load_art(key: String):
+ textures[key] = load("res://assets/"+key+".png")
+ textures[key+"_enemy"] = load("res://assets/"+key+"_enemy.png")
+
+func make_ui():
+ var layer = CanvasLayer.new()
+ add_child(layer)
+ var top = ColorRect.new()
+ top.position = Vector2.ZERO
+ top.size = Vector2(W,64)
+ top.color = Color("262626")
+ top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ layer.add_child(top)
+ hud = Label.new()
+ hud.position = Vector2(12,3)
+ hud.add_theme_font_size_override("font_size",18)
+ layer.add_child(hud)
+ message = Label.new()
+ message.position = Vector2(13,32)
+ message.add_theme_font_size_override("font_size",16)
+ layer.add_child(message)
+ difficulty_button = button(layer,Vector2(756,7),Vector2(89,47),"Normal",cycle_difficulty)
+ pause_button = button(layer,Vector2(850,7),Vector2(91,47),"Pause",toggle_pause)
+ speed_button = button(layer,Vector2(948,7),Vector2(91,47),"1x",toggle_speed)
+ next_button = button(layer,Vector2(1046,7),Vector2(98,47),"Restart",next_stage)
+ var panel = ColorRect.new()
+ panel.position = Vector2(0,454)
+ panel.size = Vector2(W,194)
+ panel.color = Color("303030")
+ panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ layer.add_child(panel)
+ scroll_slider = HSlider.new()
+ scroll_slider.position = Vector2(100,429)
+ scroll_slider.size = Vector2(950,24)
+ scroll_slider.max_value = FIELD-W
+ scroll_slider.step = 1
+ scroll_slider.value_changed.connect(set_camera)
+ layer.add_child(scroll_slider)
+ button(layer,Vector2(6,423),Vector2(89,32),"Home",jump_home)
+ button(layer,Vector2(1057,423),Vector2(89,32),"Enemy",jump_enemy)
+ for i in range(DATA.size()):
+  var b = button(layer,Vector2(6+i*114,461),Vector2(110,89),"",deploy.bind(i))
+  b.icon = textures[DATA[i].art]
+  b.expand_icon = true
+  b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+  b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+  b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+  b.add_theme_constant_override("icon_max_width",76)
+  unit_buttons.append(b)
+  var bar = ProgressBar.new()
+  bar.position = Vector2(8+i*114,550)
+  bar.size = Vector2(106,6)
+  bar.show_percentage = false
+  bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  layer.add_child(bar)
+  progress_bars.append(bar)
+ for i in range(6):
+  upgrade_buttons.append(button(layer,Vector2(6+i*145,564),Vector2(141,78),"",upgrade.bind(i)))
+ turret_button = button(layer,Vector2(876,564),Vector2(132,78),"",buy_turret)
+ artillery_button = button(layer,Vector2(1012,564),Vector2(134,36),"Fire: ON",toggle_artillery)
+ button(layer,Vector2(1012,604),Vector2(65,38),"Angle -",change_angle.bind(-5.0))
+ button(layer,Vector2(1081,604),Vector2(65,38),"Angle +",change_angle.bind(5.0))
+
+func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
+ var b = Button.new()
+ b.position = p
+ b.size = s
+ b.text = label
+ b.focus_mode = Control.FOCUS_NONE
+ b.add_theme_font_size_override("font_size",15)
+ b.add_theme_color_override("font_color",Color("171717"))
+ b.add_theme_color_override("font_hover_color",Color.BLACK)
+ b.add_theme_color_override("font_pressed_color",Color.BLACK)
+ b.add_theme_color_override("font_disabled_color",Color("777777"))
+ for state in ["normal","hover","pressed","disabled"]:
+  var style = StyleBoxFlat.new()
+  style.bg_color = Color("c3c3c3") if state == "normal" else (Color("eeeeee") if state == "hover" else (Color("9ca9a1") if state == "pressed" else Color("929292")))
+  style.border_color = Color("555555")
+  style.set_border_width_all(1)
+  b.add_theme_stylebox_override(state,style)
+ b.pressed.connect(action)
+ parent.add_child(b)
+ return b
+
+func max_home() -> float:
+ return 3000.0+lv[5]*600.0
+func max_enemy() -> float:
+ return (3000.0+(stage-1)*550.0)*[0.85,1.0,1.25][difficulty]
+func capacity() -> float:
+ return 1000.0+lv[4]*650.0
+func up_cost(i: int) -> int:
+ return [130,150,190,140,120,250][i]+lv[i]*[105,120,145,110,90,200][i]
+func turret_cost() -> int:
+ return 220+turrets*120
+func active() -> bool:
+ return result == "" and not paused
+
+func deploy(i: int):
+ if not active() or stage < UNLOCK[i] or cash < DATA[i].cost or orders.size() >= 18: return
+ cash -= DATA[i].cost
+ orders.append({"kind":i,"left":DATA[i].build,"total":DATA[i].build})
+
+func upgrade(i: int):
+ if not active() or lv[i]>=5 or cash<up_cost(i): return
+ cash -= up_cost(i)
+ lv[i]+=1
+ if i==5: home_hp+=600.0
+
+func buy_turret():
+ if not active() or turrets>=1+lv[5] or cash<turret_cost(): return
+ cash-=turret_cost()
+ turrets+=1
+
+func toggle_artillery():
+ artillery_on = not artillery_on
+func change_angle(amount: float):
+ artillery_angle=clampf(artillery_angle+amount,10.0,70.0)
+func cycle_difficulty():
+ difficulty=(difficulty+1)%3
+ restart(false)
+func toggle_pause():
+ paused = not paused
+func toggle_speed():
+ speed = 2.0 if speed==1.0 else 1.0
+func set_camera(v: float):
+ camera_x=v
+func jump_home():
+ scroll_slider.value=0
+func jump_enemy():
+ scroll_slider.value=FIELD-W
+func next_stage():
+ if result=="Victory" and stage<MAX_STAGE:
+  stage+=1
+ restart(false)
+
+func restart(_unused: bool):
+ units.clear()
+ projectiles.clear()
+ effects.clear()
+ orders.clear()
+ lv=[0,0,0,0,0,0]
+ cash=350.0
+ home_hp=max_home()
+ enemy_hp=max_enemy()
+ elapsed=0
+ enemy_timer=4
+ boss_state=0
+ turrets=0
+ turret_timer=0
+ artillery_on=true
+ artillery_angle=35
+ result=""
+ paused=false
+ speed=1.0
+ jump_home()
+ update_hud()
+
+func save_progress():
+ var cfg=ConfigFile.new()
+ cfg.set_value("campaign","unlocked",unlocked)
+ cfg.save("user://campaign.cfg")
+func load_save():
+ var cfg=ConfigFile.new()
+ if cfg.load("user://campaign.cfg")==OK:
+  unlocked=clampi(int(cfg.get_value("campaign","unlocked",1)),1,MAX_STAGE)
+ stage=unlocked
+
+func spawn(i: int, side: int, boss: bool=false):
+ var d: Dictionary=DATA[i]
+ var scale_hp: float=1.0 if side==1 else (1.0+0.14*(stage-1))*[0.85,1.0,1.25][difficulty]
+ if boss: scale_hp*=8.0
+ var hp: float=d.hp*scale_hp
+ var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0})
+
+func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
+ var best: Dictionary={}
+ var dist=reach
+ for v in units:
+  if v.side==u.side or v.hp<=0: continue
+  if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
+  var dd: float=absf(v.x-u.x)
+  if dd<dist:
+   best=v
+   dist=dd
+ return best
+
+func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int):
+ var flight=clampf(a.distance_to(b)/620.0,0.12,1.6)
+ projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":0.0,"flight":flight,"kind":kind})
+
+func damage_base(side: int, amount: float):
+ if side==1:
+  var threshold=max_enemy()*0.2
+  if boss_state==0 and enemy_hp-amount<=threshold:
+   enemy_hp=threshold
+   boss_state=1
+   spawn(4,-1,true)
+  elif boss_state==1:
+   enemy_hp=maxf(threshold,enemy_hp-amount)
+  else: enemy_hp-=amount
+ else: home_hp-=amount
+
+func _process(delta: float):
+ if active():
+  var dt=minf(delta,0.05)*speed
+  elapsed+=dt
+  cash=minf(capacity(),cash+dt*(19.0+lv[0]*9.0))
+  home_hp=minf(max_home(),home_hp+dt*lv[3]*3.0)
+  if not orders.is_empty() and units.size()<140:
+   orders[0].left-=dt*(1.0+lv[2]*0.3)
+   if orders[0].left<=0:
+    spawn(orders[0].kind,1)
+    orders.pop_front()
+  enemy_timer-=dt
+  if enemy_timer<=0 and units.size()<140:
+   var pool: Array[int]=[0,0,1,6]
+   for i in range(DATA.size()):
+    if stage>=UNLOCK[i] and elapsed>UNLOCK[i]*12: pool.append(i)
+   spawn(pool[rng.randi_range(0,pool.size()-1)],-1)
+   enemy_timer=maxf(1.25,4.8-stage*0.23)*[1.25,1.0,0.8][difficulty]*rng.randf_range(0.8,1.2)
+  for u in units:
+   if u.hp<=0: continue
+   var d: Dictionary=DATA[u.kind]
+   u.age+=dt
+   u.cool=maxf(0,u.cool-dt)
+   var reach: float=d.range*(1.2 if u.boss else 1.0)
+   var target=nearest_target(u,d.mask,reach)
+   var bx: float=FIELD-90 if u.side==1 else 90.0
+   var bd: float=absf(bx-u.x)
+   var can_base: bool=bd<=reach and (u.side==-1 or boss_state!=1)
+   if not target.is_empty() or can_base:
+    if u.cool<=0:
+     var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.y-8)
+     var arc: float=25.0 if d.lane==0 else 0.0
+     fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0),target,arc,d.lane)
+     u.cool=d.rate
+   else:
+    # Advance to the base's perimeter; the boss can sortie even under heavy fire.
+    var stop: float=FIELD-115 if u.side==1 else 115.0
+    u.x=move_toward(u.x,stop,d.speed*dt*(0.65 if u.boss else 1.0))
+  turret_timer-=dt
+  if turrets>0 and artillery_on and turret_timer<=0:
+   var range_art: float=350.0+artillery_angle*14.0
+   var t=nearest_target({"side":1,"x":100.0},7,range_art)
+   if not t.is_empty():
+    fire(Vector2(110,SEA-70),Vector2(t.x,t.y-7),1,48.0*turrets,t,artillery_angle*2.2,0)
+    turret_timer=2.4
+  for p in projectiles:
+   p.time+=dt
+   if p.time>=p.flight:
+    var t: Dictionary=p.target
+    if t.is_empty(): damage_base(p.side,p.damage)
+    elif t.hp>0:
+     t.hp-=p.damage
+     if t.hp<=0:
+      if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
+      if t.boss: boss_state=2
+      effects.append({"p":Vector2(t.x,t.y-12),"life":0.7,"max":0.7,"size":25.0 if not t.boss else 60.0})
+    effects.append({"p":p.b,"life":0.25,"max":0.25,"size":10.0})
+  projectiles=projectiles.filter(func(p):return p.time<p.flight)
+  units=units.filter(func(u):return u.hp>0)
+  for e in effects: e.life-=dt
+  effects=effects.filter(func(e):return e.life>0)
+  if home_hp<=0: result="Defeat"
+  elif enemy_hp<=0 and boss_state==2:
+   result="Victory"
+   unlocked=mini(MAX_STAGE,maxi(unlocked,stage+1))
+   save_progress()
+ update_hud()
+ queue_redraw()
+
+func update_hud():
+ hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
+ var msg="Deploy units and improve your economy."
+ if boss_state==1: msg="ENEMY FLAGSHIP ACTIVE — destroy it to unlock the base!"
+ elif boss_state==2: msg="Flagship sunk. Finish the enemy base."
+ if paused: msg="PAUSED"
+ if result!="": msg=result.to_upper()+(" — sector complete" if result=="Victory" else " — restart to try again")
+ message.text=msg+"    |    Queue: %d/18"%orders.size()
+ for i in range(DATA.size()):
+  var n=0
+  var progress=0.0
+  for order in orders:
+   if order.kind==i: n+=1
+  if not orders.is_empty() and orders[0].kind==i: progress=100.0*(1.0-orders[0].left/orders[0].total)
+  unit_buttons[i].text=DATA[i].name+"\n"+("$%d  +%d"%[DATA[i].cost,n] if stage>=UNLOCK[i] else "STAGE %d"%UNLOCK[i])
+  unit_buttons[i].disabled=not active() or stage<UNLOCK[i] or cash<DATA[i].cost or orders.size()>=18
+  progress_bars[i].value=progress
+ for i in range(6):
+  upgrade_buttons[i].text=UPGRADE_NAMES[i]+"\nLv %d  %s"%[lv[i],"MAX" if lv[i]>=5 else "$%d"%up_cost(i)]
+  upgrade_buttons[i].disabled=not active() or lv[i]>=5 or cash<up_cost(i)
+ turret_button.text="Artillery %d/%d\n$%d"%[turrets,1+lv[5],turret_cost()]
+ turret_button.disabled=not active() or turrets>=1+lv[5] or cash<turret_cost()
+ artillery_button.text=("Fire ON" if artillery_on else "Fire OFF")+" %d°"%int(artillery_angle)
+ next_button.text="Next" if result=="Victory" and stage<MAX_STAGE else "Restart"
+ pause_button.text="Resume" if paused else "Pause"
+ speed_button.text="%dx"%int(speed)
+ difficulty_button.text=["Easy","Normal","Hard"][difficulty]
+ difficulty_button.disabled=elapsed>4.0 and result==""
+
+func _unhandled_input(event: InputEvent):
+ if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and event.position.y>64 and event.position.y<420:
+  scroll_slider.value-=event.relative.x
+ elif event is InputEventKey and event.pressed and not event.echo:
+  if event.keycode==KEY_LEFT: scroll_slider.value-=90
+  elif event.keycode==KEY_RIGHT: scroll_slider.value+=90
+  elif event.keycode==KEY_UP: change_angle(5)
+  elif event.keycode==KEY_DOWN: change_angle(-5)
+  elif event.keycode==KEY_SPACE: toggle_artillery()
+  elif event.keycode>=KEY_1 and event.keycode<=KEY_9: deploy(event.keycode-KEY_1)
+  elif event.keycode==KEY_0: deploy(9)
+
+func sprite(key: String,side: int,x: float,y: float,width: float):
+ var tex: Texture2D=textures[key+("_enemy" if side==-1 else "")]
+ var h: float=width*float(tex.get_height())/float(tex.get_width())
+ draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false)
+
+func hp_bar(x: float,y: float,w: float,ratio: float,side: int):
+ draw_rect(Rect2(x-w/2,y,w,4),Color("555555"))
+ draw_rect(Rect2(x-w/2,y,w*clampf(ratio,0,1),4),Color("222222") if side==1 else Color("a71b20"))
+
+func _draw():
+ if not textures.has("background"): return
+ draw_rect(Rect2(0,0,W,648),Color("303030"))
+ draw_texture_rect(textures.background,Rect2(0,64,W,390),false)
+ draw_line(Vector2(0,SEA),Vector2(W,SEA),Color("555555"),2)
+ for j in range(5):
+  for i in range(18):
+   var x=fposmod(i*73.0-camera_x*0.65+elapsed*(3+j),W)
+   draw_line(Vector2(x,SEA+10+j*16),Vector2(x+30,SEA+10+j*16),Color(0.25,0.25,0.25,0.12),1)
+ draw_set_transform(Vector2(-camera_x,0))
+ for side in [1,-1]:
+  var x: float=90.0 if side==1 else FIELD-90.0
+  draw_rect(Rect2(x-90,SEA-6,180,34),Color("393939") if side==1 else Color("8c3333"))
+  sprite("base",side,x,SEA-5,175)
+  hp_bar(x,SEA-116,145,home_hp/max_home() if side==1 else enemy_hp/max_enemy(),side)
+ for i in range(turrets):
+  sprite("turret",1,56+i*25,SEA-25,45)
+ for u in units:
+  if u.x<camera_x-250 or u.x>camera_x+W+250: continue
+  var d: Dictionary=DATA[u.kind]
+  var width: float=d.width*(1.9 if u.boss else 1.0)
+  var y: float=u.y+sin(u.age*2.0)*1.5
+  if d.lane==0:
+   draw_line(Vector2(u.x-width*0.65*u.side,SEA+2),Vector2(u.x-width*0.15*u.side,SEA+2),Color(0.9,0.9,0.9,0.6),2)
+  sprite(d.art,u.side,u.x,y,width)
+  var tex: Texture2D=textures[d.art]
+  var h: float=width*tex.get_height()/float(tex.get_width())
+  hp_bar(u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
+  if u.boss: draw_string(ThemeDB.fallback_font,Vector2(u.x-45,y-h-12),"FLAGSHIP",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9e1212"))
+ for p in projectiles:
+  var f: float=clampf(p.time/p.flight,0,1)
+  var pos: Vector2=p.a.lerp(p.b,f)-Vector2(0,sin(f*PI)*p.arc)
+  draw_circle(pos,3.0,Color("262626") if p.side==1 else Color("b41b1b"))
+  var tail: Vector2=pos-(p.b-p.a).normalized()*12
+  draw_line(tail,pos,Color("e9d4a1"),2)
+ for e in effects:
+  var f: float=e.life/e.max
+  draw_circle(e.p,e.size*(1.0-f*0.4),Color(0.19,0.19,0.19,f*0.45))
+  draw_circle(e.p,e.size*f*0.6,Color(1.0,0.43,0.08,f))
+ draw_set_transform(Vector2.ZERO)
+ # Tactical overview, fixed to screen, independent of battlefield scrolling.
+ draw_rect(Rect2(100,410,950,10),Color("555555"))
+ for u in units:
+  draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,Color.BLACK if u.side==1 else Color("e22a2a"))
+ draw_rect(Rect2(100+camera_x/FIELD*950,410,W/FIELD*950,10),Color.WHITE,false,1)
+ if result!="":
+  draw_rect(Rect2(396,162,360,92),Color(0.1,0.1,0.1,0.85))
+  draw_string(ThemeDB.fallback_font,Vector2(396,218),result.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,360,38,Color.WHITE)
