@@ -1,0 +1,14 @@
+config_version=5
+[application]
+config/name="Iron Tide: Naval Command"
+run/main_scene="res://Main.tscn"
+[display]
+window/size/viewport_width=1152
+window/size/viewport_height=648
+window/stretch/mode="canvas_items"
+window/handheld/orientation=0
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
