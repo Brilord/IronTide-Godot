@@ -4,7 +4,20 @@ extends Node2D
 const W = 1152.0
 const FIELD = 2600.0
 const SEA = 330.0
-const MAX_STAGE = 12
+const MAX_STAGE = 30
+signal battle_won(stage_number: int, difficulty_index: int, stars: int)
+signal menu_requested
+var configured = false
+var commander = 0
+var commander_names = ["Rin", "Luna", "Akane", "Elise"]
+var skill_cd = 0.0
+var skill_timer = 0.0
+var skill_button: Button
+var portrait: TextureRect
+var boss_name = ""
+var boss_kind = 4
+var enemy_bias: Array = []
+var stage_title = ""
 const DATA = [
  {"name":"Patrol", "art":"patrol", "cost":60, "hp":85.0,"speed":90.0,"range":155.0,"dmg":15.0,"rate":0.85,"build":1.3,"lane":0,"mask":1,"width":65.0},
  {"name":"Frigate", "art":"frigate", "cost":110, "hp":145.0,"speed":68.0,"range":220.0,"dmg":23.0,"rate":1.0,"build":2.1,"lane":0,"mask":7,"width":87.0},
@@ -62,7 +75,7 @@ func _ready():
  load_art("base")
  load_art("turret")
  textures["background"] = load("res://assets/battlefield.png")
- load_save()
+ if not configured: load_save()
  make_ui()
  restart(false)
 
@@ -80,14 +93,23 @@ func make_ui():
  top.mouse_filter = Control.MOUSE_FILTER_IGNORE
  layer.add_child(top)
  hud = Label.new()
- hud.position = Vector2(12,3)
+ hud.position = Vector2(76,3)
  hud.add_theme_font_size_override("font_size",18)
  layer.add_child(hud)
  message = Label.new()
- message.position = Vector2(13,32)
- message.add_theme_font_size_override("font_size",16)
+ message.position = Vector2(76,32)
+ message.add_theme_font_size_override("font_size",14)
  layer.add_child(message)
- difficulty_button = button(layer,Vector2(756,7),Vector2(89,47),"Normal",cycle_difficulty)
+ portrait = TextureRect.new()
+ portrait.position = Vector2(5,4)
+ portrait.size = Vector2(62,56)
+ portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+ portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ portrait.texture = load("res://assets/commander_%d.webp" % commander)
+ portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ layer.add_child(portrait)
+ difficulty_button = button(layer,Vector2(756,7),Vector2(89,47),"Menu",request_menu)
+ skill_button = button(layer,Vector2(8,72),Vector2(164,43),"Skill",use_skill)
  pause_button = button(layer,Vector2(850,7),Vector2(91,47),"Pause",toggle_pause)
  speed_button = button(layer,Vector2(948,7),Vector2(91,47),"1x",toggle_speed)
  next_button = button(layer,Vector2(1046,7),Vector2(98,47),"Restart",next_stage)
@@ -153,7 +175,7 @@ func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callabl
 func max_home() -> float:
  return 3000.0+lv[5]*600.0
 func max_enemy() -> float:
- return (3000.0+(stage-1)*550.0)*[0.85,1.0,1.25][difficulty]
+ return (3000.0+(stage-1)*330.0)*[0.85,1.0,1.25][difficulty]
 func capacity() -> float:
  return 1000.0+lv[4]*650.0
 func up_cost(i: int) -> int:
@@ -183,9 +205,18 @@ func toggle_artillery():
  artillery_on = not artillery_on
 func change_angle(amount: float):
  artillery_angle=clampf(artillery_angle+amount,10.0,70.0)
-func cycle_difficulty():
- difficulty=(difficulty+1)%3
- restart(false)
+func request_menu():
+ menu_requested.emit()
+
+func use_skill():
+ if not active() or skill_cd>0.0: return
+ skill_cd=45.0
+ match commander:
+  0: skill_timer=12.0
+  1: cash=minf(capacity(),cash+350.0+stage*12.0)
+  2: home_hp=minf(max_home(),home_hp+max_home()*0.25)
+  3: skill_timer=15.0
+
 func toggle_pause():
  paused = not paused
 func toggle_speed():
@@ -197,9 +228,10 @@ func jump_home():
 func jump_enemy():
  scroll_slider.value=FIELD-W
 func next_stage():
- if result=="Victory" and stage<MAX_STAGE:
-  stage+=1
- restart(false)
+ if result=="Victory":
+  menu_requested.emit()
+ else:
+  restart(false)
 
 func restart(_unused: bool):
  units.clear()
@@ -207,7 +239,9 @@ func restart(_unused: bool):
  effects.clear()
  orders.clear()
  lv=[0,0,0,0,0,0]
- cash=350.0
+ cash=350.0+stage*15.0
+ skill_cd=0.0
+ skill_timer=0.0
  home_hp=max_home()
  enemy_hp=max_enemy()
  elapsed=0
@@ -235,8 +269,8 @@ func load_save():
 
 func spawn(i: int, side: int, boss: bool=false):
  var d: Dictionary=DATA[i]
- var scale_hp: float=1.0 if side==1 else (1.0+0.14*(stage-1))*[0.85,1.0,1.25][difficulty]
- if boss: scale_hp*=8.0
+ var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
+ if boss: scale_hp*=5.5+float(stage)/15.0
  var hp: float=d.hp*scale_hp
  var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
  units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0})
@@ -263,7 +297,7 @@ func damage_base(side: int, amount: float):
   if boss_state==0 and enemy_hp-amount<=threshold:
    enemy_hp=threshold
    boss_state=1
-   spawn(4,-1,true)
+   spawn(boss_kind,-1,true)
   elif boss_state==1:
    enemy_hp=maxf(threshold,enemy_hp-amount)
   else: enemy_hp-=amount
@@ -273,10 +307,12 @@ func _process(delta: float):
  if active():
   var dt=minf(delta,0.05)*speed
   elapsed+=dt
-  cash=minf(capacity(),cash+dt*(19.0+lv[0]*9.0))
+  skill_cd=maxf(0.0,skill_cd-dt)
+  skill_timer=maxf(0.0,skill_timer-dt)
+  cash=minf(capacity(),cash+dt*(19.0+stage*0.8+lv[0]*9.0))
   home_hp=minf(max_home(),home_hp+dt*lv[3]*3.0)
   if not orders.is_empty() and units.size()<140:
-   orders[0].left-=dt*(1.0+lv[2]*0.3)
+   orders[0].left-=dt*(1.0+lv[2]*0.3)*(2.0 if commander==3 and skill_timer>0.0 else 1.0)
    if orders[0].left<=0:
     spawn(orders[0].kind,1)
     orders.pop_front()
@@ -285,8 +321,10 @@ func _process(delta: float):
    var pool: Array[int]=[0,0,1,6]
    for i in range(DATA.size()):
     if stage>=UNLOCK[i] and elapsed>UNLOCK[i]*12: pool.append(i)
+   for idx in enemy_bias:
+    if stage>=UNLOCK[idx]: pool.append(idx)
    spawn(pool[rng.randi_range(0,pool.size()-1)],-1)
-   enemy_timer=maxf(1.25,4.8-stage*0.23)*[1.25,1.0,0.8][difficulty]*rng.randf_range(0.8,1.2)
+   enemy_timer=maxf(1.8,4.8-stage*0.10)*[1.25,1.0,0.8][difficulty]*rng.randf_range(0.8,1.2)
   for u in units:
    if u.hp<=0: continue
    var d: Dictionary=DATA[u.kind]
@@ -301,7 +339,9 @@ func _process(delta: float):
     if u.cool<=0:
      var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.y-8)
      var arc: float=25.0 if d.lane==0 else 0.0
-     fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0),target,arc,d.lane)
+     var bonus: float=(1.0+0.022*(stage-1)) if u.side==1 else 1.0
+     if u.side==1 and commander==0 and skill_timer>0.0: bonus*=1.6
+     fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,d.lane)
      u.cool=d.rate
    else:
     # Advance to the base's perimeter; the boss can sortie even under heavy fire.
@@ -334,14 +374,16 @@ func _process(delta: float):
   elif enemy_hp<=0 and boss_state==2:
    result="Victory"
    unlocked=mini(MAX_STAGE,maxi(unlocked,stage+1))
-   save_progress()
+   var stars: int=1+int(home_hp>=max_home()*0.50)+int(home_hp>=max_home()*0.80)
+   if configured: battle_won.emit(stage,difficulty,stars)
+   else: save_progress()
  update_hud()
  queue_redraw()
 
 func update_hud():
  hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
- var msg="Deploy units and improve your economy."
- if boss_state==1: msg="ENEMY FLAGSHIP ACTIVE — destroy it to unlock the base!"
+ var msg=commander_names[commander]+": "+stage_title+" — fleet ready."
+ if boss_state==1: msg=commander_names[commander]+": "+boss_name+" sighted! Sink the flagship!"
  elif boss_state==2: msg="Flagship sunk. Finish the enemy base."
  if paused: msg="PAUSED"
  if result!="": msg=result.to_upper()+(" — sector complete" if result=="Victory" else " — restart to try again")
@@ -361,13 +403,18 @@ func update_hud():
  turret_button.text="Artillery %d/%d\n$%d"%[turrets,1+lv[5],turret_cost()]
  turret_button.disabled=not active() or turrets>=1+lv[5] or cash<turret_cost()
  artillery_button.text=("Fire ON" if artillery_on else "Fire OFF")+" %d°"%int(artillery_angle)
- next_button.text="Next" if result=="Victory" and stage<MAX_STAGE else "Restart"
+ next_button.text="Stages" if result=="Victory" else "Restart"
  pause_button.text="Resume" if paused else "Pause"
  speed_button.text="%dx"%int(speed)
- difficulty_button.text=["Easy","Normal","Hard"][difficulty]
- difficulty_button.disabled=elapsed>4.0 and result==""
+ difficulty_button.text="Menu"
+ var skill_names=["Full barrage","Supply drop","Emergency repair","Rapid build"]
+ skill_button.text=skill_names[commander]+("  %ds"%ceili(skill_cd) if skill_cd>0 else "  READY")
+ skill_button.disabled=not active() or skill_cd>0.0
 
 func _unhandled_input(event: InputEvent):
+ if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+  request_menu()
+  return
  if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and event.position.y>64 and event.position.y<420:
   scroll_slider.value-=event.relative.x
  elif event is InputEventKey and event.pressed and not event.echo:

@@ -1,7 +1,7 @@
 config_version=5
 [application]
-config/name="Iron Tide: Naval Command"
-run/main_scene="res://Main.tscn"
+config/name="Iron Tide: Fleet Command"
+run/main_scene="res://Campaign.tscn"
 [display]
 window/size/viewport_width=1152
 window/size/viewport_height=648
