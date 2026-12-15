@@ -1,7 +1,23 @@
 extends Node2D
 
 const BATTLE = preload("res://Main.tscn")
-const SAVE = "user://campaign_v03.cfg"
+const SAVE = "user://campaign_v04.cfg"
+const EXP = preload("res://expansion.gd")
+var credits: int = 300
+var research: Array[int] = [0,0,0,0,0,0,0,0,0]
+var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0]
+var officer_xp: Dictionary = {}
+var bonds: Dictionary = {}
+var equipment: Dictionary = {}
+var claimed: Dictionary = {}
+var survival_best: int = 0
+var mode = "campaign"
+var officer_page = 0
+var muted = false
+var music: AudioStreamPlayer
+var notice = ""
+var portrait_clock = 0.0
+var lobby_portrait: TextureRect
 const NAMES = ["Harbor Patrol","Iron Breakwater","Dreadnought Line","Silent Strait","Coastal Siege","Storm Channel","Submarine Hunt","North Sea Raid","Carrier Approach","Fortress Fleet","Midnight Convoy","Blackwater Gate","Frozen Passage","Red Horizon","Deep Ocean","Steel Tempest","Coral Strait","Operation Trident","Ghost Squadron","Crimson Armada","Polar Blockade","Thunder Bay","Broken Fleet","Twilight Siege","Abyssal Guard","Steel Dominion","Last Convoy","Phantom Carrier","Grand Armada","Final Horizon"]
 const BOSSES = ["Ironclad","Dreadnought","Vanguard","Sea Wolf","Bulwark","Tempest","Leviathan","North Star","Sky Fortress","Iron Citadel","Night Raider","Black Admiral","Icebreaker","Red Crown","Abyss","Storm King","Coral Queen","Trident","Ghost Wing","Crimson Emperor","Polar Titan","Thunderhead","Broken Crown","Twilight Bastion","Deep Guardian","Dominion","Last Sentinel","Phantom","Grand Admiral","Obsidian Sovereign"]
 const COMMANDERS = ["Rin", "Luna", "Akane", "Elise"]
@@ -22,9 +38,16 @@ var bg: Texture2D = preload("res://assets/battlefield.png")
 var faces: Array[Texture2D] = []
 
 func _ready():
- for i in range(4):
+ for i in range(EXP.OFFICERS.size()):
   faces.append(load("res://assets/commander_%d.webp" % i))
  read_save()
+ music=AudioStreamPlayer.new()
+ music.stream=load("res://assets/theme.wav")
+ music.volume_db=-18
+ music.finished.connect(func():
+  if not muted: music.play())
+ add_child(music)
+ if not muted: music.play()
  layer = CanvasLayer.new()
  layer.layer = 5
  add_child(layer)
@@ -34,16 +57,29 @@ func read_save():
  var cfg = ConfigFile.new()
  if cfg.load(SAVE) == OK:
   for i in range(3):
-   opened[i] = clampi(int(cfg.get_value("campaign",str(i),1)),1,NAMES.size())
+   opened[i] = clampi(int(cfg.get_value("campaign",str(i),1)),1,100)
   var saved: Variant = cfg.get_value("campaign","ratings",{})
   if saved is Dictionary: ratings = saved
-  commander = clampi(int(cfg.get_value("settings","commander",0)),0,3)
+  commander = clampi(int(cfg.get_value("settings","commander",0)),0,EXP.OFFICERS.size()-1)
+  credits=maxi(0,int(cfg.get_value("meta","credits",300)))
+  for i in range(research.size()): research[i]=clampi(int(cfg.get_value("research",str(i),0)),0,5)
+  for i in range(ship_levels.size()): ship_levels[i]=clampi(int(cfg.get_value("shipyard",str(i),0)),0,5)
+  officer_xp=cfg.get_value("meta","xp",{})
+  bonds=cfg.get_value("meta","bonds",{})
+  equipment=cfg.get_value("meta","equipment",{})
+  claimed=cfg.get_value("meta","claimed",{})
+  survival_best=int(cfg.get_value("meta","survival_best",0))
+  muted=bool(cfg.get_value("settings","muted",false))
   difficulty = clampi(int(cfg.get_value("settings","difficulty",1)),0,2)
  else:
-  # Preserve the previous normal-mode unlock if there is a v0.2 save.
-  if cfg.load("user://campaign.cfg") == OK:
-   opened[1] = clampi(int(cfg.get_value("campaign","unlocked",1)),1,NAMES.size())
- if highest_unlock() < UNLOCKS[commander]: commander=0
+  # Migrate previous save without modifying it.
+  if cfg.load("user://campaign_v03.cfg") == OK:
+   for i in range(3): opened[i]=clampi(int(cfg.get_value("campaign",str(i),1)),1,100)
+   ratings=cfg.get_value("campaign","ratings",{})
+   commander=clampi(int(cfg.get_value("settings","commander",0)),0,3)
+  elif cfg.load("user://campaign.cfg") == OK:
+   opened[1] = clampi(int(cfg.get_value("campaign","unlocked",1)),1,100)
+ if highest_unlock() < EXP.unlocked_at(commander): commander=0
 
 func write_save():
  var cfg = ConfigFile.new()
@@ -51,12 +87,22 @@ func write_save():
  cfg.set_value("campaign","ratings",ratings)
  cfg.set_value("settings","commander",commander)
  cfg.set_value("settings","difficulty",difficulty)
+ cfg.set_value("meta","credits",credits)
+ cfg.set_value("meta","xp",officer_xp)
+ cfg.set_value("meta","bonds",bonds)
+ cfg.set_value("meta","equipment",equipment)
+ cfg.set_value("meta","claimed",claimed)
+ cfg.set_value("meta","survival_best",survival_best)
+ cfg.set_value("settings","muted",muted)
+ for i in range(research.size()): cfg.set_value("research",str(i),research[i])
+ for i in range(ship_levels.size()): cfg.set_value("shipyard",str(i),ship_levels[i])
  cfg.save(SAVE)
 
 func highest_unlock() -> int:
  return maxi(opened[0],maxi(opened[1],opened[2]))
 
 func screen():
+ lobby_portrait=null
  if is_instance_valid(root):
   layer.remove_child(root)
   root.queue_free()
@@ -121,18 +167,40 @@ func picture(tex: Texture2D,x: float,y: float,w: float,h: float):
  t.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.add_child(t)
 
+func _process(delta: float):
+ portrait_clock+=delta
+ if is_instance_valid(lobby_portrait):
+  lobby_portrait.position.y=85.0+sin(portrait_clock*1.5)*3.0
+
 func show_main():
  screen()
- label_at("F L E E T   C O M M A N D",48,40,650,17,Color("c8ab6d"))
- label_at("IRON TIDE",48,73,650,65)
- label_at("NAVAL COMMAND  /  CAMPAIGN v0.3",50,151,640,22,Color("aab9c8"))
- btn("PLAY CAMPAIGN",50,231,480,78,show_difficulty,true)
- btn("COMMANDERS",50,324,480,66,show_commanders)
- btn("HOW TO PLAY",50,402,480,66,show_help)
- btn("EXIT",50,480,480,60,quit_game)
- picture(faces[commander],634,70,460,460)
- label_at(COMMANDERS[commander]+"  /  "+ROLES[commander],634,536,480,24,Color("c8ab6d"))
- label_at("30 stages  •  3 difficulties  •  4 officers",50,590,710,19,Color("aab9c8"))
+ mode="campaign"
+ label_at("F L E E T   C O M M A N D",48,30,650,17,Color("c8ab6d"))
+ label_at("IRON TIDE",48,58,650,65)
+ label_at("HEADQUARTERS  /  v0.4 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
+ label_at("Credits %d  |  Best survival wave %d"%[credits,survival_best],50,178,650,20)
+ btn("CAMPAIGN",50,223,270,62,show_difficulty,true)
+ btn("ENDLESS SURVIVAL",330,223,270,62,launch_survival)
+ btn("COMMANDERS",50,295,270,62,show_commanders)
+ btn("RESEARCH LAB",330,295,270,62,show_research)
+ btn("SHIPYARD / FLEET",50,367,270,62,show_shipyard)
+ btn("DORMITORY",330,367,270,62,show_dorm)
+ btn("MISSIONS",50,439,270,62,show_missions)
+ btn("HOW TO PLAY",330,439,270,62,show_help)
+ btn("SOUND: OFF" if muted else "SOUND: ON",50,511,270,62,toggle_sound)
+ btn("EXIT",330,511,270,62,quit_game)
+ picture(faces[commander],668,85,420,420)
+ lobby_portrait=root.get_child(root.get_child_count()-1) as TextureRect
+ label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],668,514,475,23,Color("c8ab6d"))
+ label_at("Ready for orders, Commander.",668,557,475,20)
+ label_at("100 stages  •  10 chapters  •  20 officer slots",50,600,900,19,Color("aab9c8"))
+
+func toggle_sound():
+ muted=not muted
+ if muted: music.stop()
+ else: music.play()
+ write_save()
+ show_main()
 
 func quit_game():
  get_tree().quit()
@@ -148,9 +216,10 @@ func show_difficulty():
  btn("BACK",48,558,200,58,show_main)
 
 func choose_difficulty(i: int):
+ mode="campaign"
  difficulty=i
  selected_stage=opened[i]
- page=floori(float(selected_stage-1)/15.0)
+ page=floori(float(selected_stage-1)/10.0)
  write_save()
  show_stages()
 
@@ -158,25 +227,25 @@ func show_stages():
  screen()
  label_at("SELECT STAGE  /  "+DIFFICULTIES[difficulty].to_upper(),38,22,1080,34)
  label_at("Choose an operation. Defeat its flagship to unlock the next stage.",38,67,1076,18,Color("aab9c8"))
- for i in range(15):
-  var st: int=page*15+i+1
+ for i in range(10):
+  var st: int=page*10+i+1
   var stars: int=int(ratings.get("%d:%d"%[difficulty,st],0))
   var locked: bool=st>opened[difficulty]
-  var display: String="%02d  %s\n%s"%[st,NAMES[st-1],"LOCKED" if locked else ("★".repeat(stars)+"☆".repeat(3-stars))]
-  var b=btn(display,38+(i%5)*216,112+floori(float(i)/5.0)*112,204,99,choose_stage.bind(st),st==selected_stage)
+  var display: String="%02d  %s\n%s"%[st,EXP.OPERATIONS[(st-1)%10],"LOCKED" if locked else ("★".repeat(stars)+"☆".repeat(3-stars))]
+  var b=btn(display,38+(i%5)*216,125+floori(float(i)/5.0)*145,204,130,choose_stage.bind(st),st==selected_stage)
   b.add_theme_font_size_override("font_size",15)
   b.disabled=locked
  btn("PREV",38,467,150,50,change_page.bind(-1)).disabled=page==0
- label_at("OPERATIONS %02d–%02d"%[page*15+1,page*15+15],205,474,260,19)
- btn("NEXT",478,467,150,50,change_page.bind(1)).disabled=page==1
+ label_at("CH %02d  %s"%[page+1,EXP.CHAPTERS[page]],205,474,260,18)
+ btn("NEXT",478,467,150,50,change_page.bind(1)).disabled=page==9
  picture(faces[commander],725,461,76,76)
- label_at(COMMANDERS[commander]+" / "+ROLES[commander],813,476,320,17,Color("c8ab6d"))
+ label_at(EXP.OFFICERS[commander]+" / "+ROLES[commander%4],813,476,320,17,Color("c8ab6d"))
  btn("BACK",38,558,175,58,show_difficulty)
  btn("COMMANDERS",229,558,235,58,show_commanders_from_stages)
  btn("BRIEFING  %02d"%selected_stage,795,558,319,58,show_briefing,true)
 
 func change_page(d: int):
- page=clampi(page+d,0,1)
+ page=clampi(page+d,0,9)
  show_stages()
 
 func choose_stage(st: int):
@@ -191,25 +260,150 @@ func show_commanders_from_stages():
 
 func commander_screen(from_stages: bool):
  screen()
- label_at("SELECT COMMANDER",38,28,1080,36)
- label_at("Each officer has one active skill with a 45-second cooldown.",38,72,1080,20,Color("aab9c8"))
- for i in range(4):
-  var x: float=38.0+270.0*i
-  var locked: bool=highest_unlock()<UNLOCKS[i]
-  picture(faces[i],x,122,250,250)
-  label_at(COMMANDERS[i]+"  /  "+ROLES[i],x,380,250,17,Color("c8ab6d"))
-  var info=label_at(ABILITIES[i],x,414,250,16)
-  info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  info.size=Vector2(250,68)
-  btn(("Unlock at stage %d"%UNLOCKS[i]) if locked else ("SELECTED" if i==commander else "SELECT"),x,491,250,48,choose_commander.bind(i,from_stages),i==commander).disabled=locked
+ label_at("OFFICER ROSTER  /  %d–%d"%[officer_page*4+1,officer_page*4+4],38,24,1080,34)
+ label_at("Recruit officers by advancing the campaign. Alternate commissions use variant portraits.",38,70,1080,18,Color("aab9c8"))
+ for j in range(4):
+  var i: int=officer_page*4+j
+  var x: float=38.0+270.0*j
+  var locked: bool=highest_unlock()<EXP.unlocked_at(i)
+  picture(faces[i],x,115,250,250)
+  label_at(EXP.OFFICERS[i],x,369,250,18,Color("c8ab6d"))
+  label_at("Lv %d  |  Bond %d"%[officer_level(i),int(bonds.get(str(i),0))],x,402,250,17)
+  label_at(EXP.SKILLS[i%4],x,433,250,16)
+  btn(("Unlock at %d"%EXP.unlocked_at(i)) if locked else ("SELECTED" if i==commander else "SELECT"),x,473,250,55,choose_commander.bind(i,from_stages),i==commander).disabled=locked
+ btn("PREV",250,558,160,58,roster_page.bind(-1,from_stages)).disabled=officer_page==0
+ btn("NEXT",430,558,160,58,roster_page.bind(1,from_stages)).disabled=officer_page==4
  var back: Callable=show_stages if from_stages else show_main
  btn("BACK",38,558,175,58,back)
 
+func roster_page(d: int, from_stages: bool):
+ officer_page=clampi(officer_page+d,0,4)
+ commander_screen(from_stages)
+
 func choose_commander(i: int, from_stages: bool):
- if highest_unlock()<UNLOCKS[i]: return
+ if highest_unlock()<EXP.unlocked_at(i): return
  commander=i
  write_save()
  commander_screen(from_stages)
+
+func officer_level(i: int) -> int:
+ return mini(30,1+floori(float(officer_xp.get(str(i),0))/100.0))
+
+func show_research():
+ screen()
+ label_at("RESEARCH LAB  /  %d credits"%credits,38,25,1080,34)
+ label_at("Permanent combat bonuses. Advanced programs require Lv 3 in their parent branch.",38,70,1080,18)
+ for i in range(9):
+  var cost: int=100+research[i]*80+i*10
+  var pre: int=EXP.prerequisite(i)
+  var allowed: bool=pre<0 or research[pre]>=3
+  var x: float=38+(i%3)*360
+  var y: float=115+floori(float(i)/3)*135
+  var text: String="%s  Lv %d/5\n%s"%[EXP.RESEARCH[i],research[i],"Requires "+EXP.RESEARCH[pre]+" Lv 3" if not allowed else ("MAX" if research[i]>=5 else "%d credits"%cost)]
+  btn(text,x,y,344,116,buy_research.bind(i)).disabled=not allowed or research[i]>=5 or credits<cost
+ btn("BACK",38,558,175,58,show_main)
+
+func buy_research(i: int):
+ var cost: int=100+research[i]*80+i*10
+ var pre: int=EXP.prerequisite(i)
+ if research[i]>=5 or credits<cost or (pre>=0 and research[pre]<3): return
+ credits-=cost
+ research[i]+=1
+ write_save()
+ show_research()
+
+func show_shipyard():
+ screen()
+ label_at("SHIPYARD  /  %d credits"%credits,38,25,1080,34)
+ label_at("Refit your ships for +8% hull and +5% damage per level. Construction uses credits.",38,68,1080,18)
+ for i in range(10):
+  var cost: int=90+ship_levels[i]*70+i*8
+  var x: float=38+(i%5)*216
+  var y: float=115+floori(float(i)/5)*170
+  var unlocked_ship: bool=highest_unlock()>=[1,1,2,3,4,5,1,6,2,3][i]
+  btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"LOCKED" if not unlocked_ship else ("MAX" if ship_levels[i]>=5 else "%d credits"%cost)],x,y,204,150,refit.bind(i)).disabled=not unlocked_ship or ship_levels[i]>=5 or credits<cost
+ btn("BACK",38,558,175,58,show_main)
+
+func refit(i: int):
+ var cost: int=90+ship_levels[i]*70+i*8
+ if ship_levels[i]>=5 or credits<cost: return
+ credits-=cost
+ ship_levels[i]+=1
+ write_save()
+ show_shipyard()
+
+func show_dorm():
+ screen()
+ var key: String=str(commander)
+ picture(faces[commander],38,94,400,400)
+ label_at("DORMITORY  /  OFFICER PROFILE",38,25,1080,34)
+ label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],474,105,660,27,Color("c8ab6d"))
+ label_at("Level %d  •  XP %d  •  Bond %d/100"%[officer_level(commander),int(officer_xp.get(key,0)),int(bonds.get(key,0))],474,155,660,23)
+ label_at("Equipment Lv %d/5  •  Credits %d"%[int(equipment.get(key,0)),credits],474,198,660,21)
+ var dialogue=label_at(notice if notice!="" else "Thank you for your support. Let's keep our fleet ready.",474,244,630,21)
+ dialogue.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ dialogue.size=Vector2(630,75)
+ btn("GIFT  /  40 credits",474,340,300,58,gift).disabled=credits<40 or int(bonds.get(key,0))>=100
+ btn("TRAIN  /  60 credits",788,340,300,58,train).disabled=credits<60 or officer_level(commander)>=30
+ btn("EQUIP  /  100 credits",474,413,300,58,equip).disabled=credits<100 or int(equipment.get(key,0))>=5
+ btn("PERSONAL STORY",788,413,300,58,personal_story).disabled=int(bonds.get(key,0))<10
+ btn("BACK",38,558,175,58,show_main)
+
+func gift():
+ var k=str(commander)
+ if credits<40 or int(bonds.get(k,0))>=100: return
+ credits-=40
+ bonds[k]=mini(100,int(bonds.get(k,0))+5)
+ notice="A thoughtful gift. I'll treasure it."
+ write_save()
+ show_dorm()
+func train():
+ if credits<60 or officer_level(commander)>=30: return
+ credits-=60
+ var k=str(commander)
+ officer_xp[k]=int(officer_xp.get(k,0))+100
+ notice="Training complete. Ready for the next operation."
+ write_save()
+ show_dorm()
+func equip():
+ var k=str(commander)
+ if credits<100 or int(equipment.get(k,0))>=5: return
+ credits-=100
+ equipment[k]=int(equipment.get(k,0))+1
+ notice="Equipment refit complete. Fleet damage increased."
+ write_save()
+ show_dorm()
+func personal_story():
+ if int(bonds.get(str(commander),0))<10: return
+ mode="story"
+ selected_stage=mini(opened[difficulty],5+commander*3)
+ show_briefing()
+
+func show_missions():
+ screen()
+ label_at("MISSIONS & ACHIEVEMENTS",38,25,1080,34)
+ var goals=[1,5,15,30,60,100]
+ var completed: int=ratings.size()
+ for i in range(goals.size()):
+  var n: int=goals[i]
+  var key: String="wins_"+str(n)
+  var received: bool=bool(claimed.get(key,false))
+  label_at("Clear %d operations  (%d/%d)  •  Reward %d"%[n,mini(completed,n),n,100+n*5],38,102+i*72,810,22)
+  btn("CLAIMED" if received else "CLAIM",850,97+i*72,230,53,claim.bind(n)).disabled=received or completed<n
+ btn("BACK",38,558,175,58,show_main)
+
+func claim(n: int):
+ var key: String="wins_"+str(n)
+ if ratings.size()<n or bool(claimed.get(key,false)): return
+ claimed[key]=true
+ credits+=100+n*5
+ write_save()
+ show_missions()
+
+func launch_survival():
+ mode="survival"
+ selected_stage=mini(highest_unlock(),30)
+ start_battle()
 
 func profile(st: int) -> Array:
  match (st-1)%5:
@@ -229,39 +423,58 @@ func boss_for(st: int) -> int:
 func show_briefing():
  screen()
  var st=selected_stage
- label_at("OPERATION %02d  /  %s"%[st,NAMES[st-1]],38,30,1080,38)
+ label_at("OPERATION %02d  /  %s"%[st,EXP.operation(st)],38,30,1080,38)
  picture(faces[commander],38,106,350,350)
- label_at(COMMANDERS[commander]+"  /  "+ROLES[commander],38,467,370,22,Color("c8ab6d"))
+ label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,370,22,Color("c8ab6d"))
  label_at("TARGET FLAGSHIP",430,113,680,18,Color("aab9c8"))
- label_at(BOSSES[st-1],430,146,680,36,Color("c8ab6d"))
+ label_at(EXP.flagship(st),430,146,680,36,Color("c8ab6d"))
  label_at("Difficulty: "+DIFFICULTIES[difficulty],430,210,680,24)
  label_at("Enemy emphasis: "+["Surface fleet","Submarines","Naval aviation","Heavy artillery","Combined fleet"][(st-1)%5],430,252,680,24)
- var briefing=label_at("Our fleet is standing by. Build your economy, deploy counter-units, and destroy the flagship before attacking the base.\n\n"+ABILITIES[commander],430,303,670,22)
+ var briefing=label_at("Our fleet is standing by. Build your economy, deploy counter-units, and destroy the flagship before attacking the base.\n\n"+ABILITIES[commander%4],430,303,670,22)
  briefing.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  briefing.size=Vector2(670,160)
- btn("BACK",38,558,175,58,show_stages)
+ btn("BACK",38,558,175,58,show_dorm if mode=="story" else show_stages)
  btn("START BATTLE",795,558,319,58,start_battle,true)
 
 func start_battle():
- if selected_stage>opened[difficulty]: return
+ if mode=="campaign" and selected_stage>opened[difficulty]: return
  root.hide()
  battle=BATTLE.instantiate()
  battle.set("configured",true)
  battle.set("stage",selected_stage)
  battle.set("difficulty",difficulty)
  battle.set("commander",commander)
- battle.set("stage_title",NAMES[selected_stage-1])
- battle.set("boss_name",BOSSES[selected_stage-1])
+ battle.set("stage_title",EXP.operation(selected_stage))
+ battle.set("boss_name",EXP.flagship(selected_stage))
  battle.set("boss_kind",boss_for(selected_stage))
  battle.set("enemy_bias",profile(selected_stage))
+ battle.set("research",research.duplicate())
+ battle.set("ship_levels",ship_levels.duplicate())
+ battle.set("officer_bonus",0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0)))
+ battle.set("survival",mode=="survival")
+ battle.set("muted",muted)
+ battle.connect("survival_done",record_survival)
  battle.connect("battle_won",record_win)
  battle.connect("menu_requested",leave_battle)
  add_child(battle)
 
+func record_survival(waves: int):
+ survival_best=maxi(survival_best,waves)
+ credits+=waves*20
+ write_save()
+
 func record_win(st: int, diff: int, stars: int):
+ credits+=60+st*3+stars*15
+ var officer_key: String=str(commander)
+ officer_xp[officer_key]=int(officer_xp.get(officer_key,0))+40+stars*10
+ bonds[officer_key]=mini(100,int(bonds.get(officer_key,0))+1)
+ if mode=="story":
+  notice="Personal mission complete. Thank you, Commander."
+  write_save()
+  return
  var key="%d:%d"%[diff,st]
  ratings[key]=maxi(int(ratings.get(key,0)),stars)
- opened[diff]=mini(NAMES.size(),maxi(opened[diff],st+1))
+ opened[diff]=mini(100,maxi(opened[diff],st+1))
  write_save()
 
 func leave_battle():
@@ -273,8 +486,15 @@ func finish_leave():
  remove_child(battle)
  battle.queue_free()
  battle=null
+ if mode=="survival":
+  show_main()
+  return
+ if mode=="story":
+  mode="campaign"
+  show_dorm()
+  return
  selected_stage=mini(opened[difficulty],selected_stage+1) if int(ratings.get("%d:%d"%[difficulty,selected_stage],0))>0 else selected_stage
- page=floori(float(selected_stage-1)/15.0)
+ page=floori(float(selected_stage-1)/10.0)
  show_stages()
 
 func show_help():

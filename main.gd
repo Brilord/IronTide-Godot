@@ -4,7 +4,22 @@ extends Node2D
 const W = 1152.0
 const FIELD = 2600.0
 const SEA = 330.0
-const MAX_STAGE = 30
+const MAX_STAGE = 100
+const EXP = preload("res://expansion.gd")
+signal survival_done(waves: int)
+var survival = false
+var wave_number = 1
+var research: Array = [0,0,0,0,0,0,0,0,0]
+var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0]
+var officer_bonus = 0.0
+var muted = false
+var sfx: Array[AudioStreamPlayer] = []
+var sound_index = 0
+var last_shot_sound = -10.0
+var wrecks: Array[Dictionary] = []
+var flights: Array[Dictionary] = []
+var weather = 0
+var hud_timer = 0.0
 signal battle_won(stage_number: int, difficulty_index: int, stars: int)
 signal menu_requested
 var configured = false
@@ -70,6 +85,12 @@ var rng = RandomNumberGenerator.new()
 
 func _ready():
  rng.randomize()
+ weather=EXP.chapter(stage)%4
+ for i in range(6):
+  var player=AudioStreamPlayer.new()
+  player.volume_db=-15
+  add_child(player)
+  sfx.append(player)
  for d in DATA:
   load_art(d.art)
  load_art("base")
@@ -173,7 +194,7 @@ func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callabl
  return b
 
 func max_home() -> float:
- return 3000.0+lv[5]*600.0
+ return 3000.0+lv[5]*600.0+research[1]*120.0
 func max_enemy() -> float:
  return (3000.0+(stage-1)*330.0)*[0.85,1.0,1.25][difficulty]
 func capacity() -> float:
@@ -211,7 +232,8 @@ func request_menu():
 func use_skill():
  if not active() or skill_cd>0.0: return
  skill_cd=45.0
- match commander:
+ play_sound("skill")
+ match commander%4:
   0: skill_timer=12.0
   1: cash=minf(capacity(),cash+350.0+stage*12.0)
   2: home_hp=minf(max_home(),home_hp+max_home()*0.25)
@@ -235,11 +257,15 @@ func next_stage():
 
 func restart(_unused: bool):
  units.clear()
+ wrecks.clear()
+ flights.clear()
+ wave_number=1
+ hud_timer=0.0
  projectiles.clear()
  effects.clear()
  orders.clear()
  lv=[0,0,0,0,0,0]
- cash=350.0+stage*15.0
+ cash=minf(capacity(),350.0+stage*8.0+research[5]*50.0)
  skill_cd=0.0
  skill_timer=0.0
  home_hp=max_home()
@@ -271,9 +297,10 @@ func spawn(i: int, side: int, boss: bool=false):
  var d: Dictionary=DATA[i]
  var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
  if boss: scale_hp*=5.5+float(stage)/15.0
+ if side==1: scale_hp*=1.0+ship_levels[i]*0.08+research[1]*0.06
  var hp: float=d.hp*scale_hp
  var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0})
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0})
 
 func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
  var best: Dictionary={}
@@ -281,6 +308,7 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
  for v in units:
   if v.side==u.side or v.hp<=0: continue
   if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
+  if DATA[v.kind].lane==1 and v.depth>0.6 and not (int(u.get("kind",1)) in [1,2,6,7,8]): continue
   var dd: float=absf(v.x-u.x)
   if dd<dist:
    best=v
@@ -292,6 +320,7 @@ func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: 
  projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":0.0,"flight":flight,"kind":kind})
 
 func damage_base(side: int, amount: float):
+ if survival and side==1: return
  if side==1:
   var threshold=max_enemy()*0.2
   if boss_state==0 and enemy_hp-amount<=threshold:
@@ -307,12 +336,15 @@ func _process(delta: float):
  if active():
   var dt=minf(delta,0.05)*speed
   elapsed+=dt
+  if survival:
+   wave_number=1+floori(elapsed/30.0)
+   if wave_number>1 and int(elapsed)%30==0 and units.size()<100 and enemy_timer>1.0: enemy_timer=0.5
   skill_cd=maxf(0.0,skill_cd-dt)
   skill_timer=maxf(0.0,skill_timer-dt)
-  cash=minf(capacity(),cash+dt*(19.0+stage*0.8+lv[0]*9.0))
+  cash=minf(capacity(),cash+dt*(19.0+stage*0.55+lv[0]*9.0+research[5]*2.0))
   home_hp=minf(max_home(),home_hp+dt*lv[3]*3.0)
   if not orders.is_empty() and units.size()<140:
-   orders[0].left-=dt*(1.0+lv[2]*0.3)*(2.0 if commander==3 and skill_timer>0.0 else 1.0)
+   orders[0].left-=dt*(1.0+lv[2]*0.3+research[4]*0.08)*(2.0 if commander%4==3 and skill_timer>0.0 else 1.0)
    if orders[0].left<=0:
     spawn(orders[0].kind,1)
     orders.pop_front()
@@ -324,24 +356,39 @@ func _process(delta: float):
    for idx in enemy_bias:
     if stage>=UNLOCK[idx]: pool.append(idx)
    spawn(pool[rng.randi_range(0,pool.size()-1)],-1)
-   enemy_timer=maxf(1.8,4.8-stage*0.10)*[1.25,1.0,0.8][difficulty]*rng.randf_range(0.8,1.2)
+   enemy_timer=maxf(1.7,4.8-stage*0.035-(wave_number-1)*0.13)*[1.25,1.0,0.8][difficulty]*rng.randf_range(0.8,1.2)
   for u in units:
    if u.hp<=0: continue
    var d: Dictionary=DATA[u.kind]
    u.age+=dt
+   if d.lane==1:
+    u.depth=clampf(0.5+sin(u.age*0.6)*0.48,0.0,1.0)
+    u.y=SEA+29+u.depth*43.0
+   if d.lane==2:
+    u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
    u.cool=maxf(0,u.cool-dt)
-   var reach: float=d.range*(1.2 if u.boss else 1.0)
+   var reach: float=d.range*(1.2 if u.boss else 1.0)*(1.0+research[2]*0.05 if u.side==1 and (int(d.mask) & 2)!=0 else 1.0)
    var target=nearest_target(u,d.mask,reach)
    var bx: float=FIELD-90 if u.side==1 else 90.0
    var bd: float=absf(bx-u.x)
-   var can_base: bool=bd<=reach and (u.side==-1 or boss_state!=1)
+   var can_base: bool=bd<=reach and (u.side==-1 or (boss_state!=1 and not survival))
    if not target.is_empty() or can_base:
     if u.cool<=0:
      var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.y-8)
      var arc: float=25.0 if d.lane==0 else 0.0
-     var bonus: float=(1.0+0.022*(stage-1)) if u.side==1 else 1.0
-     if u.side==1 and commander==0 and skill_timer>0.0: bonus*=1.6
-     fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,d.lane)
+     u.aim=atan2(dest.y-(u.y-12),dest.x-u.x)
+     var bonus: float=(1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+ship_levels[u.kind]*0.05) if u.side==1 else (1.0+(wave_number-1)*0.05)
+     if u.side==1 and d.lane==2: bonus+=research[3]*0.05
+     if u.side==1 and u.kind in [4,5,7]: bonus+=research[{4:6,5:8,7:7}[u.kind]]*0.09
+     if u.side==1 and commander%4==0 and skill_timer>0.0: bonus*=1.6
+     if rng.randf()<0.09: bonus*=1.5
+     if u.kind==5 and flights.size()<48:
+      flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
+     else:
+      fire(Vector2(u.x,u.y-10),dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,d.lane)
+     if elapsed-last_shot_sound>0.12:
+      play_sound("shot")
+      last_shot_sound=elapsed
      u.cool=d.rate
    else:
     # Advance to the base's perimeter; the boss can sortie even under heavy fire.
@@ -354,14 +401,26 @@ func _process(delta: float):
    if not t.is_empty():
     fire(Vector2(110,SEA-70),Vector2(t.x,t.y-7),1,48.0*turrets,t,artillery_angle*2.2,0)
     turret_timer=2.4
+  for f in flights:
+   f.time+=dt
+   if f.time>=1.5 and not f.dropped:
+    f.dropped=true
+    var dest: Vector2=f.target_pos
+    var target: Dictionary=f.target
+    if not target.is_empty() and target.hp>0: dest=Vector2(target.x,target.y-8)
+    fire(Vector2(dest.x,SEA-145),dest,f.side,f.damage,target,0.0,2)
+  flights=flights.filter(func(f):return f.time<3.0)
   for p in projectiles:
    p.time+=dt
    if p.time>=p.flight:
     var t: Dictionary=p.target
     if t.is_empty(): damage_base(p.side,p.damage)
     elif t.hp>0:
-     t.hp-=p.damage
+     var armor: float=0.18 if t.kind in [3,4,5] and p.kind==0 else 0.0
+     t.hp-=p.damage*(1.0-armor)
      if t.hp<=0:
+      wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
+      play_sound("explosion")
       if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
       if t.boss: boss_state=2
       effects.append({"p":Vector2(t.x,t.y-12),"life":0.7,"max":0.7,"size":25.0 if not t.boss else 60.0})
@@ -370,20 +429,29 @@ func _process(delta: float):
   units=units.filter(func(u):return u.hp>0)
   for e in effects: e.life-=dt
   effects=effects.filter(func(e):return e.life>0)
-  if home_hp<=0: result="Defeat"
+  for wreck in wrecks: wreck.life-=dt
+  wrecks=wrecks.filter(func(w):return w.life>0)
+  if home_hp<=0:
+   result="Defeat"
+   if survival: survival_done.emit(wave_number-1)
   elif enemy_hp<=0 and boss_state==2:
    result="Victory"
    unlocked=mini(MAX_STAGE,maxi(unlocked,stage+1))
    var stars: int=1+int(home_hp>=max_home()*0.50)+int(home_hp>=max_home()*0.80)
    if configured: battle_won.emit(stage,difficulty,stars)
    else: save_progress()
- update_hud()
+ hud_timer+=delta
+ if hud_timer>=0.10:
+  update_hud()
+  hud_timer=0.0
  queue_redraw()
 
 func update_hud():
  hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
- var msg=commander_names[commander]+": "+stage_title+" — fleet ready."
- if boss_state==1: msg=commander_names[commander]+": "+boss_name+" sighted! Sink the flagship!"
+ if survival: hud.text="SURVIVAL WAVE %d  |  RESOURCE %d  |  BASE %d%%"%[wave_number,int(cash),int(maxf(0,home_hp)/max_home()*100)]
+ var msg=EXP.OFFICERS[commander]+": "+stage_title+" — fleet ready."
+ if survival: msg="Survive as many waves as possible."
+ elif boss_state==1: msg=EXP.OFFICERS[commander]+": "+boss_name+" sighted! Sink the flagship!"
  elif boss_state==2: msg="Flagship sunk. Finish the enemy base."
  if paused: msg="PAUSED"
  if result!="": msg=result.to_upper()+(" — sector complete" if result=="Victory" else " — restart to try again")
@@ -408,7 +476,7 @@ func update_hud():
  speed_button.text="%dx"%int(speed)
  difficulty_button.text="Menu"
  var skill_names=["Full barrage","Supply drop","Emergency repair","Rapid build"]
- skill_button.text=skill_names[commander]+("  %ds"%ceili(skill_cd) if skill_cd>0 else "  READY")
+ skill_button.text=skill_names[commander%4]+("  %ds"%ceili(skill_cd) if skill_cd>0 else "  READY")
  skill_button.disabled=not active() or skill_cd>0.0
 
 func _unhandled_input(event: InputEvent):
@@ -426,6 +494,13 @@ func _unhandled_input(event: InputEvent):
   elif event.keycode>=KEY_1 and event.keycode<=KEY_9: deploy(event.keycode-KEY_1)
   elif event.keycode==KEY_0: deploy(9)
 
+func play_sound(key: String):
+ if muted or sfx.is_empty(): return
+ var player: AudioStreamPlayer=sfx[sound_index%sfx.size()]
+ sound_index+=1
+ player.stream=load("res://assets/"+key+".wav")
+ player.play()
+
 func sprite(key: String,side: int,x: float,y: float,width: float):
  var tex: Texture2D=textures[key+("_enemy" if side==-1 else "")]
  var h: float=width*float(tex.get_height())/float(tex.get_width())
@@ -439,6 +514,14 @@ func _draw():
  if not textures.has("background"): return
  draw_rect(Rect2(0,0,W,648),Color("303030"))
  draw_texture_rect(textures.background,Rect2(0,64,W,390),false)
+ if weather==1: draw_rect(Rect2(0,64,W,390),Color(0.04,0.10,0.20,0.34))
+ if weather==2: draw_rect(Rect2(0,64,W,390),Color(0.70,0.84,0.95,0.28))
+ if weather==3:
+  draw_rect(Rect2(0,64,W,390),Color(0.14,0.17,0.21,0.36))
+  for i in range(55):
+   var rx=fposmod(i*91.0+elapsed*85,W)
+   var ry=64+fposmod(i*71.0+elapsed*180,350)
+   draw_line(Vector2(rx,ry),Vector2(rx-7,ry+20),Color(0.8,0.87,1.0,0.25),1)
  draw_line(Vector2(0,SEA),Vector2(W,SEA),Color("555555"),2)
  for j in range(5):
   for i in range(18):
@@ -460,14 +543,32 @@ func _draw():
   if d.lane==0:
    draw_line(Vector2(u.x-width*0.65*u.side,SEA+2),Vector2(u.x-width*0.15*u.side,SEA+2),Color(0.9,0.9,0.9,0.6),2)
   sprite(d.art,u.side,u.x,y,width)
+  if d.lane==0 and u.kind!=5:
+   var pivot: Vector2=Vector2(u.x+width*0.18*u.side,y-width*0.15)
+   draw_circle(pivot,4,Color("333333"))
+   draw_line(pivot,pivot+Vector2(cos(u.aim),sin(u.aim))*minf(22.0,width*.23),Color("252525"),3)
   var tex: Texture2D=textures[d.art]
   var h: float=width*tex.get_height()/float(tex.get_width())
   hp_bar(u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
   if u.boss: draw_string(ThemeDB.fallback_font,Vector2(u.x-45,y-h-12),"FLAGSHIP",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9e1212"))
+ for wreck in wrecks:
+  var d: Dictionary=DATA[wreck.kind]
+  var tex: Texture2D=textures[d.art+("_enemy" if wreck.side==-1 else "")]
+  var width: float=d.width
+  var h: float=width*tex.get_height()/float(tex.get_width())
+  draw_texture_rect(tex,Rect2(wreck.x-width/2,wreck.y-h+(1.5-wreck.life)*30,width,h),false,Color(1,1,1,wreck.life/1.5))
+ for f in flights:
+  var t: float=clampf(f.time/1.5,0,1)
+  if f.time>1.5: t=1.0-clampf((f.time-1.5)/1.5,0,1)
+  var pos: Vector2=f.origin.lerp(Vector2(f.target_pos.x,SEA-145),t)-Vector2(0,sin(t*PI)*40)
+  sprite("fighter",f.side if f.time<1.5 else -f.side,pos.x,pos.y,46)
  for p in projectiles:
   var f: float=clampf(p.time/p.flight,0,1)
   var pos: Vector2=p.a.lerp(p.b,f)-Vector2(0,sin(f*PI)*p.arc)
-  draw_circle(pos,3.0,Color("262626") if p.side==1 else Color("b41b1b"))
+  if p.kind==1:
+   draw_line(pos-Vector2(15*p.side,0),pos,Color("e0e8eb"),2)
+   draw_circle(pos,2,Color("343434"))
+  else: draw_circle(pos,3.0,Color("262626") if p.side==1 else Color("b41b1b"))
   var tail: Vector2=pos-(p.b-p.a).normalized()*12
   draw_line(tail,pos,Color("e9d4a1"),2)
  for e in effects:

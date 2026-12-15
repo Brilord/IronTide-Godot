@@ -1,20 +1,21 @@
-# Iron Tide — Fleet Command v0.3
+# Iron Tide — Fleet Command v0.4 development build
 
-An independent Godot 4 naval strategy game inspired by Black Navy War 2. Not an official port or decompilation. Original ActionScript, balance data and assets were not available.
+Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
 
-**GitHub transfer status:** All Godot source and scene files are present. The 29 image assets are not yet committed. Copy the entire assets/ folder from IronTide_Godot4_v03.zip to the root of this repository before running. Without those assets, the campaign scene cannot load.
+## What's included
+- 100 procedurally varied stages in ten chapters; three difficulty tracks with independent stars and save progression.
+- Twenty selectable officer slots (sixteen distinct illustrations plus four alternate commissions), four active skill archetypes, XP, equipment, gifts and bond levels. No real-money purchases.
+- HQ secretary portrait, campaign selection, briefings, shipyard refits, nine research branches (three gated programs), dormitory, personal missions, achievements, survival mode, and audio toggle.
+- Surface, submerged and air combat, animated aiming overlays, carrier sorties, depth/sonar restrictions, armor, critical hits, torpedo trails, sinking fades, weather overlays, original synthesized SFX and loop.
+- Android landscape project with ARM64 debug export preset and GitHub Actions workflow for headless smoke testing and APK export.
 
 ## Run
-- Open project.godot in Godot 4.3+ and press F5.
-- Play Campaign → difficulty → stage → briefing → Start Battle.
-- Android: use the Godot editor, or export using configured Android SDK/JDK and Godot export templates. Landscape, compatibility renderer, offline. No APK included.
+Open project.godot in Godot 4.3 or later and press F5. All assets are included in the downloadable ZIP. Campaign → difficulty → stage → briefing → battle. Credits are earned through wins and survival, and spent on permanent upgrades. The v0.3 save is migrated into a separate v0.4 save.
 
-## v0.3
-- 30 named stages, 3 difficulty tracks, independent unlocks and star ratings.
-- Five rotating enemy fleet profiles and varied flagship classes. Stage differences are procedural, not hand-built maps.
-- Four adult anime naval commanders: Rin (damage buff), Luna (resources), Akane (repair), Elise (production buff). Unlock at stages 1, 4, 9 and 16 respectively. Skills have 45-second cooldowns.
-- Saves in user://campaign_v03.cfg, with migration from v0.2 normal-mode progress.
-- Tap units to queue production, upgrade economy, build artillery, scroll and use commander skills. Win by sinking the flagship before destroying the base.
+## Test and export
+`godot --headless --editor --path . --import --quit`
+`godot --headless --path . --script tests/smoke.gd`
+The Android workflow requires a full repository including assets and must be run successfully before relying on its output. Export uses debug signing for testing, not a production release key.
 
-## Verification
-Godot and Android SDK runtime testing and APK compilation remain unverified. Original game stats and layouts are approximated. No original game assets are included.
+## Known limits
+This development build is not a verified v1.0 release. No Godot executable or Android SDK was available in the authoring environment. Static file and data checks only; engine import, smoke test, balance, APK, and device performance are unverified. Stages share one battlefield geometry; boss names/profiles are generated and reuse ship sprites. Four officers are recolored variants and abilities share four archetypes. Personal missions reuse campaign battle logic, not bespoke voiced stories. Shipyard refits use existing ship classes; advanced research improves those classes rather than unlocking new unique models. Carrier animations, independent aiming, sinking and weather are simplified 2D effects. Audio is synthesized, not an orchestral soundtrack. No full skeletal or Live2D animation.
