@@ -60,3 +60,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Depth charges show a short arc, one entry splash, sinking bubbles, and a rippling pulse below the surface.
 - Air-dropped torpedoes make a separate splash before leaving a horizontal bubble wake. Bombs that miss can sink out of view without a second hit.
 - Try **Play → Practice → Open Battle → Projectile Drill**. It starts with a sonar ship, a sub, and two aircraft. These effects do not change damage, targeting, or campaign progress.
+
+### v2.3: Battle code cleanup
+- The battle scene coordinates the match. Simulation ticks, HUD updates, and battlefield rendering now live in separate modules.
+- Campaign setup uses typed battle properties. The save and backup formats, gameplay balance, and touch controls are unchanged.
+- See [Battle architecture](docs/battle-architecture.md) for module boundaries and a deterministic comparison recipe.

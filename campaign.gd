@@ -56,7 +56,7 @@ var page = 0
 var selected_stage = 1
 var layer: CanvasLayer
 var root: Control
-var battle: Node2D
+var battle: GAME
 var bg: Texture2D = preload("res://assets/battlefield.png")
 
 func _ready():
@@ -858,38 +858,38 @@ func start_battle():
  if mode=="campaign" and selected_stage>opened[difficulty]: return
  skip_typing()
  root.hide()
- battle=BATTLE.instantiate()
- battle.set("configured",true)
- battle.set("stage",selected_stage)
- battle.set("difficulty",0 if mode=="training" else difficulty)
- battle.set("commander",commander)
- battle.set("stage_title",EXP.operation(selected_stage))
+ battle=BATTLE.instantiate() as GAME
+ battle.configured=true
+ battle.stage=selected_stage
+ battle.difficulty=0 if mode=="training" else difficulty
+ battle.commander=commander
+ battle.stage_title=EXP.operation(selected_stage)
  var encounter: int=selected_encounter()
  var classic: int=selected_classic()
- battle.set("classic_index",classic)
- battle.set("classic_drill",mode=="hacked" and classic>=0)
- battle.set("boss_name",CLASSIC.BOSSES[classic].name if classic>=0 else ENCOUNTER.title_for(encounter,EXP.flagship(selected_stage)))
- battle.set("boss_kind",CLASSIC.BOSSES[classic].kind if classic>=0 else ENCOUNTER.HULLS.get(encounter,boss_for(selected_stage)))
- battle.set("encounter",encounter)
- battle.set("boss_drill",mode=="hacked" and encounter!=ENCOUNTER.STOCK)
- battle.set("mix",audio_mix.duplicate())
- battle.set("enemy_bias",profile(selected_stage))
- battle.set("research",research.duplicate())
- battle.set("ship_levels",ship_levels.duplicate())
- battle.set("officer_bonus",0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0)))
- battle.set("survival",mode=="survival")
- battle.set("training",mode=="training")
- battle.set("hacked_mode",mode=="hacked")
- battle.set("fleet_drill",mode=="hacked" and drill_fleet)
- battle.set("projectile_drill",mode=="hacked" and pending_projectile_drill)
+ battle.classic_index=classic
+ battle.classic_drill=mode=="hacked" and classic>=0
+ battle.boss_name=CLASSIC.BOSSES[classic].name if classic>=0 else ENCOUNTER.title_for(encounter,EXP.flagship(selected_stage))
+ battle.boss_kind=CLASSIC.BOSSES[classic].kind if classic>=0 else ENCOUNTER.HULLS.get(encounter,boss_for(selected_stage))
+ battle.encounter=encounter
+ battle.boss_drill=mode=="hacked" and encounter!=ENCOUNTER.STOCK
+ battle.mix=audio_mix.duplicate()
+ battle.enemy_bias=profile(selected_stage)
+ battle.research=research.duplicate()
+ battle.ship_levels=ship_levels.duplicate()
+ battle.officer_bonus=0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0))
+ battle.survival=mode=="survival"
+ battle.training=mode=="training"
+ battle.hacked_mode=mode=="hacked"
+ battle.fleet_drill=mode=="hacked" and drill_fleet
+ battle.projectile_drill=mode=="hacked" and pending_projectile_drill
  pending_projectile_drill=false
- battle.set("mission",selected_mission())
- battle.set("muted",muted)
- battle.set("low_power",low_power)
+ battle.mission=selected_mission()
+ battle.muted=muted
+ battle.low_power=low_power
  if mode not in ["hacked","training"]:
-  battle.connect("survival_done",record_survival)
-  battle.connect("battle_won",record_win)
- battle.connect("menu_requested",leave_battle)
+  battle.survival_done.connect(record_survival)
+  battle.battle_won.connect(record_win)
+ battle.menu_requested.connect(leave_battle)
  add_child(battle)
 
 func record_survival(waves: int):
