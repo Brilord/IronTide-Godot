@@ -7,6 +7,10 @@ const CYAN := Color("84e2e6")
 const GOLD := Color("f2c982")
 const SUB_INK := Color(.02,.14,.22,.69)
 const SEA_LEVEL := 180.0
+const SHIP_ART = preload("res://ship_art.gd")
+var hull_skin: Dictionary = {}
+var foe_skin: Dictionary = {}
+var shallow := false
 const MODE_NAMES := ["SURFACE FIRE","SONAR SCREEN","SUBMERGED ATTACK","AIR INTERCEPTION","FLEET SUPPORT","BOMBING RUN","CARRIER SORTIE","AERIAL TORPEDO"]
 const MODE_NOTES := ["Keeps pressure on surface ships.","Reveals a submerged contact for the fleet.","Slips below the surface and fires from cover.","Intercepts incoming aircraft and protects the fleet.","Patches damaged hulls while the fleet advances.","Drops a payload and turns back to rearm.","Launches an aircraft to extend the fleet’s reach.","Drops to the water, then runs toward a surface ship."]
 
@@ -24,6 +28,7 @@ func setup(ship_kind: int, data: Dictionary) -> void:
  hull_name=str(data.get("name","Fleet unit"))
  lane=int(data.get("lane",0))
  is_dive=ship_kind==15
+ shallow=ship_kind==19
  mouse_filter=Control.MOUSE_FILTER_STOP
  mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
  tooltip_text="Tap to replay"
@@ -38,6 +43,8 @@ func setup(ship_kind: int, data: Dictionary) -> void:
  hull=art(str(data.get("art","patrol")))
  var examples := ["patrol_enemy","submarine_enemy","cruiser_enemy","bomber_enemy","destroyer","monitor_enemy","torpedo_boat_enemy","destroyer_enemy"]
  foe=art(examples[mode])
+ if lane==0: hull_skin=SHIP_ART.prepare(hull.resource_path,hull,false)
+ if mode not in [1,3]: foe_skin=SHIP_ART.prepare(foe.resource_path,foe,examples[mode].ends_with("_enemy"))
  wing=art("fighter")
  clock=0.0
  queue_redraw()
@@ -82,8 +89,6 @@ func _draw() -> void:
   if is_dive: hy+=38.0*smoothstep(.85,2.6,clock)*(1.0-smoothstep(2.7,4.1,clock))
  var ally_pos:=Vector2(hx,hy)
  var foe_pos:=Vector2(fx,fy)
- wake(ally_pos,lane,1)
- if mode!=1: wake(foe_pos,2 if mode==3 else 0,-1)
  match mode:
   0: shot(ally_pos+Vector2(38,-19),foe_pos+Vector2(-10,-8),true,clock-1.5,GOLD)
   1:
@@ -138,10 +143,11 @@ func _draw() -> void:
    var edge:=Color(CYAN,glow*.65)
    draw_arc(foe_pos-Vector2(0,17),75,2.55,3.20,14,edge,1.1,true)
    draw_arc(foe_pos-Vector2(0,17),75,-.08,.54,14,edge,1.1,true)
- else:
-  paint(foe,foe_pos,135 if mode!=3 else 120)
+ elif not foe_skin.is_empty(): draw_water_ship(foe_skin,foe_pos.x,135,-1,false)
+ else: paint(foe,foe_pos,120)
  var width: float=154.0 if mode in [4,6] else (122.0 if lane==2 else 145.0)
- paint(hull,ally_pos,width, Color(.67,.85,1.0,.91) if lane==1 else Color.WHITE)
+ if lane==0: draw_water_ship(hull_skin,ally_pos.x,width,1,shallow)
+ else: paint(hull,ally_pos,width,Color(.67,.85,1.0,.91) if lane==1 else Color.WHITE)
  if mode==4 and clock>.64 and clock<4.3:
   draw_string(ThemeDB.fallback_font,foe_pos+Vector2(-39,-70),"REPAIRING",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("a0e4bc"))
  draw_rect(Rect2(0,0,580,47),Color("102a3e"))
@@ -163,11 +169,9 @@ func paint(image: Texture2D,pos: Vector2,width: float,tint: Color=Color.WHITE) -
  var height: float=width*float(image.get_height())/float(image.get_width())
  draw_texture_rect(image,Rect2(pos.x-width*.5,pos.y-height,width,height),false,tint)
 
-func wake(pos: Vector2,level: int,face: int) -> void:
- if level!=0: return
- for i in range(3):
-  var a:=pos+Vector2(-face*(39+i*14),i*2+1)
-  draw_line(a,a-Vector2(face*(13+i*11),0),Color(.8,.95,1.0,.28-i*.05),1.1,true)
+func draw_water_ship(skin: Dictionary,x: float,width: float,direction: int,is_shallow: bool):
+ var y: float=SHIP_ART.anchor(skin,width,SEA_LEVEL,SHIP_ART.motion(x,clock,false),is_shallow)
+ SHIP_ART.draw_surface(self,skin,Vector2(x,y),width,SEA_LEVEL,direction,false,.34,clock,false)
 
 func shot(a: Vector2,b: Vector2,curved: bool,t: float,hue: Color) -> void:
  if t<0: return

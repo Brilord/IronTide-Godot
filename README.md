@@ -45,3 +45,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Damaged ships leave soft smoke that rises, expands, and drifts. Weather changes the wind and surface drift.
 - Spray arcs back into the water, sending out foam ripples. Sinking ships tilt and leave floating debris that bobs and fades.
 - These effects use a separate cosmetic simulation, with smaller particle budgets in Battery Saver. Fleet balance, targeting, and damage are unchanged.
+
+### v2.0: Hull finish and waterline
+- The original surface ships have a weathered steel finish with lit edges and hull plating. Hostile ships retain warm accents and their red health bars.
+- Surface ships draw at the same waterline regardless of their formation row, with the submerged part of the hull masked by the sea. Bow foam and stern wakes follow the visible hull. Aircraft and submarines remain in separate layers.
+- The Fleet Dossier uses the same art and waterline rendering as battle. Stats and movement are unchanged.

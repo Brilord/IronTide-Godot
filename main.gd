@@ -5,6 +5,8 @@ const W = 1152.0
 const FIELD = 2600.0
 const SEA = 330.0
 const ATMOSPHERE = preload("res://battle_atmosphere.gd")
+const SHIP_ART = preload("res://ship_art.gd")
+var surface_skins: Dictionary = {}
 var atmosphere = ATMOSPHERE.new()
 const MAX_STAGE = 100
 const EXP = preload("res://expansion.gd")
@@ -270,7 +272,7 @@ func _ready():
  if encounter==ENCOUNTER.STORMGLASS: weather=3
  elif encounter==ENCOUNTER.SOUNDLESS: weather=2
  for d in DATA:
-  load_art(d.art, "svg" if DATA.find(d)>=10 else "png")
+  load_art(d.art, "svg" if DATA.find(d)>=10 else "png",d.lane==0)
  load_art("base")
  load_art("turret")
  var sea_asset: String="res://assets/sea_v10.webp"
@@ -279,9 +281,15 @@ func _ready():
  make_ui()
  restart(false)
 
-func load_art(key: String, ext: String="png"):
+func load_art(key: String, ext: String="png", on_water: bool=false):
  textures[key] = load("res://assets/%s.%s" % [key,ext])
  textures[key+"_enemy"] = textures[key] if key=="convoy" else load("res://assets/%s_enemy.%s" % [key,ext])
+ if on_water:
+  for art_key in [key,key+"_enemy"]:
+   var source: Texture2D=textures[art_key]
+   var skin: Dictionary=SHIP_ART.prepare(source.resource_path,source,art_key.ends_with("_enemy"))
+   surface_skins[art_key]=skin
+   textures[art_key]=skin.tex
 
 func make_ui():
  var layer = CanvasLayer.new()
@@ -1181,7 +1189,8 @@ func spawn(i: int, side: int, boss: bool=false):
  var row: int=serial%3
  var y: float=SEA+float(row-1)*10.0 if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
  if i==TRANSPORT: y=SEA+17.0
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false,"uid":next_unit_id,"service_at":-1.0,"next_smoke":0.0})
+ var visual_y: float=surface_anchor(i,side,boss,155.0 if side==1 else FIELD-155.0,0.0) if d.lane==0 else y
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":visual_y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false,"uid":next_unit_id,"service_at":-1.0,"next_smoke":0.0})
 
 func is_submerged(u: Dictionary) -> bool:
  return DATA[u.kind].lane==1 and u.depth>=0.42
@@ -1464,10 +1473,10 @@ func hit_unit(t: Dictionary, damage: float, style: int):
   atmosphere.fragments(Vector2(t.x,t.visual_y-13.0),scale,17 if t.boss else 8)
   atmosphere.waterburst(t.x,scale)
  if t.boss:
-  sinking={"kind":t.kind,"x":t.x,"y":t.y,"age":0.0}
+  sinking={"kind":t.kind,"x":t.x,"y":t.visual_y,"age":0.0}
   play_effect("sink",t.x,3)
  elif contact_visible(t):
-  wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
+  wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.visual_y,"life":1.5})
   play_effect("impact",t.x,2)
  if t.kind==TRANSPORT: convoy_lost+=1
  if t.side==1 and t.kind==FORTRESS: defense_counts[3]=0
@@ -1604,7 +1613,8 @@ func _process(delta: float):
     u.y=move_toward(u.y,target_y,dt*127.0)
    elif DATA[u.kind].lane==2:
     u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
-   u.visual_y=u.y+sin(u.age*2.0)*(4.6 if weather==3 and DATA[u.kind].lane==0 else 1.5)
+   if DATA[u.kind].lane==0: u.visual_y=surface_anchor(u.kind,u.side,u.boss,u.x,elapsed)
+   else: u.visual_y=u.y+sin(u.age*2.0)*1.5
    if DATA[u.kind].lane==0 and u.hp>0.0 and u.x>=camera_x-165.0 and u.x<=camera_x+W+165.0 and elapsed>=u.next_smoke:
     var severity: float=maxf(1.0-u.hp/u.max_hp,u.condition)
     if severity>=.47 and contact_visible(u):
@@ -1979,6 +1989,13 @@ func _exit_tree():
 func hull_width(u: Dictionary) -> float:
  return DATA[u.kind].width*(1.9 if u.boss else 1.0)
 
+func skin_for(kind: int, side: int) -> Dictionary:
+ return surface_skins[DATA[kind].art+("_enemy" if side==-1 else "")]
+
+func surface_anchor(kind: int, side: int, boss: bool, x: float, time: float) -> float:
+ var width: float=DATA[kind].width*(1.9 if boss else 1.0)
+ return SHIP_ART.anchor(skin_for(kind,side),width,SEA,SHIP_ART.motion(x,time,weather==3),kind==HOVERCRAFT)
+
 func weapon_mount(u: Dictionary) -> Vector2:
  var mount: Vector2=MOUNTS[u.kind]*hull_width(u)
  return Vector2(u.x+mount.x*u.side,u.visual_y-mount.y)
@@ -2062,13 +2079,6 @@ func _draw():
    for i in range(2):
     var trail_end: Vector2=trail_start-Vector2(facing*(29+i*18),i*4+3)
     draw_line(trail_start+Vector2(0,i*3),trail_end,Color(.81,.91,.97,.23-i*.06),1.2,true)
-  if d.lane==0:
-   var bow: int=-u.side if reversed_surface else u.side
-   var wake=Vector2(u.x-width*0.40*bow,y+2)
-   for trail in range(3):
-    var tail=wake-Vector2(bow*(14+trail*11)*(0.4+u.wake*.75),0)
-    var alpha: float=(0.19-trail*0.04)*(0.36+u.wake)
-    draw_line(wake,tail+Vector2(0,2+trail*2),Color(0.84,0.95,1.0,alpha),1.3)
   var tint=Color.WHITE
   if is_submerged(u):
    tint=Color(0.53,0.82,1.0,0.68 if u.detected else 0.40)
@@ -2076,7 +2086,10 @@ func _draw():
     # Enemy silhouettes approach the water's hue; sonar brackets remain legible.
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.07,PI*0.25,10,Color(0.45,0.90,1.0,0.76),1.4,true)
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.75,PI*0.93,10,Color(0.45,0.90,1.0,0.76),1.4,true)
-  sprite(d.art,u.side,u.x,y,width,tint,reversed_surface or (is_bomber(u.kind) and u.run==2))
+  if d.lane==0:
+   SHIP_ART.draw_surface(self,skin_for(u.kind,u.side),Vector2(u.x,y),width,SEA,u.heading,reversed_surface,u.wake,elapsed,low_power,tint)
+  else:
+   sprite(d.art,u.side,u.x,y,width,tint,is_bomber(u.kind) and u.run==2)
   if d.lane==0 and u.side==1 and u.kind!=TRANSPORT:
    if u.returning or (should_return(u) and u.x<=DOCK_RADIUS and NAV.ratio(u)<.85):
     var report: String="REPAIRING" if u.x<=DOCK_RADIUS and u.quiet>1.55 else "RETURNING"
@@ -2089,7 +2102,7 @@ func _draw():
    draw_string(ThemeDB.fallback_font,Vector2(u.x-24,y+15),tag,HORIZONTAL_ALIGNMENT_CENTER,48,10,marker)
   if d.lane==0 and width>=85.0:
    var hull_label: String = HULL_CODE[u.kind]
-   var label_pos=Vector2(u.x+u.side*width*0.24-8,y-6)
+   var label_pos=Vector2(u.x+u.side*width*0.24-8,SEA-5)
    draw_string(ThemeDB.fallback_font,label_pos,hull_label,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("c7d5dc") if u.side==1 else Color("ffc0ad"))
   if u.kind==SUPPORT_KIND and u.get("repair_target") is Vector2:
    var end: Vector2=u.repair_target
