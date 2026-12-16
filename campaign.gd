@@ -3,6 +3,11 @@ extends Node2D
 const BATTLE = preload("res://Main.tscn")
 const SAVE = "user://campaign_v04.cfg"
 const EXP = preload("res://expansion.gd")
+const OBJ = preload("res://objectives.gd")
+var briefing_label: Label
+var skip_button: Button
+var typing_clock=0.0
+var drill=OBJ.SIEGE
 var credits: int = 300
 var research: Array[int] = [0,0,0,0,0,0,0,0,0]
 var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
@@ -104,6 +109,9 @@ func highest_unlock() -> int:
 
 func screen():
  lobby_portrait=null
+ briefing_label=null
+ skip_button=null
+ typing_clock=0.0
  if is_instance_valid(root):
   layer.remove_child(root)
   root.queue_free()
@@ -169,6 +177,7 @@ func picture(tex: Texture2D,x: float,y: float,w: float,h: float):
  root.add_child(t)
 
 func _process(delta: float):
+ type_briefing(delta)
  portrait_clock+=delta
  if is_instance_valid(lobby_portrait):
   lobby_portrait.position.y=85.0+sin(portrait_clock*1.5)*3.0
@@ -178,7 +187,7 @@ func show_main():
  mode="campaign"
  label_at("F L E E T   C O M M A N D",48,30,650,17,Color("c8ab6d"))
  label_at("IRON TIDE",48,58,650,65)
- label_at("HEADQUARTERS  /  v0.8 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
+ label_at("HEADQUARTERS  /  v0.9 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
  label_at("Credits %d  |  Best survival wave %d"%[credits,survival_best],50,178,650,20)
  btn("CAMPAIGN",50,223,270,62,show_difficulty,true)
  btn("ENDLESS SURVIVAL",330,223,270,62,launch_survival)
@@ -227,12 +236,13 @@ func choose_difficulty(i: int):
 func show_stages():
  screen()
  label_at("SELECT STAGE  /  "+DIFFICULTIES[difficulty].to_upper(),38,22,1080,34)
- label_at("Choose an operation. Defeat its flagship to unlock the next stage.",38,67,1076,18,Color("aab9c8"))
+ label_at("Complete each operation’s objective to unlock the next stage.",38,67,1076,18,Color("aab9c8"))
  for i in range(10):
   var st: int=page*10+i+1
   var stars: int=int(ratings.get("%d:%d"%[difficulty,st],0))
   var locked: bool=st>opened[difficulty]
-  var display: String="%02d  %s\n%s"%[st,EXP.OPERATIONS[(st-1)%10],"LOCKED" if locked else ("★".repeat(stars)+"☆".repeat(3-stars))]
+  var title: String=EXP.OPERATIONS[(st-1)%10] if OBJ.for_stage(st)==OBJ.SIEGE else OBJ.NAMES[OBJ.for_stage(st)]
+  var display: String="%02d  %s\n%s"%[st,title,"LOCKED" if locked else ("★".repeat(stars)+"☆".repeat(3-stars))]
   var b=btn(display,38+(i%5)*216,125+floori(float(i)/5.0)*145,204,130,choose_stage.bind(st),st==selected_stage)
   b.add_theme_font_size_override("font_size",15)
   b.disabled=locked
@@ -418,10 +428,21 @@ func show_sandbox():
  btn("HARBOR  /  01",50,287,325,72,launch_sandbox.bind(1),true)
  btn("AIR & SUB RAID  /  12",400,287,325,72,launch_sandbox.bind(12))
  btn("LATE FLEET  /  40",750,287,325,72,launch_sandbox.bind(40))
+ label_at("Practice the new objectives:",50,382,1020,21)
+ btn("CONVOY ESCORT",50,416,325,65,launch_drill.bind(2,OBJ.CONVOY))
+ btn("NIGHT RAID",400,416,325,65,launch_drill.bind(6,OBJ.NIGHT))
+ btn("HARBOR REPAIR",750,416,325,65,launch_drill.bind(7,OBJ.REPAIR))
  btn("BACK",50,530,170,58,show_main)
+
+func launch_drill(st: int,new_mission: int):
+ mode="hacked"
+ drill=new_mission
+ selected_stage=st
+ show_briefing()
 
 func launch_sandbox(st: int):
  mode="hacked"
+ drill=OBJ.SIEGE
  selected_stage=st
  start_battle()
 
@@ -445,24 +466,65 @@ func boss_for(st: int) -> int:
  if st%5==4: return 3
  return 4
 
+func selected_mission() -> int:
+ if mode=="campaign": return OBJ.for_stage(selected_stage)
+ if mode=="hacked": return drill
+ return OBJ.SIEGE
+
 func show_briefing():
  screen()
  var st=selected_stage
+ var objective: int=selected_mission()
  label_at("OPERATION %02d  /  %s"%[st,EXP.operation(st)],38,30,1080,38)
  picture(faces[commander],38,106,350,350)
  label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,370,22,Color("c8ab6d"))
- label_at("TARGET FLAGSHIP",430,113,680,18,Color("aab9c8"))
- label_at(EXP.flagship(st),430,146,680,36,Color("c8ab6d"))
- label_at("Difficulty: "+DIFFICULTIES[difficulty],430,210,680,24)
- label_at("Enemy emphasis: "+["Surface fleet","Submarines","Naval aviation","Heavy artillery","Combined fleet"][(st-1)%5],430,252,680,24)
- var briefing=label_at("Our fleet is standing by. Build your economy, deploy counter-units, and destroy the flagship before attacking the base.\n\n"+ABILITIES[commander%4],430,303,670,22)
- briefing.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- briefing.size=Vector2(670,160)
- btn("BACK",38,558,175,58,show_dorm if mode=="story" else show_stages)
+ label_at("TARGET FLAGSHIP" if objective==OBJ.SIEGE else "MISSION OBJECTIVE",430,113,680,18,Color("aab9c8"))
+ label_at(EXP.flagship(st) if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
+ label_at("Difficulty: "+DIFFICULTIES[difficulty]+("  /  Practice" if mode=="hacked" else ""),430,210,680,24)
+ label_at("INCOMING BRIEFING",430,264,650,17,Color("aab9c8"))
+ var briefing_text: String=OBJ.briefing(objective)+"\n\n"+ABILITIES[commander%4]
+ briefing_label=label_at(briefing_text,430,303,670,22)
+ briefing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ briefing_label.visible_characters_behavior=TextServer.VC_CHARS_AFTER_SHAPING
+ briefing_label.size=Vector2(670,190)
+ briefing_label.visible_characters=0
+ typing_clock=0.13
+ briefing_label.mouse_filter=Control.MOUSE_FILTER_STOP
+ briefing_label.gui_input.connect(briefing_tap)
+ var back: Callable=show_stages
+ if mode=="story": back=show_dorm
+ elif mode=="hacked": back=show_sandbox
+ btn("BACK",38,558,175,58,back)
+ skip_button=btn("SHOW TEXT",552,558,223,58,skip_typing)
  btn("START BATTLE",795,558,319,58,start_battle,true)
+
+func type_briefing(delta: float):
+ if not is_instance_valid(briefing_label) or not briefing_label.is_visible_in_tree(): return
+ if briefing_label.visible_characters<0: return
+ typing_clock-=delta
+ var text: String=briefing_label.text
+ var chars: int=briefing_label.visible_characters
+ while typing_clock<=0.0 and chars<text.length():
+  var ch: String=text[chars]
+  typing_clock+=0.024
+  if ch in [".","!","?",":"]: typing_clock+=0.105
+  elif ch in [",",";","\n"]: typing_clock+=0.047
+  elif ch==" ": typing_clock-=0.012
+  chars+=1
+ briefing_label.visible_characters=chars
+ if chars>=text.length(): skip_typing()
+
+func briefing_tap(event: InputEvent):
+ if (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+  skip_typing()
+
+func skip_typing():
+ if is_instance_valid(briefing_label): briefing_label.visible_characters=-1
+ if is_instance_valid(skip_button): skip_button.disabled=true
 
 func start_battle():
  if mode=="campaign" and selected_stage>opened[difficulty]: return
+ skip_typing()
  root.hide()
  battle=BATTLE.instantiate()
  battle.set("configured",true)
@@ -478,6 +540,7 @@ func start_battle():
  battle.set("officer_bonus",0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0)))
  battle.set("survival",mode=="survival")
  battle.set("hacked_mode",mode=="hacked")
+ battle.set("mission",selected_mission())
  battle.set("muted",muted)
  if mode!="hacked":
   battle.connect("survival_done",record_survival)
@@ -530,7 +593,7 @@ func finish_leave():
 func show_help():
  screen()
  label_at("HOW TO PLAY",38,35,1080,40)
- var instructions=label_at("1. Select a difficulty and an unlocked operation.\n2. Tap ship buttons to spend resources and queue units.\n3. Upgrade income, production, storage, repairs and base defenses.\n4. Counter surface ships, submarines and aircraft with suitable units.\n5. Use your commander's skill when ready (45-second cooldown).\n6. Sink the enemy flagship, then destroy the enemy base.\n7. Win to unlock the next stage. Preserve base HP to earn up to three stars.\n\nDrag the battlefield or use the slider to scroll. Pause and 2x speed are available.",38,107,1060,24)
+ var instructions=label_at("1. Select a difficulty and an unlocked operation.\n2. Tap ship buttons to spend resources and queue units.\n3. Upgrade income, production, storage, repairs and base defenses.\n4. Counter surface ships, submarines and aircraft with suitable units.\n5. Use your commander's skill when ready (45-second cooldown).\n6. Follow the briefing: sink the flagship, escort transports, or defend the harbor.\n7. Win to unlock the next stage. Preserve base HP to earn up to three stars.\n\nDrag the battlefield or use the slider to scroll. Pause and 2x speed are available.",38,107,1060,24)
  instructions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  instructions.size=Vector2(1060,420)
  btn("BACK",38,558,175,58,show_main)

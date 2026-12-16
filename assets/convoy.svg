@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="105" viewBox="0 0 256 105">
+<defs><linearGradient id="deck" x2="0" y2="1"><stop stop-color="#788c8c"/><stop offset="1" stop-color="#344a52"/></linearGradient></defs>
+<g stroke="#25373f" stroke-width="1.5" stroke-linejoin="round">
+<path d="M5 73 218 71 250 66 238 90 214 99H36L15 91Z" fill="url(#deck)"/>
+<path d="M16 87l219-3-21 13H38z" fill="#753f38"/>
+<path d="M29 73 33 48h42l4 25M39 48 42 37h27l3 11" fill="#b7c0b3"/>
+<path d="M49 37V18h7v19m-6-13h17M75 63V33h6v30" fill="#a2b59e"/>
+<path d="M37 53h35v7H38z" fill="#405d68"/>
+<path d="M87 72V60h109v11M95 60V51h37v9m4 0V47h31v13m6 0V55h20v5" fill="#7d9884"/>
+<path d="M89 66h104m-93-11h26m16-4h20m35 26h30M29 78h31" stroke="#c1d2b8" opacity=".75"/>
+<path d="M101 71v-11m19 11V60m20 11V60m20 11V60m20 11V60" stroke="#536a5d"/>
+<path d="M209 78h14l-7 6h-12z" fill="#bde5a4"/>
+<circle cx="219" cy="69" r="2" fill="#e7e2a6"/>
+</g></svg>

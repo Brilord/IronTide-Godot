@@ -1,9 +1,17 @@
 extends SceneTree
 const EXP=preload("res://expansion.gd")
+const OBJ=preload("res://objectives.gd")
+const AUDIO=preload("res://battle_audio.gd")
 func _initialize():
  call_deferred("run")
 func run():
  assert(EXP.CHAPTERS.size()==10)
+ assert(OBJ.for_stage(2)==OBJ.CONVOY and OBJ.for_stage(6)==OBJ.NIGHT and OBJ.for_stage(7)==OBJ.REPAIR)
+ for cue in ["ping","engine","impact","splash"]:
+  var clip: AudioStreamWAV=AUDIO.get_cue(cue)
+  assert(clip.get_length()>0.3 and clip.data.size()>2000)
+  assert(clip==AUDIO.get_cue(cue))
+ assert(AUDIO.get_cue("impact").data!=AUDIO.get_cue("splash").data)
  assert(EXP.OFFICERS.size()==20)
  assert(EXP.chapter(1)==0 and EXP.chapter(100)==9)
  for i in range(20):
@@ -19,6 +27,12 @@ func run():
  assert(menu.page==9)
  menu.commander=19
  menu.selected_stage=100
+ menu.show_briefing()
+ assert(menu.briefing_label.visible_characters==0)
+ menu.type_briefing(0.30)
+ assert(menu.briefing_label.visible_characters>0 and menu.briefing_label.visible_ratio<1.0)
+ menu.skip_button.pressed.emit()
+ assert(menu.briefing_label.visible_characters==-1)
  menu.start_battle()
  await process_frame
  var battle=menu.battle
@@ -28,6 +42,21 @@ func run():
  assert(EXP.SHIP_CLASSES.size()==17 and EXP.SHIP_UNLOCK.size()==17)
  assert(menu.ship_levels.size()==17 and battle.ship_levels.size()==17)
  assert(battle.unit_buttons[0].visible and not battle.unit_buttons[10].visible)
+ assert(battle.unit_buttons.size()==17)
+ battle.spawn(4,1)
+ var heavy: Dictionary=battle.units[-1]
+ heavy.x=610
+ battle.command_buttons[battle.HOLD].pressed.emit()
+ battle._process(0.04)
+ assert(heavy.x==610 and battle.command_buttons[battle.HOLD].button_pressed)
+ battle.command_buttons[battle.FALL_BACK].pressed.emit()
+ battle._process(0.04)
+ var pulled_back: float=heavy.x
+ assert(pulled_back<610.0)
+ battle.command_buttons[battle.ADVANCE].pressed.emit()
+ battle._process(0.04)
+ assert(heavy.x>pulled_back)
+ battle.units.clear()
  battle.fleet_page_button.pressed.emit()
  assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible)
  battle.cash=1000
@@ -210,6 +239,60 @@ func run():
  sandbox._process(0.01)
  assert(sandbox.result=="Victory")
  assert(menu.credits==balance and menu.opened==unlock_snapshot)
+ menu.finish_leave()
+ await process_frame
+ menu.launch_drill(2,OBJ.CONVOY)
+ assert(menu.briefing_label.text.contains("extraction"))
+ menu.start_battle()
+ await process_frame
+ var escort=menu.battle
+ escort.set_process(false)
+ assert(escort.hacked_mode and escort.mission==OBJ.CONVOY)
+ assert(escort.units.size()==3 and escort.units[0].kind==escort.TRANSPORT)
+ assert(not escort.can_deploy(escort.TRANSPORT))
+ escort.set_order(escort.HOLD)
+ var transport_x: float=escort.units[0].x
+ escort._process(0.04)
+ assert(escort.units[0].x>transport_x)
+ escort.hit_unit(escort.units[2],900000.0,escort.FX_SHELL)
+ escort.units[0].x=OBJ.CONVOY_EXIT-0.1
+ escort.units[1].x=OBJ.CONVOY_EXIT-0.1
+ escort._process(0.04)
+ assert(escort.result=="Victory" and escort.convoy_arrived==2 and escort.convoy_lost==1)
+ assert(menu.credits==balance and menu.opened==unlock_snapshot)
+ menu.finish_leave()
+ await process_frame
+ menu.launch_drill(7,OBJ.REPAIR)
+ menu.start_battle()
+ await process_frame
+ var repair=menu.battle
+ repair.set_process(false)
+ assert(repair.mission==OBJ.REPAIR and repair.home_hp<repair.max_home())
+ repair.spawn(0,-1)
+ repair.units[-1].x=415.0
+ assert(repair.tick_objective(1.0)=="" and repair.repair_blocked and repair.repair_work<0.1)
+ repair.units[-1].x=630.0
+ assert(repair.tick_objective(1.0)=="" and not repair.repair_blocked and repair.repair_work>=1.0)
+ repair.repair_work=OBJ.REPAIR_TIME-0.01
+ repair._process(0.04)
+ assert(repair.result=="Victory")
+ menu.finish_leave()
+ await process_frame
+ menu.show_main()
+ menu.selected_stage=6
+ menu.show_briefing()
+ assert(menu.briefing_label.text.contains("60 seconds"))
+ menu.start_battle()
+ await process_frame
+ var night=menu.battle
+ night.set_process(false)
+ assert(night.mission==OBJ.NIGHT and night.weather==1 and not night.hacked_mode)
+ var enemy_start: float=night.enemy_hp
+ night.damage_base(1,999999)
+ assert(night.enemy_hp==enemy_start and night.boss_state==0)
+ night.elapsed=OBJ.NIGHT_TIME-0.01
+ night._process(0.04)
+ assert(night.result=="Victory" and menu.credits>balance)
  menu.finish_leave()
  await process_frame
  menu.queue_free()
