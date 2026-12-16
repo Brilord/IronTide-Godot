@@ -107,16 +107,16 @@ func run():
  assert(absf(lead.velocity)<.01)
  battle.restart(false)
  battle.enemy_timer=1000
- battle.fleet_page_button.pressed.emit()
+ battle.swap_fleet_page()
  assert(not battle.unit_buttons[0].visible and battle.unit_buttons[6].visible and not battle.defense_buttons[0].visible)
- battle.fleet_page_button.pressed.emit()
+ battle.swap_fleet_page()
  assert(battle.unit_buttons[13].visible)
  battle.cash=1000
  battle.update_hud()
  battle.unit_buttons[13].pressed.emit()
  assert(battle.orders.size()==1 and battle.orders[0].kind==13)
  battle.orders.clear()
- battle.fleet_page_button.pressed.emit()
+ battle.swap_fleet_page()
  assert(battle.unit_buttons[-1].visible and not battle.defense_buttons[0].visible)
  battle.unit_buttons[-1].pressed.emit()
  assert(battle.orders[0].kind==battle.TORPEDO_BOMBER)
@@ -128,7 +128,7 @@ func run():
  battle.defense_buttons[0].pressed.emit()
  assert(battle.defense_counts[0]==1 and battle.defense_counts[1]==0)
  battle.fleet_tab.pressed.emit()
- battle.fleet_page_button.pressed.emit()
+ battle.swap_fleet_page()
  assert(battle.unit_buttons[0].visible and not battle.unit_buttons[13].visible)
  for i in range(10,25):
   battle.spawn(i,1)

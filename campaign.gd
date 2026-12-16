@@ -224,7 +224,7 @@ func show_main():
  btn("FLEET",60,425,296,75,show_fleet_hub)
  btn("MORE",368,425,296,75,show_system_hub)
  label_at("STAGE %02d    /    %d CREDITS    /    BEST WAVE %02d"%[highest_unlock(),credits,survival_best],63,537,581,17,UI.DIM)
- label_at("VERSION 1.5   ·   COMMAND INTERFACE",63,571,581,13,UI.DIM)
+ label_at("VERSION 1.6   ·   FIRST BATTLE",63,571,581,13,UI.DIM)
  var frame: Panel=UI.slab(root,Rect2(719,28,401,592),UI.INK,Color("304754"),10)
  var crop=Control.new()
  crop.position=Vector2(1,1)
@@ -254,17 +254,18 @@ func hub(title: String,subtitle: String):
  btn("COMMAND DECK",48,561,229,60,show_main)
 
 func show_play():
- hub("OPERATIONS","Choose how you want to play.")
- btn("CAMPAIGN",48,199,337,242,show_difficulty,true)
- btn("ENDLESS SURVIVAL",407,199,337,242,launch_survival)
- btn("PRACTICE  /  HACKED MODE",766,199,337,242,show_sandbox)
- var preview_art: Array=[preload("res://assets/battleship.png"),preload("res://assets/fighter.png"),preload("res://assets/deep_submarine.png")]
- for i in range(preview_art.size()):
-  var mark: TextureRect=picture(preview_art[i],130+i*359,218,172,69)
-  mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
- label_at("STORY & PROGRESSION",55,455,330,14,UI.DIM)
- label_at("HOLD AGAINST WAVES",414,455,330,14,UI.DIM)
- label_at("FREE DEPLOYMENT & DRILLS",773,455,330,14,UI.DIM)
+ hub("OPERATIONS","New here? Start with one short practice battle.")
+ btn("LEARN TO PLAY",48,203,461,269,launch_training,true)
+ label_at("3 simple steps  ·  No progress at risk",58,476,445,18,UI.ICE)
+ picture(preload("res://assets/patrol.png"),175,224,205,79).stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ btn("CAMPAIGN",531,203,572,78,show_difficulty)
+ btn("ENDLESS SURVIVAL",531,300,572,78,launch_survival)
+ btn("PRACTICE  /  HACKED MODE",531,397,572,78,show_sandbox)
+
+func launch_training():
+ mode="training"
+ selected_stage=2
+ start_battle()
 
 func show_fleet_hub():
  hub("FLEET","Inspect your ships, choose an officer, or improve your fleet.")
@@ -437,7 +438,7 @@ func quit_game():
 func show_difficulty():
  screen()
  label_at("SELECT DIFFICULTY",48,45,1000,42)
- var descriptions=["Relaxed enemy pressure","Standard campaign balance","Stronger enemy fleet"]
+ var descriptions=["More room to learn","Standard campaign balance","Stronger enemy fleet"]
  for i in range(3):
   var x: float=48.0+i*355.0
   btn(DIFFICULTIES[i].to_upper()+"\n"+descriptions[i]+"\nStage %02d unlocked"%opened[i],x,170,340,185,choose_difficulty.bind(i),i==difficulty)
@@ -571,7 +572,7 @@ func show_ship_preview(index: int):
  visual.setup(i,d)
  var info=UI.slab(root,Rect2(652,149,461,305),UI.PANEL,UI.LINE,8)
  UI.label(info,GAME.ROLE[i].to_upper(),Rect2(20,15,411,28),21,UI.GOLD)
- var counters: Array=["Light ships; cheap first screen.","Subs and early air contacts.","Submarines; pairs well with sonar screens.","Aircraft and lighter surface groups.","Heavy surface ships; escort against aircraft.","Brings air strikes from behind the line.","Heavy surface ships; avoid sonar screens.","Heavy surface ships; harder to reveal.","Submarines; protect it from enemy fighters.","Bombers and helicopters.","Submarines; fast screen for heavies.","Heavy hulls; fragile without cover.","Repairs one nearby damaged friendly ship.","Aircraft; actively prioritizes bombers.","Wide drops against clustered surface ships.","Single-target drops against heavy ships.","Harbor siege; keep friendly air cover.","Convoy cargo transport.","Affordable air screen. Best against low-flying aircraft.","Fast arrival and sustained fire on light surface craft.","Surface and air support. Cannot reveal submerged contacts.","Makes a low pass, then sends a torpedo across the water."]
+ var counters: Array=["Light ships; cheap first screen.","Subs and early air contacts.","Submarines; pairs well with sonar screens.","Aircraft and lighter surface groups.","Heavy surface ships; escort against aircraft.","Brings air strikes from behind the line.","Heavy surface ships; avoid sonar screens.","Heavy surface ships; harder to reveal.","Submarines; protect it from enemy fighters.","Bombers and helicopters.","Submarines; fast screen for heavies.","Heavy hulls; fragile without cover.","Repairs one nearby damaged friendly ship.","Longer-range air defense against bombers and other aircraft.","Wide drops against clustered surface ships.","Single-target drops against heavy ships.","Harbor siege; keep friendly air cover.","Convoy cargo transport.","Cheap close-range air cover; weak against ships.","Fast arrival and sustained fire on light surface craft.","Surface and air support. Cannot reveal submerged contacts.","Makes a low pass, then sends a torpedo across the water."]
  var use: Label=UI.label(info,"",Rect2(20,61,418,70),19,UI.WHITE)
  use.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  use.size=Vector2(418,70)
@@ -857,7 +858,7 @@ func start_battle():
  battle=BATTLE.instantiate()
  battle.set("configured",true)
  battle.set("stage",selected_stage)
- battle.set("difficulty",difficulty)
+ battle.set("difficulty",0 if mode=="training" else difficulty)
  battle.set("commander",commander)
  battle.set("stage_title",EXP.operation(selected_stage))
  var encounter: int=selected_encounter()
@@ -874,12 +875,13 @@ func start_battle():
  battle.set("ship_levels",ship_levels.duplicate())
  battle.set("officer_bonus",0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0)))
  battle.set("survival",mode=="survival")
+ battle.set("training",mode=="training")
  battle.set("hacked_mode",mode=="hacked")
  battle.set("fleet_drill",mode=="hacked" and drill_fleet)
  battle.set("mission",selected_mission())
  battle.set("muted",muted)
  battle.set("low_power",low_power)
- if mode!="hacked":
+ if mode not in ["hacked","training"]:
   battle.connect("survival_done",record_survival)
   battle.connect("battle_won",record_win)
  battle.connect("menu_requested",leave_battle)
@@ -917,7 +919,7 @@ func finish_leave():
   if classic_selection>=0: show_classic_drills()
   else: show_sandbox()
   return
- if mode=="survival":
+ if mode in ["survival","training"]:
   show_play()
   return
  if mode=="story":

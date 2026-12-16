@@ -56,6 +56,15 @@ var fleet_drill=false
 var radio_card: Panel
 var order_cover: ColorRect
 var more_cover: ColorRect
+var group_cover: ColorRect
+var training=false
+var training_step=0
+var training_last_style=-1
+var next_unit_id=0
+var training_banner: Panel
+var training_title: Label
+var training_hint: Label
+const FLEET_GROUPS=["Surface ships","Scouts & air cover","Support & bombers","Fast strike"]
 var order_toggle: Button
 var more_toggle: Button
 var fleet_tab: Button
@@ -130,7 +139,7 @@ const DATA = [
  {"name":"Dive bomber","art":"dive_bomber","cost":235,"hp":110.0,"speed":157.0,"range":114.0,"dmg":94.0,"rate":2.1,"build":3.3,"lane":2,"mask":1,"width":90.0},
  {"name":"Monitor","art":"monitor","cost":315,"hp":395.0,"speed":33.0,"range":242.0,"dmg":58.0,"rate":2.3,"build":4.1,"lane":0,"mask":1,"width":121.0},
  {"name":"Transport","art":"convoy","cost":0,"hp":244.0,"speed":37.0,"range":0.0,"dmg":0.0,"rate":1.0,"build":0.0,"lane":0,"mask":0,"width":119.0},
- {"name":"AA Boat","art":"aa_boat","cost":96,"hp":106.0,"speed":84.0,"range":222.0,"dmg":20.0,"rate":.76,"build":1.7,"lane":0,"mask":5,"width":80.0},
+ {"name":"AA Boat","art":"aa_boat","cost":110,"hp":106.0,"speed":84.0,"range":212.0,"dmg":18.0,"rate":.84,"build":1.7,"lane":0,"mask":5,"width":80.0},
  {"name":"Hovercraft","art":"hovercraft","cost":131,"hp":114.0,"speed":112.0,"range":166.0,"dmg":22.0,"rate":.88,"build":1.95,"lane":0,"mask":1,"width":91.0},
  {"name":"Attack heli","art":"attack_heli","cost":158,"hp":112.0,"speed":104.0,"range":208.0,"dmg":26.0,"rate":.78,"build":2.35,"lane":2,"mask":5,"width":89.0},
  {"name":"Torpedo bomber","art":"torpedo_bomber","cost":242,"hp":124.0,"speed":142.0,"range":123.0,"dmg":102.0,"rate":2.5,"build":3.3,"lane":2,"mask":3,"width":106.0},
@@ -317,7 +326,7 @@ func make_ui():
  harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true))
  for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
  dock_caption=UI.label(layer,"",Rect2(339,480,448,29),15,UI.DIM)
- fleet_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Next",swap_fleet_page)
+ fleet_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Ship groups",open_groups)
  harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
@@ -327,8 +336,12 @@ func make_ui():
  scroll_slider.value_changed.connect(set_camera)
  UI.touch_slider(scroll_slider)
  layer.add_child(scroll_slider)
- button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home)
- button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy)
+ var home_button: Button=button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home)
+ var enemy_button: Button=button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy)
+ if training:
+  home_button.hide()
+  enemy_button.hide()
+  scroll_slider.hide()
  for index in range(ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
   var slot: int=index%FLEET_PAGE_SIZE
@@ -373,6 +386,8 @@ func make_ui():
  make_radio(layer)
  make_orders(layer)
  make_more(layer)
+ make_groups(layer)
+ if training: make_training_hints(layer)
  make_guide(layer)
  make_debrief(layer)
  set_dock(false)
@@ -381,13 +396,86 @@ func set_dock(show_harbor: bool):
  dock_harbor=show_harbor
  if not show_harbor: aim_drawer.hide()
  refresh_dock()
+ if training: training_copy()
 
 func swap_harbor_page():
  harbor_defenses=not harbor_defenses
  refresh_dock()
 
+func open_groups():
+ if training or dock_harbor or result!="": return
+ aim_drawer.hide()
+ group_cover.show()
+
+func make_groups(layer: CanvasLayer):
+ group_cover=blocker(layer)
+ var card=UI.slab(group_cover,Rect2(143,111,866,426),Color("102733"),UI.TEAL,11)
+ UI.label(card,"CHOOSE SHIPS",Rect2(27,18,800,48),33,UI.WHITE)
+ UI.label(card,"Jump to a group, then tap a ship to send it out.",Rect2(29,74,805,32),18,UI.DIM)
+ for i in range(FLEET_GROUPS.size()):
+  var b: Button=button(card,Vector2(26+(i%2)*414,128+floori(float(i)/2)*103),Vector2(398,86),FLEET_GROUPS[i],choose_group.bind(i))
+  b.add_theme_font_size_override("font_size",19)
+ button(card,Vector2(614,355),Vector2(222,57),"Close",group_cover.hide)
+
+func choose_group(index: int):
+ group_cover.hide()
+ show_fleet_page(index)
+
+func make_training_hints(layer: CanvasLayer):
+ training_banner=UI.slab(layer,Rect2(14,88,1125,101),Color(.025,.084,.114,.95),UI.GOLD,8)
+ training_title=UI.label(training_banner,"",Rect2(22,12,1077,40),27,UI.WHITE)
+ training_hint=UI.label(training_banner,"",Rect2(23,57,1072,28),19,UI.ICE)
+ order_toggle.hide()
+ skill_button.hide()
+
+func training_copy():
+ if not training: return
+ if training_step!=training_last_style:
+  training_last_style=training_step
+  for b in [fleet_tab,harbor_tab,unit_buttons[0],unit_buttons[2],upgrade_buttons[0]]:
+   UI.action(b,false,true)
+  if training_step==0: UI.action(unit_buttons[0],true,true)
+  elif training_step==1:
+   UI.action(harbor_tab,true,true)
+   UI.action(upgrade_buttons[0],true,true)
+  elif training_step==2:
+   UI.action(fleet_tab,true,true)
+   UI.action(unit_buttons[2],true,true)
+ if result!="":
+  training_banner.hide()
+  return
+ match training_step:
+  0:
+   training_title.text="1. Send out a Patrol boat"
+   training_hint.text="Tap the gold Patrol card. Your boat will sail by itself." if not dock_harbor else "Tap Fleet to see your boats."
+  1:
+   training_title.text="2. Get more coins"
+   training_hint.text="Tap Income to make coins come in faster." if dock_harbor else "Tap Harbor to see your base upgrades."
+  2:
+   training_title.text="3. Find the hidden submarine"
+   training_hint.text="Tap Fleet to go back to your boats." if dock_harbor else "Tap Destroyer. It can spot the submarine under the water."
+  _:
+   training_title.text="Watch your ships!"
+   training_hint.text="They do the rest. You can send another Destroyer if you want."
+ training_banner.show()
+
+func set_training_step(step: int):
+ training_step=step
+ refresh_dock()
+ training_copy()
+ update_hud()
+
+func seed_training_targets():
+ for pair in [[0,520.0,39.0],[6,663.0,58.0]]:
+  spawn(pair[0],-1)
+  var u: Dictionary=units[-1]
+  u.x=pair[1]
+  u.last_x=u.x
+  u.max_hp=pair[2]
+  u.hp=pair[2]
+
 func open_orders():
- if result!="": return
+ if training or result!="": return
  aim_drawer.hide()
  more_cover.hide()
  order_cover.show()
@@ -427,6 +515,10 @@ func make_more(layer: CanvasLayer):
  if hacked_mode:
   wave_button=button(card,Vector2(573,226),Vector2(260,87),"Enemy wave",practice_wave)
  button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide)
+ if training:
+  speed_button.hide()
+  auto_button.hide()
+  difficulty_button.text="Back to Play"
 
 func practice_wave():
  if not active(): return
@@ -444,6 +536,7 @@ func fit_ui():
  MOBILE.apply_to(ui_layer,get_tree().root)
 
 func battlefield_pointer(event: InputEvent):
+ if training: return
  # Use only Godot's mouse stream: Android touches already generate that stream.
  # A press must begin on the water, so taps and drags on controls never pan.
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
@@ -465,7 +558,7 @@ func battlefield_pointer(event: InputEvent):
   get_viewport().set_input_as_handled()
 
 func toggle_aim():
- if result!="" or guide_cover.visible: return
+ if training or result!="" or guide_cover.visible: return
  aim_drawer.visible=not aim_drawer.visible
 
 func make_aim(layer: CanvasLayer):
@@ -504,6 +597,7 @@ func close_guide():
 
 
 func swap_fleet_page():
+ if training: return
  if dock_harbor:
   swap_harbor_page()
   return
@@ -517,19 +611,27 @@ func show_fleet_page(page: int):
 func refresh_dock():
  fleet_tab.set_pressed_no_signal(not dock_harbor)
  harbor_tab.set_pressed_no_signal(dock_harbor)
- fleet_page_button.visible=not dock_harbor
- harbor_page_button.visible=dock_harbor
- aim_toggle.visible=dock_harbor
- UI.touch_text(fleet_page_button,"%d / %d   Next ▶"%[fleet_page+1,FLEET_PAGES])
+ fleet_page_button.visible=not dock_harbor and not training
+ harbor_page_button.visible=dock_harbor and not training
+ aim_toggle.visible=dock_harbor and not training
+ UI.touch_text(fleet_page_button,"Ship groups  ▾")
  UI.touch_text(harbor_page_button,("Upgrades" if harbor_defenses else "Defenses")+"  ▶")
- dock_caption.text=("HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES") if dock_harbor else "DEPLOY FLEET"
+ dock_caption.text=("HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES") if dock_harbor else FLEET_GROUPS[fleet_page].to_upper()
+ if training: dock_caption.text="PRACTICE ONLY  ·  YOUR SAVE IS SAFE"
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
  for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
  turret_button.visible=dock_harbor and harbor_defenses
  for i in range(unit_buttons.size()):
   var on_page: bool=not dock_harbor and floori(float(i)/FLEET_PAGE_SIZE)==fleet_page
   unit_buttons[i].visible=on_page
+  if training:
+   on_page=not dock_harbor and ((i==0 and training_step<=1) or (i==2 and training_step>=2))
+   unit_buttons[i].visible=on_page
   progress_bars[i].visible=on_page and progress_bars[i].value>0
+ if training:
+  for i in range(upgrade_buttons.size()): upgrade_buttons[i].visible=dock_harbor and i==0
+  for b in defense_buttons: b.hide()
+  turret_button.hide()
 
 func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
  var b = Button.new()
@@ -582,7 +684,7 @@ func toggle_radio():
  radio_enabled=not radio_enabled
  radio_button.modulate=Color.WHITE if radio_enabled else Color(.65,.68,.70)
  if not radio_enabled: radio_card.hide()
- elif active(): radio("launch",true)
+ elif active(): if not training: radio("launch",true)
 
 func make_debrief(layer: CanvasLayer):
  result_cover=blocker(layer)
@@ -602,20 +704,23 @@ func make_debrief(layer: CanvasLayer):
 func show_debrief():
  if not is_instance_valid(debrief) or debrief.visible: return
  radio_card.hide()
- debrief_header.text="OPERATION CLEAR" if result=="Victory" else "MISSION LOST"
+ debrief_header.text="NICE WORK!" if training else ("OPERATION CLEAR" if result=="Victory" else "MISSION LOST")
  debrief_header.modulate=UI.WHITE if result=="Victory" else Color("efa39a")
  var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
  debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else ("PRACTICE COMPLETE" if hacked_mode and result=="Victory" else "FLEET STATUS")
  if survival: debrief_medal.text="WAVE %02d"%wave_number
+ if training: debrief_medal.text="FIRST BATTLE COMPLETE"
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
  debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
- debrief_line.text=RADIO.line("victory" if result=="Victory" else "defeat",commander)
+ debrief_line.text="Try Campaign on Easy for your next battle." if training else RADIO.line("victory" if result=="Victory" else "defeat",commander)
  result_cover.show()
  debrief.show()
  aim_drawer.hide()
  guide_cover.hide()
  order_cover.hide()
  more_cover.hide()
+ group_cover.hide()
+ if training: training_banner.hide()
  if result=="Victory": play_voice("victory")
 
 func max_home() -> float:
@@ -633,6 +738,9 @@ func active() -> bool:
 
 func can_deploy(i: int) -> bool:
  if i not in DEPLOY_IDS or not active(): return false
+ if training:
+  if orders.size()>=3: return false
+  return (i==0 and training_step==0) or (i==2 and training_step>=2 and cash>=DATA[i].cost)
  if hacked_mode: return units.size()<MAX_UNITS
  return stage>=UNLOCK[i] and cash>=DATA[i].cost and orders.size()<18
 
@@ -650,7 +758,12 @@ func deploy(i: int):
   spawn(i,1)
   return
  cash -= DATA[i].cost
- orders.append({"kind":i,"left":DATA[i].build,"total":DATA[i].build})
+ var build_time: float=.95 if training else DATA[i].build
+ orders.append({"kind":i,"left":build_time,"total":build_time})
+ if training and training_step==0: set_training_step(1)
+ elif training and training_step==2:
+  seed_training_targets()
+  set_training_step(3)
 
 func build_defense(index: int):
  if not can_build_defense(index): return
@@ -671,7 +784,7 @@ func defense_price(index: int) -> int:
  return DEFENSES[index].cost+defense_counts[index]*75
 
 func can_build_defense(index: int) -> bool:
- if not active() or index<0 or index>=DEFENSES.size(): return false
+ if training or not active() or index<0 or index>=DEFENSES.size(): return false
  if defense_counts[index]>=DEFENSES[index].cap: return false
  if index>=3 and units.size()>=MAX_UNITS: return false
  return hacked_mode or (stage>=DEFENSES[index].stage and cash>=defense_price(index))
@@ -775,12 +888,14 @@ func retreat_surface(u: Dictionary,dt: float) -> bool:
  return true
 
 func upgrade(i: int):
+ if training and (i!=0 or training_step!=1): return
  if not active() or lv[i]>=5 or (not hacked_mode and cash<up_cost(i)): return
  if not hacked_mode: cash -= up_cost(i)
  lv[i]+=1
  if i==5: home_hp+=600.0
  harbor_notice = "%s expanded to level %d" % [UPGRADE_NAMES[i],lv[i]]
  harbor_notice_time = 2.4
+ if training: set_training_step(2)
 
 func buy_turret():
  if not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost()): return
@@ -824,7 +939,7 @@ func toggle_pause():
 func toggle_speed():
  speed = 2.0 if speed==1.0 else 1.0
 func set_camera(v: float):
- camera_x=v
+ camera_x=0.0 if training else v
 func jump_home():
  scroll_slider.value=0
 func jump_enemy():
@@ -836,6 +951,9 @@ func next_stage():
   restart(false)
 
 func restart(_unused: bool):
+ training_step=0
+ training_last_style=-1
+ group_cover.hide()
  order_cover.hide()
  more_cover.hide()
  harbor_defenses=false
@@ -857,6 +975,7 @@ func restart(_unused: bool):
  last_cues.clear()
  if is_instance_valid(voice): voice.stop()
  formation_serial=[0,0]
+ next_unit_id=0
  warn_base=false
  warn_air=false
  air_seen_at=-99.0
@@ -883,7 +1002,7 @@ func restart(_unused: bool):
  effects.clear()
  orders.clear()
  lv=[0,0,0,0,0,0]
- cash=minf(capacity(),350.0+stage*8.0+research[5]*50.0)
+ cash=minf(capacity(),620.0 if training else 350.0+stage*8.0+research[5]*50.0+(125.0 if difficulty==0 and stage<=10 and not hacked_mode else 0.0))
  skill_cd=0.0
  skill_timer=0.0
  home_hp=max_home()*(0.56 if mission==OBJ.REPAIR else 1.0)
@@ -895,7 +1014,7 @@ func restart(_unused: bool):
    units[-1].x=195.0-i*65.0
    units[-1].last_x=units[-1].x
  elapsed=0
- enemy_timer=4
+ enemy_timer=7.5 if difficulty==0 and stage<=10 and not hacked_mode else 4.0
  boss_state=0
  turrets=0
  defense_counts=[0,0,0,0,0]
@@ -920,7 +1039,8 @@ func restart(_unused: bool):
     u.last_x=1280.0
  start_ambience()
  update_hud()
- radio("repair" if fleet_drill else "launch",true)
+ if not training: radio("repair" if fleet_drill else "launch",true)
+ if training: training_copy()
 
 func seed_fleet_drill():
  # Starts with a crippled flagship substitute, an escort, and a tender.
@@ -950,6 +1070,7 @@ func refit_level(i: int) -> int:
  return int(ship_levels[i]) if i>=0 and i<ship_levels.size() else 0
 
 func spawn(i: int, side: int, boss: bool=false):
+ next_unit_id+=1
  if side==1 and i!=TRANSPORT: battle_ships+=1
  var d: Dictionary=DATA[i]
  var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
@@ -964,7 +1085,7 @@ func spawn(i: int, side: int, boss: bool=false):
  var row: int=serial%3
  var y: float=SEA+float(row-1)*10.0 if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
  if i==TRANSPORT: y=SEA+17.0
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false})
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false,"uid":next_unit_id,"service_at":-1.0})
 
 func is_submerged(u: Dictionary) -> bool:
  return DATA[u.kind].lane==1 and u.depth>=0.42
@@ -1023,10 +1144,10 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
    dist=dd
  return best
 
-func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0,blast: float=0.0):
+func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0,blast: float=0.0,pattern: Dictionary={}):
  if projectiles.size()>=MAX_PROJECTILES: return
  var flight=clampf(a.distance_to(b)/SHOT_SPEED[kind],0.09,1.6)
- projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"blast":blast,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
+ projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"blast":blast,"pattern":pattern,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
 
 func projectile_endpoint(p: Dictionary, blend: float) -> Vector2:
  var t: Dictionary=p.target
@@ -1062,6 +1183,7 @@ func add_impact(p: Vector2, kind: int, size: float, duration: float):
   effects.append({"p":p,"life":duration,"max":duration,"size":size,"kind":kind})
 
 func damage_base(side: int, amount: float):
+ if training: return
  if (survival or mission!=OBJ.SIEGE) and side==1: return
  if side==1:
   var threshold=max_enemy()*0.2
@@ -1116,10 +1238,11 @@ func tick_sinking(dt: float):
 
 func game_counter(attacker: int, target: int) -> float:
  # Deliberately abstract arcade counters, not real-world platform behavior.
- if target < 0: return 1.0
- var lane: int = DATA[target].lane
+ if target<0: return .64 if attacker==AA_BOAT else 1.0
+ var lane: int=DATA[target].lane
+ if attacker==AA_BOAT: return 1.31 if lane==2 else .64
  if lane==1 and attacker in [2,8,10]: return 1.45
- if lane==2 and attacker in [3,9,13,AA_BOAT]: return 1.4
+ if lane==2 and attacker in [3,9,13]: return 1.4
  if target==MONITOR and is_bomber(attacker): return 1.22
  if target in [3,4,5,13,MONITOR] and attacker==11: return 1.55
  if target in [3,4,5,13,MONITOR] and attacker in [6,7]: return 1.28
@@ -1150,8 +1273,9 @@ func tender_tick(tender: Dictionary, dt: float) -> void:
   if ally.side!=tender.side or ally.hp<=0 or ally.kind==SUPPORT_KIND or DATA[ally.kind].lane!=0: continue
   var gap: float = (ally.x-tender.x)*float(tender.side)
   if gap>=0.0 and (front.is_empty() or absf(ally.x-tender.x)<absf(front.x-tender.x)): front=ally
-  if absf(gap)<=145.0 and (ally.hp<ally.max_hp or ally.condition>.10) and (patient.is_empty() or NAV.ratio(ally)<NAV.ratio(patient)): patient=ally
+  if absf(gap)<=145.0 and ally.service_at!=elapsed and (ally.hp<ally.max_hp or ally.condition>.10) and (patient.is_empty() or NAV.ratio(ally)<NAV.ratio(patient)): patient=ally
  if not patient.is_empty():
+  patient.service_at=elapsed
   NAV.fix_hull(patient,dt,19.0+refit_level(SUPPORT_KIND)*2.0 if tender.side==1 else 19.0,.40)
   tender.repair_target=Vector2(patient.x,patient.y-10)
  else:
@@ -1208,9 +1332,10 @@ func bomber_tick(u: Dictionary,dt: float):
   else:
    var payload: int=1 if dive else 3
    var power: float=strike_power(u)/payload
+   var pattern: Dictionary={"cap":power if dive else power*payload*.66,"hits":{},"single":dive}
    for i in range(payload):
     var x: float=clampf(goal+side*(float(i)-(payload-1)*0.5)*38.0,35.0,FIELD-35.0)
-    fire(Vector2(u.x+side*i*9,u.visual_y-6),Vector2(x,SEA-5),side,power,{},-8.0,FX_BOMB,i*0.105,32.0 if dive else 57.0)
+    fire(Vector2(u.x+side*i*9,u.visual_y-6),Vector2(x,SEA-5),side,power,{},-8.0,FX_BOMB,i*0.105,31.0 if dive else 46.0,pattern)
   u.turn_x=clampf(u.x+side*(125.0 if dive else 165.0),35.0,FIELD-35.0)
   u.run=1
   u.run_age=0.0
@@ -1250,14 +1375,28 @@ func hit_unit(t: Dictionary, damage: float, style: int):
 func resolve_bomb(p: Dictionary):
  # Bombs are committed to a patch of water. Ships can move clear before impact.
  var hit: bool=false
+ var impacted: Array[Dictionary]=[]
+ var pattern: Dictionary=p.get("pattern",{})
  for u in units:
   if u.side==p.side or u.hp<=0 or DATA[u.kind].lane!=0: continue
-  var distance: float=maxf(0.0,absf(u.x-p.b.x)-hull_width(u)*0.16)
+  var distance: float=maxf(0.0,absf(u.x-p.b.x)-hull_width(u)*.16)
   if distance>=p.blast: continue
-  var falloff: float=1.0-0.68*distance/p.blast
-  var bonus: float=1.22 if u.kind==MONITOR else 1.0
-  hit_unit(u,p.damage*falloff*bonus,FX_BOMB)
-  hit=true
+  impacted.append({"distance":distance,"center":absf(u.x-p.b.x),"unit":u})
+ impacted.sort_custom(func(one,two):return one.center<two.center)
+ var max_hits: int=1 if pattern.get("single",false) else 4
+ for rank in range(mini(impacted.size(),max_hits)):
+  var overlap: Dictionary=impacted[rank]
+  var u: Dictionary=overlap.unit
+  var falloff: float=1.0-.68*overlap.distance/p.blast
+  var heavy: float=1.22 if u.kind==MONITOR else 1.0
+  var damage: float=p.damage*falloff*heavy*[1.0,.48,.26,.12][rank]
+  if not pattern.is_empty():
+   var taken: float=float(pattern.hits.get(u.uid,0.0))
+   damage=minf(damage,maxf(0.0,pattern.cap*heavy-taken))
+   pattern.hits[u.uid]=taken+damage
+  if damage>0.0:
+   hit_unit(u,damage,FX_BOMB)
+   hit=true
  var base_x: float=FIELD-90.0 if p.side==1 else 90.0
  if absf(p.b.x-base_x)<65.0 and (p.side==-1 or (not survival and mission==OBJ.SIEGE and boss_state!=1)):
   damage_base(p.side,p.damage*0.82)
@@ -1269,6 +1408,9 @@ func cue_at(key: String,x: float):
  play_effect(key,x,2 if key=="impact" else 1)
 
 func tick_objective(dt: float) -> String:
+ if training:
+  if training_step>=3 and not units.any(func(u):return u.side==-1 and u.hp>0.0): return "Victory"
+  return ""
  if home_hp<=0.0: return "Defeat"
  match mission:
   OBJ.CONVOY:
@@ -1316,7 +1458,7 @@ func _process(delta: float):
     spawn(orders[0].kind,1)
     orders.pop_front()
   enemy_timer-=dt
-  if enemy_timer<=0 and units.size()<MAX_UNITS:
+  if not training and enemy_timer<=0 and units.size()<MAX_UNITS:
    if squadron.is_empty(): form_enemy_squadron()
    var next_kind: int = squadron.pop_front()
    if not enemy_bias.is_empty() and squadron_number%3==0 and squadron.is_empty():
@@ -1407,6 +1549,7 @@ func _process(delta: float):
      if u.side==1 and commander%4==0 and skill_timer>0.0: bonus*=1.6
      if not target.is_empty(): bonus*=game_counter(u.kind,target.kind)
      elif u.kind==MONITOR: bonus*=1.55
+     elif u.kind==AA_BOAT: bonus*=game_counter(u.kind,-1)
      if rng.randf()<0.09: bonus*=1.5
      if u.kind==5 and style!=FX_TORPEDO and flights.size()<48:
       flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
@@ -1421,7 +1564,7 @@ func _process(delta: float):
      if u.kind!=5: play_effect(weapon_cue(u.kind,style),u.x,2 if u.kind in [4,MONITOR] else 1)
      u.cool=d.rate
    elif not u.fixed:
-    var stop: float=FIELD-115 if u.side==1 else 115.0
+    var stop: float=(330.0 if training and training_step<3 else FIELD-115) if u.side==1 else 115.0
     if d.lane==0:
      surface_step(u,dt,stop,not (command==HOLD and u.side==1))
     else:
@@ -1484,7 +1627,7 @@ func _process(delta: float):
   if result=="Defeat":
    if survival: survival_done.emit(wave_number-1)
   elif result=="Victory":
-   if not hacked_mode:
+   if not hacked_mode and not training:
     unlocked=mini(MAX_STAGE,maxi(unlocked,stage+1))
     var stars: int=1+int(home_hp>=max_home()*0.50)+int(home_hp>=max_home()*0.80)
     if configured: battle_won.emit(stage,difficulty,stars)
@@ -1500,12 +1643,13 @@ func _process(delta: float):
 func update_hud():
  refresh_orders()
  home_meter.value=maxf(0.0,home_hp)/max_home()*100.0
- enemy_meter.visible=not survival
+ enemy_meter.visible=not survival and not training
  if mission==OBJ.CONVOY: enemy_meter.value=float(convoy_arrived)/OBJ.CONVOY_GOAL*100.0
  elif mission==OBJ.NIGHT: enemy_meter.value=clampf(elapsed/OBJ.NIGHT_TIME,0.0,1.0)*100.0
  elif mission==OBJ.REPAIR: enemy_meter.value=clampf(repair_work/OBJ.REPAIR_TIME,0.0,1.0)*100.0
  else: enemy_meter.value=maxf(0.0,enemy_hp)/max_enemy()*100.0
  hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
+ if training: hud.text="LEARN TO PLAY    |    COINS %d"%int(cash)
  if hacked_mode: hud.text="HACKED MODE  |  FREE FLEET  |  ENEMY %d%%"%int(maxf(0,enemy_hp)/max_enemy()*100)
  if survival: hud.text="SURVIVAL WAVE %d  |  RESOURCE %d  |  BASE %d%%"%[wave_number,int(cash),int(maxf(0,home_hp)/max_home()*100)]
  if mission!=OBJ.SIEGE:
@@ -1526,7 +1670,7 @@ func update_hud():
  if paused: msg="PAUSED"
  if result!="": msg=result.to_upper()+(" — sector complete" if result=="Victory" else " — restart to try again")
  if harbor_notice_time>0.0 and result=="" and not paused: msg=harbor_notice
- message.text=msg+"   |   Queue: %d/18"%orders.size()
+ message.text="Practice battle  ·  Tap the highlighted button" if training else msg+"   |   Queue: %d/18"%orders.size()
  for index in range(ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
   var n=0
@@ -1551,6 +1695,9 @@ func update_hud():
   upgrade_buttons[i].text=UPGRADE_NAMES[i]+"\nLv %d  %s"%[lv[i],"MAX" if lv[i]>=5 else "$%d"%up_cost(i)]
   if hacked_mode and lv[i]<5: upgrade_buttons[i].text=UPGRADE_NAMES[i]+"\nLv %d  FREE"%lv[i]
   upgrade_buttons[i].disabled=not active() or lv[i]>=5 or (not hacked_mode and cash<up_cost(i))
+  if training and i==0:
+   upgrade_buttons[i].text="Income\n%d coins"%up_cost(i) if training_step==1 else ("Income\nSend your boat first" if training_step==0 else "Income upgraded")
+   upgrade_buttons[i].disabled=training_step!=1
  turret_button.text="Artillery %d/%d\n$%d"%[turrets,1+lv[5],turret_cost()]
  if hacked_mode: turret_button.text="Artillery %d/%d\nFREE"%[turrets,1+lv[5]]
  turret_button.disabled=not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost())
@@ -1570,6 +1717,7 @@ func _unhandled_input(event: InputEvent):
  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
   if guide_cover.visible: close_guide()
   elif aim_drawer.visible: aim_drawer.hide()
+  elif group_cover.visible: group_cover.hide()
   elif order_cover.visible: order_cover.hide()
   elif more_cover.visible: more_cover.hide()
   elif result=="": open_more()
