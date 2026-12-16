@@ -178,7 +178,7 @@ func show_main():
  mode="campaign"
  label_at("F L E E T   C O M M A N D",48,30,650,17,Color("c8ab6d"))
  label_at("IRON TIDE",48,58,650,65)
- label_at("HEADQUARTERS  /  v0.4 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
+ label_at("HEADQUARTERS  /  v0.7 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
  label_at("Credits %d  |  Best survival wave %d"%[credits,survival_best],50,178,650,20)
  btn("CAMPAIGN",50,223,270,62,show_difficulty,true)
  btn("ENDLESS SURVIVAL",330,223,270,62,launch_survival)
@@ -193,7 +193,7 @@ func show_main():
  picture(faces[commander],668,85,420,420)
  lobby_portrait=root.get_child(root.get_child_count()-1) as TextureRect
  label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],668,514,475,23,Color("c8ab6d"))
- label_at("Ready for orders, Commander.",668,557,475,20)
+ btn("HACKED MODE  /  SANDBOX",668,553,420,56,show_sandbox)
  label_at("100 stages  •  10 chapters  •  20 officer slots",50,600,900,19,Color("aab9c8"))
 
 func toggle_sound():
@@ -408,6 +408,23 @@ func claim(n: int):
  write_save()
  show_missions()
 
+func show_sandbox():
+ screen()
+ label_at("HACKED MODE",48,38,1050,48,Color("c8ab6d"))
+ var summary=label_at("All ships unlocked, free and instant to launch. Free upgrades, ready skills, and an invulnerable home base. Wins here never grant campaign rewards.",50,117,1030,26)
+ summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ summary.size.y=95
+ label_at("Choose a practice battle:",50,234,1020,24)
+ btn("HARBOR  /  01",50,287,325,72,launch_sandbox.bind(1),true)
+ btn("SUB HUNT  /  12",400,287,325,72,launch_sandbox.bind(12))
+ btn("LATE FLEET  /  40",750,287,325,72,launch_sandbox.bind(40))
+ btn("BACK",50,530,170,58,show_main)
+
+func launch_sandbox(st: int):
+ mode="hacked"
+ selected_stage=st
+ start_battle()
+
 func launch_survival():
  mode="survival"
  selected_stage=mini(highest_unlock(),30)
@@ -460,9 +477,11 @@ func start_battle():
  battle.set("ship_levels",ship_levels.duplicate())
  battle.set("officer_bonus",0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0)))
  battle.set("survival",mode=="survival")
+ battle.set("hacked_mode",mode=="hacked")
  battle.set("muted",muted)
- battle.connect("survival_done",record_survival)
- battle.connect("battle_won",record_win)
+ if mode!="hacked":
+  battle.connect("survival_done",record_survival)
+  battle.connect("battle_won",record_win)
  battle.connect("menu_requested",leave_battle)
  add_child(battle)
 
@@ -494,6 +513,9 @@ func finish_leave():
  remove_child(battle)
  battle.queue_free()
  battle=null
+ if mode=="hacked":
+  show_sandbox()
+  return
  if mode=="survival":
   show_main()
   return

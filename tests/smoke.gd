@@ -63,6 +63,45 @@ func run():
  assert(battle.projectiles.size()==3 and battle.projectiles[1].time<0.0)
  assert(is_equal_approx(battle.projectiles[0].damage+battle.projectiles[1].damage+battle.projectiles[2].damage,90.0))
  battle.projectiles.clear()
+ battle.spawn(6,-1)
+ battle.spawn(0,1)
+ var sub: Dictionary=battle.units[0]
+ var patrol: Dictionary=battle.units[1]
+ sub.x=400
+ sub.depth=0.82
+ patrol.x=330
+ battle.update_contacts()
+ assert(not battle.contact_visible(sub))
+ assert(battle.nearest_target(patrol,7,300).is_empty())
+ battle.spawn(2,1)
+ var sonar: Dictionary=battle.units[2]
+ sonar.x=620
+ battle.update_contacts()
+ assert(battle.contact_visible(sub))
+ assert(battle.nearest_target(sonar,3,300)==sub)
+ assert(battle.projectile_style(sonar.kind,1)==battle.FX_DEPTH)
+ sonar.x=800
+ battle.update_contacts()
+ assert(not battle.contact_visible(sub))
+ sub.depth=0.1
+ assert(battle.contact_visible(sub))
+ battle.units.clear()
+ battle.spawn(0,1)
+ battle.spawn(0,-1)
+ battle.units[0].x=430.0
+ battle.units[1].x=540.0
+ battle.units[0].cool=0.0
+ battle._process(0.01)
+ assert(battle.projectiles.size()==6)
+ assert(battle.projectiles[0].kind==battle.FX_MACHINE_GUN)
+ assert(battle.projectiles[1].time<0.0)
+ var mount: Vector2=battle.weapon_mount(battle.units[0])
+ assert(is_equal_approx(mount.distance_to(battle.projectiles[0].a),battle.barrel_length(battle.units[0],battle.FX_MACHINE_GUN)))
+ var enemy_hp_before: float=battle.units[1].hp
+ for tick in range(10): battle._process(0.035)
+ assert(battle.units[1].hp<enemy_hp_before)
+ battle.units.clear()
+ battle.projectiles.clear()
  battle.deploy(0)
  assert(battle.orders.size()==1)
  battle.cash=1200.0
@@ -83,6 +122,32 @@ func run():
  assert(battle.skill_cd>0)
  battle.damage_base(1,battle.enemy_hp)
  assert(battle.boss_state==1)
+ menu.finish_leave()
+ await process_frame
+ menu.show_main()
+ var balance: int=menu.credits
+ var unlock_snapshot: Array=menu.opened.duplicate()
+ menu.show_sandbox()
+ menu.launch_sandbox(1)
+ await process_frame
+ var sandbox=menu.battle
+ sandbox.set_process(false)
+ assert(sandbox.hacked_mode and not sandbox.survival)
+ sandbox.cash=0
+ sandbox.deploy(13)
+ assert(sandbox.units.size()==1 and sandbox.units[0].kind==13 and sandbox.orders.is_empty())
+ sandbox.upgrade(5)
+ sandbox.buy_turret()
+ assert(sandbox.lv[5]==1 and sandbox.turrets==1 and sandbox.cash==0)
+ sandbox.damage_base(-1,999999)
+ assert(sandbox.home_hp==sandbox.max_home())
+ sandbox.sandbox_wave()
+ assert(sandbox.units.size()==5)
+ sandbox.boss_state=2
+ sandbox.enemy_hp=0
+ sandbox._process(0.01)
+ assert(sandbox.result=="Victory")
+ assert(menu.credits==balance and menu.opened==unlock_snapshot)
  menu.finish_leave()
  await process_frame
  menu.queue_free()

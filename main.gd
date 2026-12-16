@@ -43,7 +43,7 @@ const DATA = [
  {"name":"Destroyer", "art":"destroyer", "cost":180, "hp":235.0,"speed":57.0,"range":255.0,"dmg":36.0,"rate":1.3,"build":3.0,"lane":0,"mask":3,"width":110.0},
  {"name":"Cruiser", "art":"cruiser", "cost":260, "hp":340.0,"speed":48.0,"range":300.0,"dmg":45.0,"rate":1.3,"build":3.8,"lane":0,"mask":5,"width":135.0},
  {"name":"Battleship", "art":"battleship", "cost":430, "hp":620.0,"speed":36.0,"range":350.0,"dmg":83.0,"rate":2.1,"build":5.2,"lane":0,"mask":1,"width":170.0},
- {"name":"Carrier", "art":"carrier", "cost":550, "hp":520.0,"speed":31.0,"range":410.0,"dmg":58.0,"rate":1.65,"build":6.0,"lane":0,"mask":7,"width":195.0},
+ {"name":"Carrier", "art":"carrier", "cost":550, "hp":520.0,"speed":31.0,"range":410.0,"dmg":58.0,"rate":1.65,"build":6.0,"lane":0,"mask":5,"width":195.0},
  {"name":"Submarine", "art":"submarine", "cost":160, "hp":160.0,"speed":56.0,"range":220.0,"dmg":48.0,"rate":1.8,"build":2.7,"lane":1,"mask":3,"width":95.0},
  {"name":"Deep sub", "art":"deep_submarine", "cost":280, "hp":245.0,"speed":48.0,"range":285.0,"dmg":73.0,"rate":2.2,"build":4.1,"lane":1,"mask":3,"width":120.0},
  {"name":"Helicopter", "art":"helicopter", "cost":130, "hp":100.0,"speed":115.0,"range":195.0,"dmg":26.0,"rate":0.9,"build":2.2,"lane":2,"mask":3,"width":70.0},
@@ -61,9 +61,17 @@ const FX_BOMB = 2
 const FX_TRACER = 3
 const FX_FLAK = 4
 const FX_DEPTH = 5
+const FX_MACHINE_GUN = 6
+const SONAR_REACH = {1: 225.0, 2: 315.0, 8: 195.0, 10: 250.0}
+const SONAR_TICK = 0.10
+# Sprite-space mounts (x toward the bow, y up from the waterline).
+const MOUNTS = [Vector2(.25,.16),Vector2(.26,.15),Vector2(.25,.15),Vector2(.32,.15),Vector2(.27,.15),Vector2(.17,.15),Vector2(.44,.07),Vector2(.44,.07),Vector2(.28,.13),Vector2(.37,.15),Vector2(.17,.15),Vector2(.30,.09),Vector2.ZERO,Vector2(.23,.14)]
+var hacked_mode = false
+var sonar_timer = 0.0
+var muzzle_glows: Array[Dictionary] = []
 const MAX_PROJECTILES = 520
 const MAX_DRAW_IMPACTS = 140
-const SHOT_SPEED = [610.0,420.0,520.0,1180.0,960.0,470.0]
+const SHOT_SPEED = [610.0,420.0,520.0,1180.0,960.0,470.0,1760.0]
 const SUPPORT_KIND = 12
 var fleet_page = 0
 var fleet_page_button: Button
@@ -164,6 +172,8 @@ func make_ui():
  var guide = button(layer,Vector2(177,72),Vector2(122,43),"Fleet guide",show_fleet_guide)
  guide.tooltip_text = "How unit roles and base upgrades work"
  fleet_page_button = button(layer,Vector2(304,72),Vector2(152,43),"",swap_fleet_page)
+ if hacked_mode:
+  button(layer,Vector2(463,72),Vector2(154,43),"Enemy wave",sandbox_wave)
  var panel = ColorRect.new()
  panel.position = Vector2(0,454)
  panel.size = Vector2(W,194)
@@ -250,22 +260,38 @@ func turret_cost() -> int:
 func active() -> bool:
  return result == "" and not paused
 
+func can_deploy(i: int) -> bool:
+ if not active(): return false
+ if hacked_mode: return units.size()<140
+ return stage>=UNLOCK[i] and cash>=DATA[i].cost and orders.size()<18
+
+func sandbox_wave():
+ if not hacked_mode or not active(): return
+ # Cycle a balanced practice wave with a submerged target and sonar escort.
+ for kind in [6,10,0,9]:
+  if units.size()<140:
+   spawn(kind,-1)
+   units[-1].x-=float(units.size()%4)*36.0
+
 func deploy(i: int):
- if not active() or stage < UNLOCK[i] or cash < DATA[i].cost or orders.size() >= 18: return
+ if not can_deploy(i): return
+ if hacked_mode:
+  spawn(i,1)
+  return
  cash -= DATA[i].cost
  orders.append({"kind":i,"left":DATA[i].build,"total":DATA[i].build})
 
 func upgrade(i: int):
- if not active() or lv[i]>=5 or cash<up_cost(i): return
- cash -= up_cost(i)
+ if not active() or lv[i]>=5 or (not hacked_mode and cash<up_cost(i)): return
+ if not hacked_mode: cash -= up_cost(i)
  lv[i]+=1
  if i==5: home_hp+=600.0
  harbor_notice = "%s expanded to level %d" % [UPGRADE_NAMES[i],lv[i]]
  harbor_notice_time = 2.4
 
 func buy_turret():
- if not active() or turrets>=1+lv[5] or cash<turret_cost(): return
- cash-=turret_cost()
+ if not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost()): return
+ if not hacked_mode: cash-=turret_cost()
  turrets+=1
  harbor_notice = "New harbor battery is online"
  harbor_notice_time = 2.4
@@ -277,7 +303,7 @@ func change_angle(amount: float):
 func show_fleet_guide():
  var guide = AcceptDialog.new()
  guide.title="Fleet & harbor"
- guide.dialog_text="Destroyers and helicopters counter submarines.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
+ guide.dialog_text="Frigates, destroyers, corvettes and helicopters reveal submerged enemies for their side. Pale cyan subs are sonar contacts; undetected enemies vanish from the map.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
  guide.confirmed.connect(guide.queue_free)
  guide.canceled.connect(guide.queue_free)
  add_child(guide)
@@ -288,7 +314,7 @@ func request_menu():
 
 func use_skill():
  if not active() or skill_cd>0.0: return
- skill_cd=45.0
+ skill_cd=0.0 if hacked_mode else 45.0
  play_sound("skill")
  match commander%4:
   0: skill_timer=12.0
@@ -307,7 +333,7 @@ func jump_home():
 func jump_enemy():
  scroll_slider.value=FIELD-W
 func next_stage():
- if result=="Victory":
+ if result=="Victory" and not hacked_mode:
   menu_requested.emit()
  else:
   restart(false)
@@ -325,6 +351,8 @@ func restart(_unused: bool):
  harbor_notice=""
  harbor_notice_time=0.0
  projectiles.clear()
+ muzzle_glows.clear()
+ sonar_timer=0.0
  effects.clear()
  orders.clear()
  lv=[0,0,0,0,0,0]
@@ -366,7 +394,25 @@ func spawn(i: int, side: int, boss: bool=false):
  if side==1: scale_hp*=1.0+refit_level(i)*0.08+research[1]*0.06
  var hp: float=d.hp*scale_hp
  var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0})
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y})
+
+func is_submerged(u: Dictionary) -> bool:
+ return DATA[u.kind].lane==1 and u.depth>=0.42
+
+func contact_visible(u: Dictionary) -> bool:
+ return u.side==1 or not is_submerged(u) or u.get("detected",false)
+
+func update_contacts():
+ for sub in units:
+  if DATA[sub.kind].lane!=1: continue
+  sub.detected=false
+  if not is_submerged(sub) or sub.hp<=0: continue
+  for scout in units:
+   if scout.side==sub.side or scout.hp<=0 or not SONAR_REACH.has(scout.kind): continue
+   var reach: float=SONAR_REACH[scout.kind]*(0.78 if sub.kind==7 else 1.0)
+   if absf(scout.x-sub.x)<=reach:
+    sub.detected=true
+    break
 
 func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
  var best: Dictionary={}
@@ -374,7 +420,7 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
  for v in units:
   if v.side==u.side or v.hp<=0: continue
   if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
-  if DATA[v.kind].lane==1 and v.depth>0.6 and not (int(u.get("kind",1)) in [1,2,6,7,8,10]): continue
+  if is_submerged(v) and not v.detected: continue
   var dd: float=absf(v.x-u.x)
   if dd<dist:
    best=v
@@ -384,23 +430,33 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
 func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0):
  if projectiles.size()>=MAX_PROJECTILES: return
  var flight=clampf(a.distance_to(b)/SHOT_SPEED[kind],0.09,1.6)
- projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind})
+ projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
+
+func projectile_endpoint(p: Dictionary, blend: float) -> Vector2:
+ var t: Dictionary=p.target
+ if t.is_empty() or t.hp<=0 or (is_submerged(t) and not t.detected): return p.b
+ var aim: Vector2=Vector2(t.x,t.visual_y-8)+p.offset
+ if p.kind==FX_TORPEDO: aim.y=maxf(SEA+4,aim.y)
+ return p.b.lerp(aim,blend)
 
 func fire_burst(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,count: int):
  var shots: int=mini(count,MAX_PROJECTILES-projectiles.size())
  if shots<=0: return
  for i in range(shots):
-  var offset: float=(float(i)-(shots-1)*0.5)*5.0
-  fire(a+Vector2(-side*i*4,0),b+Vector2(0,offset),side,damage/shots,target,arc+absf(offset),kind,float(i)*0.075)
+  var offset: float=(float(i)-(shots-1)*0.5)*(2.0 if kind==FX_MACHINE_GUN else 5.0)
+  var stagger: float=0.038 if kind==FX_MACHINE_GUN else 0.075
+  fire(a,b+Vector2(0,offset),side,damage/shots,target,arc+(0.0 if kind==FX_MACHINE_GUN else absf(offset)),kind,float(i)*stagger)
 
 func projectile_style(attacker: int, target_lane: int) -> int:
  if target_lane==2 and attacker in [1,3,9,13]: return FX_FLAK
  if target_lane==1 and attacker in [1,2,8,10]: return FX_DEPTH
  if attacker in [6,7,11]: return FX_TORPEDO
- if attacker in [0,8,9,10,13]: return FX_TRACER
+ if attacker in [0,9,10]: return FX_MACHINE_GUN
+ if attacker in [8,13]: return FX_TRACER
  return FX_SHELL
 
 func projectile_burst_size(attacker: int, style: int) -> int:
+ if style==FX_MACHINE_GUN: return 6
  if style==FX_TRACER or style==FX_FLAK: return 3
  if attacker in [3,4,7,11]: return 2
  return 1
@@ -420,7 +476,7 @@ func damage_base(side: int, amount: float):
   elif boss_state==1:
    enemy_hp=maxf(threshold,enemy_hp-amount)
   else: enemy_hp-=amount
- else: home_hp-=amount
+ elif not hacked_mode: home_hp-=amount
 
 func game_counter(attacker: int, target: int) -> float:
  # Deliberately abstract arcade counters, not real-world platform behavior.
@@ -493,17 +549,23 @@ func _process(delta: float):
    var break_time=maxf(3.4,7.8-stage*0.045-(wave_number-1)*0.2)
    enemy_timer=(break_time if squadron.is_empty() else 1.15)*[1.25,1.0,0.8][difficulty]
   for u in units:
+   u.age+=dt
+   if DATA[u.kind].lane==1:
+    u.depth=clampf(0.5+sin(u.age*0.64)*0.48,0.0,1.0)
+    u.y=SEA+15+u.depth*57.0
+   elif DATA[u.kind].lane==2:
+    u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
+   u.visual_y=u.y+sin(u.age*2.0)*1.5
+  sonar_timer-=dt
+  if sonar_timer<=0.0:
+   sonar_timer=SONAR_TICK
+   update_contacts()
+  for u in units:
    if u.hp<=0: continue
    var d: Dictionary=DATA[u.kind]
-   u.age+=dt
    if u.kind==SUPPORT_KIND:
     tender_tick(u,dt)
     continue
-   if d.lane==1:
-    u.depth=clampf(0.5+sin(u.age*0.6)*0.48,0.0,1.0)
-    u.y=SEA+29+u.depth*43.0
-   if d.lane==2:
-    u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
    u.cool=maxf(0,u.cool-dt)
    var reach: float=d.range*(1.2 if u.boss else 1.0)*(1.0+research[2]*0.05 if u.side==1 and (int(d.mask) & 2)!=0 else 1.0)
    var target=nearest_target(u,d.mask,reach)
@@ -512,27 +574,33 @@ func _process(delta: float):
    var can_base: bool=bd<=reach and (u.side==-1 or (boss_state!=1 and not survival))
    if not target.is_empty() or can_base:
     if u.cool<=0:
-     var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.y-8)
+     var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.visual_y-8)
      var target_lane: int=0 if target.is_empty() else DATA[target.kind].lane
      var style: int=projectile_style(u.kind,target_lane)
-     var arc: float=[40.0,0.0,0.0,1.0,12.0,22.0][style]
-     u.aim=atan2(dest.y-(u.y-12),dest.x-u.x)
+     var arc: float=[40.0,0.0,0.0,1.0,12.0,22.0,0.0][style]
+     var pivot: Vector2=weapon_mount(u)
+     if style==FX_DEPTH: pivot=Vector2(u.x-u.side*d.width*0.30,u.y-3)
+     var direction: Vector2=pivot.direction_to(dest)
+     if direction.is_zero_approx(): direction=Vector2(u.side,0)
+     u.aim=direction.angle()
      var bonus: float=(1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+refit_level(u.kind)*0.05) if u.side==1 else (1.0+(wave_number-1)*0.05)
      if u.side==1 and d.lane==2: bonus+=research[3]*0.05
      if u.side==1 and u.kind in [4,5,7]: bonus+=research[{4:6,5:8,7:7}[u.kind]]*0.09
      if u.side==1 and commander%4==0 and skill_timer>0.0: bonus*=1.6
      if not target.is_empty(): bonus*=game_counter(u.kind,target.kind)
      if rng.randf()<0.09: bonus*=1.5
-     if u.kind==5 and flights.size()<48:
+     if u.kind==5 and style!=FX_TORPEDO and flights.size()<48:
       flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
      else:
-      var start=Vector2(u.x,u.y-10)
+      var start: Vector2=pivot+direction*barrel_length(u,style)
+      if style==FX_MACHINE_GUN and muzzle_glows.size()<70:
+       muzzle_glows.append({"p":start,"dir":direction,"life":0.24})
       if style==FX_TORPEDO:
        start.y=maxf(SEA+5.0,start.y)
        dest.y=maxf(SEA+4.0,dest.y)
       fire_burst(start,dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,style,projectile_burst_size(u.kind,style))
      if elapsed-last_shot_sound>0.12:
-      play_sound("shot")
+      play_sound("shot",1.60 if style==FX_MACHINE_GUN else 1.0)
       last_shot_sound=elapsed
      u.cool=d.rate
    else:
@@ -542,7 +610,7 @@ func _process(delta: float):
   turret_timer-=dt
   if turrets>0 and artillery_on and turret_timer<=0:
    var range_art: float=350.0+artillery_angle*14.0
-   var t=nearest_target({"side":1,"x":100.0},7,range_art)
+   var t=nearest_target({"side":1,"x":100.0},5,range_art)
    if not t.is_empty():
     fire_burst(Vector2(110,SEA-70),Vector2(t.x,t.y-7),1,48.0*turrets,t,artillery_angle*2.2,FX_SHELL,mini(4,turrets+1))
     turret_timer=2.4
@@ -559,20 +627,22 @@ func _process(delta: float):
    p.time+=dt
    if p.time>=p.flight:
     var t: Dictionary=p.target
+    var center: Vector2=projectile_endpoint(p,1.0)
     if t.is_empty(): damage_base(p.side,p.damage)
-    elif t.hp>0:
-     var armor: float=0.18 if t.kind in [3,4,5] and p.kind in [FX_SHELL,FX_TRACER,FX_FLAK] else 0.0
+    elif t.hp>0 and (not is_submerged(t) or t.detected):
+     var armor: float=0.18 if t.kind in [3,4,5] and p.kind in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
      t.hp-=p.damage*(1.0-armor)
      if t.hp<=0:
-      wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
+      if contact_visible(t): wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
       play_sound("explosion")
       if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
       if t.boss: boss_state=2
       add_impact(Vector2(t.x,t.y-12),FX_SHELL,25.0 if not t.boss else 60.0,0.7)
-    var center: Vector2=p.b if t.is_empty() else Vector2(t.x,t.y-8)
-    add_impact(center,p.kind,11.0,0.33)
+    add_impact(center,p.kind,5.0 if p.kind==FX_MACHINE_GUN else 11.0,0.18 if p.kind==FX_MACHINE_GUN else 0.33)
   projectiles=projectiles.filter(func(p):return p.time<p.flight)
   units=units.filter(func(u):return u.hp>0)
+  for glow in muzzle_glows: glow.life-=dt
+  muzzle_glows=muzzle_glows.filter(func(glow):return glow.life>0)
   for e in effects: e.life-=dt
   effects=effects.filter(func(e):return e.life>0)
   for wreck in wrecks: wreck.life-=dt
@@ -582,10 +652,11 @@ func _process(delta: float):
    if survival: survival_done.emit(wave_number-1)
   elif enemy_hp<=0 and boss_state==2:
    result="Victory"
-   unlocked=mini(MAX_STAGE,maxi(unlocked,stage+1))
-   var stars: int=1+int(home_hp>=max_home()*0.50)+int(home_hp>=max_home()*0.80)
-   if configured: battle_won.emit(stage,difficulty,stars)
-   else: save_progress()
+   if not hacked_mode:
+    unlocked=mini(MAX_STAGE,maxi(unlocked,stage+1))
+    var stars: int=1+int(home_hp>=max_home()*0.50)+int(home_hp>=max_home()*0.80)
+    if configured: battle_won.emit(stage,difficulty,stars)
+    else: save_progress()
  hud_timer+=delta
  if hud_timer>=0.10:
   update_hud()
@@ -594,6 +665,7 @@ func _process(delta: float):
 
 func update_hud():
  hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
+ if hacked_mode: hud.text="HACKED MODE  |  FREE FLEET  |  ENEMY %d%%"%int(maxf(0,enemy_hp)/max_enemy()*100)
  if survival: hud.text="SURVIVAL WAVE %d  |  RESOURCE %d  |  BASE %d%%"%[wave_number,int(cash),int(maxf(0,home_hp)/max_home()*100)]
  var msg=EXP.OFFICERS[commander]+": "+stage_title+" — fleet ready."
  if survival: msg="Survive as many waves as possible."
@@ -610,15 +682,18 @@ func update_hud():
    if order.kind==i: n+=1
   if not orders.is_empty() and orders[0].kind==i: progress=100.0*(1.0-orders[0].left/orders[0].total)
   unit_buttons[i].text=DATA[i].name+"\n"+("$%d  +%d"%[DATA[i].cost,n] if stage>=UNLOCK[i] else "STAGE %d"%UNLOCK[i])
-  unit_buttons[i].disabled=not active() or stage<UNLOCK[i] or cash<DATA[i].cost or orders.size()>=18
+  if hacked_mode: unit_buttons[i].text=DATA[i].name+"\nFREE • INSTANT"
+  unit_buttons[i].disabled=not can_deploy(i)
   progress_bars[i].value=progress
  for i in range(6):
   upgrade_buttons[i].text=UPGRADE_NAMES[i]+"\nLv %d  %s"%[lv[i],"MAX" if lv[i]>=5 else "$%d"%up_cost(i)]
-  upgrade_buttons[i].disabled=not active() or lv[i]>=5 or cash<up_cost(i)
+  if hacked_mode and lv[i]<5: upgrade_buttons[i].text=UPGRADE_NAMES[i]+"\nLv %d  FREE"%lv[i]
+  upgrade_buttons[i].disabled=not active() or lv[i]>=5 or (not hacked_mode and cash<up_cost(i))
  turret_button.text="Artillery %d/%d\n$%d"%[turrets,1+lv[5],turret_cost()]
- turret_button.disabled=not active() or turrets>=1+lv[5] or cash<turret_cost()
+ if hacked_mode: turret_button.text="Artillery %d/%d\nFREE"%[turrets,1+lv[5]]
+ turret_button.disabled=not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost())
  artillery_button.text=("Fire ON" if artillery_on else "Fire OFF")+" %d°"%int(artillery_angle)
- next_button.text="Stages" if result=="Victory" else "Restart"
+ next_button.text="Stages" if result=="Victory" and not hacked_mode else "Restart"
  pause_button.text="Resume" if paused else "Pause"
  speed_button.text="%dx"%int(speed)
  difficulty_button.text="Menu"
@@ -644,17 +719,29 @@ func _unhandled_input(event: InputEvent):
    if slot<DATA.size(): deploy(slot)
   elif event.keycode==KEY_0 and fleet_page==0: deploy(9)
 
-func play_sound(key: String):
+func play_sound(key: String, pitch: float=1.0):
  if muted or sfx.is_empty(): return
  var player: AudioStreamPlayer=sfx[sound_index%sfx.size()]
  sound_index+=1
+ player.pitch_scale=pitch
  player.stream=load("res://assets/"+key+".wav")
  player.play()
 
-func sprite(key: String,side: int,x: float,y: float,width: float):
+func hull_width(u: Dictionary) -> float:
+ return DATA[u.kind].width*(1.9 if u.boss else 1.0)
+
+func weapon_mount(u: Dictionary) -> Vector2:
+ var mount: Vector2=MOUNTS[u.kind]*hull_width(u)
+ return Vector2(u.x+mount.x*u.side,u.visual_y-mount.y)
+
+func barrel_length(u: Dictionary, style: int) -> float:
+ if style in [FX_TORPEDO,FX_DEPTH]: return 0.0
+ return clampf(hull_width(u)*0.10,4.5,16.0)
+
+func sprite(key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE):
  var tex: Texture2D=textures[key+("_enemy" if side==-1 else "")]
  var h: float=width*float(tex.get_height())/float(tex.get_width())
- draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false)
+ draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false,tint)
 
 func hp_bar(x: float,y: float,w: float,ratio: float,side: int):
  draw_rect(Rect2(x-w/2,y,w,4),Color("555555"))
@@ -678,6 +765,8 @@ func _draw():
    var x=fposmod(i*73.0-camera_x*0.65+elapsed*(3+j),W)
    draw_line(Vector2(x,SEA+10+j*16),Vector2(x+30,SEA+10+j*16),Color(0.25,0.25,0.25,0.12),1)
  draw_set_transform(Vector2(-camera_x,0))
+ # Battlefield tracers sit behind opaque hull pixels, never over their artwork.
+ draw_projectiles()
  for side in [1,-1]:
   var x: float=90.0 if side==1 else FIELD-90.0
   draw_rect(Rect2(x-90,SEA-6,180,34),Color("393939") if side==1 else Color("8c3333"))
@@ -690,15 +779,23 @@ func _draw():
  for u in units:
   if u.x<camera_x-250 or u.x>camera_x+W+250: continue
   var d: Dictionary=DATA[u.kind]
-  var width: float=d.width*(1.9 if u.boss else 1.0)
-  var y: float=u.y+sin(u.age*2.0)*1.5
+  if not contact_visible(u): continue
+  var width: float=hull_width(u)
+  var y: float=u.visual_y
   if d.lane==0:
    var wake=Vector2(u.x-width*0.40*u.side,SEA+2)
    for trail in range(3):
     var tail=wake-Vector2(u.side*(14+trail*11),0)
     var alpha=0.30-trail*0.06
     draw_line(wake,tail+Vector2(0,2+trail*2),Color(0.84,0.95,1.0,alpha),1.3)
-  sprite(d.art,u.side,u.x,y,width)
+  var tint=Color.WHITE
+  if is_submerged(u):
+   tint=Color(0.53,0.82,1.0,0.68 if u.detected else 0.40)
+   if u.side==-1:
+    # Enemy silhouettes approach the water's hue; sonar brackets remain legible.
+    draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.07,PI*0.25,10,Color(0.45,0.90,1.0,0.76),1.4,true)
+    draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.75,PI*0.93,10,Color(0.45,0.90,1.0,0.76),1.4,true)
+  sprite(d.art,u.side,u.x,y,width,tint)
   if d.lane==0 and width>=85.0:
    var hull_label: String = HULL_CODE[u.kind]
    var label_pos=Vector2(u.x+u.side*width*0.24-8,y-6)
@@ -708,9 +805,9 @@ func _draw():
    var pulse: Vector2=Vector2(u.x,y-13).lerp(end,fposmod(elapsed*3.2,1.0))
    draw_circle(pulse,3.0,Color("8febbd"))
   if d.lane==0 and u.kind not in [5,SUPPORT_KIND,11]:
-   var pivot: Vector2=Vector2(u.x+width*0.18*u.side,y-width*0.15)
-   draw_circle(pivot,4,Color("333333"))
-   draw_line(pivot,pivot+Vector2(cos(u.aim),sin(u.aim))*minf(22.0,width*.23),Color("252525"),3)
+   var pivot: Vector2=weapon_mount(u)
+   draw_circle(pivot,clampf(width*0.028,2.0,4.5),Color("515c63"))
+   draw_line(pivot,pivot+Vector2.from_angle(u.aim)*barrel_length(u,FX_SHELL),Color("333b42"),2.5,true)
   var tex: Texture2D=textures[d.art]
   var h: float=width*tex.get_height()/float(tex.get_width())
   hp_bar(u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
@@ -726,33 +823,17 @@ func _draw():
   if f.time>1.5: t=1.0-clampf((f.time-1.5)/1.5,0,1)
   var pos: Vector2=f.origin.lerp(Vector2(f.target_pos.x,SEA-145),t)-Vector2(0,sin(t*PI)*40)
   sprite("fighter",f.side if f.time<1.5 else -f.side,pos.x,pos.y,46)
- for p in projectiles:
-  if p.time<0.0: continue
-  var f: float=clampf(p.time/p.flight,0,1)
-  var pos: Vector2=p.a.lerp(p.b,f)-Vector2(0,sin(f*PI)*p.arc)
-  if pos.x<camera_x-80 or pos.x>camera_x+W+80: continue
-  var previous=maxf(0.0,f-0.085)
-  var tail: Vector2=p.a.lerp(p.b,previous)-Vector2(0,sin(previous*PI)*p.arc)
-  match p.kind:
-   FX_TORPEDO:
-    draw_line(tail-Vector2(9*p.side,0),pos,Color("abdfec"),2)
-    draw_circle(pos,2.8,Color("244855"))
-   FX_DEPTH:
-    draw_circle(pos,3.4,Color("89c4d8"))
-    draw_circle(tail,2.0,Color(0.67,0.87,0.95,0.46))
-   FX_TRACER,FX_FLAK:
-    draw_line(tail,pos,Color("f7ee9d") if p.kind==FX_TRACER else Color("aeeaff"),1.8)
-    draw_circle(pos,1.6,Color.WHITE)
-   FX_BOMB:
-    draw_line(tail,pos,Color("c79870"),1.5)
-    draw_circle(pos,3.9,Color("2d353e"))
-   _:
-    draw_line(tail,pos,Color("efb067"),2)
-    draw_circle(pos,3.0,Color("fff2cc"))
+ for glow in muzzle_glows:
+  if glow.p.x<camera_x-30 or glow.p.x>camera_x+W+30: continue
+  var pulse: float=fposmod(glow.life,0.038)/0.038
+  if pulse>0.55:
+   draw_line(glow.p,glow.p+glow.dir*(2+4*pulse),Color(1.0,0.73,0.30,pulse),2,true)
  for e in effects:
   if e.p.x<camera_x-100 or e.p.x>camera_x+W+100: continue
   var f: float=e.life/e.max
-  if e.kind in [FX_TORPEDO, FX_DEPTH]:
+  if e.kind==FX_MACHINE_GUN:
+   draw_line(e.p-Vector2(e.size,3)*f,e.p+Vector2(e.size,3)*f,Color(1.0,0.86,0.48,f),1.25,true)
+  elif e.kind in [FX_TORPEDO, FX_DEPTH]:
    draw_arc(e.p,e.size*(1.0-f*0.65),0.0,TAU,12,Color(0.61,0.89,1.0,f),1.6)
    draw_line(e.p,e.p-Vector2(-4,(1-f)*15),Color(0.63,0.9,1.0,f),2)
   elif e.kind==FX_FLAK:
@@ -766,10 +847,43 @@ func _draw():
  # Tactical overview, fixed to screen, independent of battlefield scrolling.
  draw_rect(Rect2(100,410,950,10),Color("555555"))
  for u in units:
-  draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,Color.BLACK if u.side==1 else Color("e22a2a"))
+  if not contact_visible(u): continue
+  var dot_color: Color=Color.BLACK if u.side==1 else Color("e22a2a")
+  if is_submerged(u): dot_color=Color("78ddf5") if u.side==-1 else Color("7aacc6")
+  draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,dot_color)
  if harbor_notice_time>0.0:
   draw_circle(Vector2(106,415),3.0+2.0*sin(elapsed*13.0),Color("f3c066"))
  draw_rect(Rect2(100+camera_x/FIELD*950,410,W/FIELD*950,10),Color.WHITE,false,1)
  if result!="":
   draw_rect(Rect2(396,162,360,92),Color(0.1,0.1,0.1,0.85))
   draw_string(ThemeDB.fallback_font,Vector2(396,218),result.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,360,38,Color.WHITE)
+
+func draw_projectiles():
+ for p in projectiles:
+  if p.time<0.0: continue
+  var f: float=clampf(p.time/p.flight,0,1)
+  var end: Vector2=projectile_endpoint(p,f)
+  var pos: Vector2=p.a.lerp(end,f)-Vector2(0,sin(f*PI)*p.arc)
+  if pos.x<camera_x-80 or pos.x>camera_x+W+80: continue
+  var previous=maxf(0.0,f-0.085)
+  var tail: Vector2=p.a.lerp(end,previous)-Vector2(0,sin(previous*PI)*p.arc)
+  match p.kind:
+   FX_TORPEDO:
+    draw_line(tail-Vector2(9*p.side,0),pos,Color("abdfec"),2)
+    draw_circle(pos,2.8,Color("244855"))
+   FX_DEPTH:
+    draw_circle(pos,3.4,Color("89c4d8"))
+    draw_circle(tail,2.0,Color(0.67,0.87,0.95,0.46))
+   FX_MACHINE_GUN:
+    var spark: Vector2=pos-(pos-tail).limit_length(13)
+    draw_line(spark,pos,Color("fec85d"),1.35,true)
+    draw_circle(pos,1.05,Color("fff4bb"))
+   FX_TRACER,FX_FLAK:
+    draw_line(tail,pos,Color("f7ee9d") if p.kind==FX_TRACER else Color("aeeaff"),1.8)
+    draw_circle(pos,1.6,Color.WHITE)
+   FX_BOMB:
+    draw_line(tail,pos,Color("c79870"),1.5)
+    draw_circle(pos,3.9,Color("2d353e"))
+   _:
+    draw_line(tail,pos,Color("efb067"),2)
+    draw_circle(pos,3.0,Color("fff2cc"))
