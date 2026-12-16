@@ -4,6 +4,11 @@ extends Node2D
 const W = 1152.0
 const FIELD = 2600.0
 const SEA = 330.0
+# Source horizons measured in the original 2172×724 art.
+const STORM_HORIZON := 534.0/724.0
+const NIGHT_HORIZON := 555.0/724.0
+const STORM_SEA = preload("res://assets/sea_storm_v21.webp")
+const NIGHT_SEA = preload("res://assets/sea_night_v21.webp")
 const ATMOSPHERE = preload("res://battle_atmosphere.gd")
 const SHIP_ART = preload("res://ship_art.gd")
 var surface_skins: Dictionary = {}
@@ -2028,20 +2033,36 @@ func draw_foundering(kind: int, side: int, x: float, water_y: float, width: floa
  draw_texture_rect(tex,Rect2(-width*.5,-h,width,h),false,Color(.93,.95,.96,1.0-smoothstep(.34,1.0,t)))
  draw_set_transform(Vector2(-camera_x,0))
 
+func sea_plate_rect(horizon: float, pan: float) -> Rect2:
+ return Rect2(-5.0-pan*.037,64,W+66,(SEA-64.0)/horizon)
+
+func dawn_progress(at: float) -> float:
+ return smoothstep(OBJ.NIGHT_TIME-12.0,OBJ.NIGHT_TIME,at) if mission==OBJ.NIGHT else 0.0
+
+func draw_seascape():
+ var regular:=Rect2(-5-camera_x*.037,64,W+66,390)
+ match weather:
+  1:
+   draw_texture_rect(NIGHT_SEA,sea_plate_rect(NIGHT_HORIZON,camera_x),false)
+   var dawn: float=dawn_progress(elapsed)
+   if dawn>0.0: draw_texture_rect(textures.background,regular,false,Color(1,1,1,dawn))
+  3:
+   draw_texture_rect(STORM_SEA,sea_plate_rect(STORM_HORIZON,camera_x),false)
+  _:
+   draw_texture_rect(textures.background,regular,false)
+
 func _draw():
  if not textures.has("background"): return
  draw_rect(Rect2(0,0,W,648),UI.INK)
- draw_texture_rect(textures.background,Rect2(-5-camera_x*.037,64,W+66,390),false)
- if weather==1: draw_rect(Rect2(0,64,W,390),Color(0.04,0.10,0.20,0.34))
+ draw_seascape()
  if weather==2:
   draw_rect(Rect2(0,64,W,390),Color(.68,.80,.83,.46))
   draw_rect(Rect2(0,250,W,82),Color(.81,.90,.89,.15))
  if weather==3:
-  draw_rect(Rect2(0,64,W,390),Color(0.14,0.17,0.21,0.36))
   for i in range(26 if low_power else 55):
    var rx=fposmod(i*91.0+elapsed*85,W)
-   var ry=64+fposmod(i*71.0+elapsed*180,350)
-   draw_line(Vector2(rx,ry),Vector2(rx-7,ry+20),Color(0.8,0.87,1.0,0.25),1)
+   var ry=64+fposmod(i*71.0+elapsed*180,322)
+   draw_line(Vector2(rx,ry),Vector2(rx-7,ry+17),Color(0.8,0.87,1.0,0.22),1)
  draw_sea()
  draw_set_transform(Vector2(-camera_x,0))
  atmosphere.draw_water(self,camera_x-120.0,camera_x+W+120.0)
@@ -2179,7 +2200,9 @@ func _draw():
 
 func draw_sea():
  # Narrow, screen-space strips keep the water motion inexpensive on phones.
- var shade: Color=Color(.035,.168,.23,.51) if weather!=1 else Color(.015,.061,.13,.66)
+ var shade:=Color(.035,.168,.23,.51)
+ if weather==1: shade=Color(.015,.061,.13,.33).lerp(shade,dawn_progress(elapsed))
+ elif weather==3: shade=Color(.039,.134,.177,.32)
  draw_rect(Rect2(0,SEA,W,78),shade)
  draw_line(Vector2(0,SEA+1),Vector2(W,SEA+1),Color(.45,.69,.75,.40),1.2,true)
  for j in range(3 if low_power else 6):

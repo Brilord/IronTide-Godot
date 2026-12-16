@@ -48,6 +48,16 @@ func test():
  battle.spawn(9,1)
  battle._process(.02)
  assert(battle.units[3].visual_y>battle.SEA+12.0 and battle.units[4].visual_y<battle.SEA-55.0,"submerged and flying units keep separate layers")
+ for horizon in [battle.STORM_HORIZON,battle.NIGHT_HORIZON]:
+  for pan in [0.0,battle.FIELD*.25,battle.FIELD-battle.W]:
+   var plate: Rect2=battle.sea_plate_rect(horizon,pan)
+   assert(plate.position.x<=0.0 and plate.end.x>=battle.W and plate.end.y>=405.0,"no backdrop gaps at the edges")
+   assert(is_equal_approx(plate.position.y+plate.size.y*horizon,battle.SEA),"art horizon matches the same water level")
+ assert(battle.STORM_SEA.get_width()==2172 and battle.NIGHT_SEA.get_height()==724)
+ battle.mission=2
+ assert(battle.dawn_progress(20)==0.0 and is_equal_approx(battle.dawn_progress(54),.5) and battle.dawn_progress(60)==1.0)
+ battle.mission=0
+ assert(battle.dawn_progress(60)==0.0,"regular night stages do not change mission timing")
  print("Waterline checks passed: ",types," surface types, both fleets, all wave phases; cold battle setup ",cold," ms")
  battle.queue_free()
  quit()

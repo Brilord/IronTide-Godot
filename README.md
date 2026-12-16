@@ -50,3 +50,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - The original surface ships have a weathered steel finish with lit edges and hull plating. Hostile ships retain warm accents and their red health bars.
 - Surface ships draw at the same waterline regardless of their formation row, with the submerged part of the hull masked by the sea. Bow foam and stern wakes follow the visible hull. Aircraft and submarines remain in separate layers.
 - The Fleet Dossier uses the same art and waterline rendering as battle. Stats and movement are unchanged.
+
+### v2.1: Storm and night scene art
+- Original storm and moonlit landscape plates replace the simple color tints. Both align the horizon to the live waterline and pan with the camera.
+- Night Raid brightens in the last 12 seconds as dawn approaches. Weather, mission timing and control positions are unchanged.
+- New built-in image generation assets: `assets/sea_storm_v21.webp` (slate storm clouds with warm openings over empty water), `assets/sea_night_v21.webp` (an indigo moonlit ocean with a gentle soft reflection). Both prompts specify an unobstructed side-on horizon and no ships, text, or UI.
