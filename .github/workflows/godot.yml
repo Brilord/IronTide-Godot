@@ -107,3 +107,29 @@ jobs:
           name: IronTide-Android-release
           path: build/IronTide-Release.apk
           if-no-files-found: error
+
+      - name: Build side-by-side preview APK
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: bash
+        run: |
+          set -euo pipefail
+          original_preset="$(mktemp "$RUNNER_TEMP/irontide-export.XXXXXX")"
+          cp export_presets.cfg "$original_preset"
+          trap 'cp "$original_preset" export_presets.cfg; rm -f "$original_preset"' EXIT
+          sed -i 's/^package\/unique_name="com\.brilord\.irontide"$/package\/unique_name="com.brilord.irontide.preview"/; s/^package\/name="Iron Tide"$/package\/name="Iron Tide Preview"/' export_presets.cfg
+          grep -qx 'package/unique_name="com.brilord.irontide.preview"' export_presets.cfg
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --path . --export-debug Android build/IronTide-Preview.apk
+          test -s build/IronTide-Preview.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify build/IronTide-Preview.apk
+          badging="$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging build/IronTide-Preview.apk)"
+          grep -Fq "package: name='com.brilord.irontide.preview'" <<< "$badging"
+      - name: Upload side-by-side preview
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronTide-Android-preview
+          path: build/IronTide-Preview.apk
+          if-no-files-found: error

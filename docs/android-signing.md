@@ -57,6 +57,8 @@ build error: investigate the cause first.
 
 ## Updating without losing your save
 
+To try a build without replacing an existing install, use **IronTide-Android-preview**. It installs as **Iron Tide Preview**, uses a separate Android package, and starts with separate storage. The workflow verifies the preview package ID in the actual APK. Preview APKs use disposable test keys, not the release identity. Export a save code before replacing a preview that contains progress you want to keep.
+
 - Android updates require the same application ID and signing certificate
   as the installed app. For future versions, keep the existing Android
   package identity and the **same release signing key**, and increment
