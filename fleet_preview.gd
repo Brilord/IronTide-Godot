@@ -7,8 +7,8 @@ const CYAN := Color("84e2e6")
 const GOLD := Color("f2c982")
 const SUB_INK := Color(.02,.14,.22,.69)
 const SEA_LEVEL := 180.0
-const MODE_NAMES := ["SURFACE FIRE","SONAR SCREEN","SUBMERGED ATTACK","AIR INTERCEPTION","FLEET SUPPORT","BOMBING RUN","CARRIER SORTIE"]
-const MODE_NOTES := ["Keeps pressure on surface ships.","Reveals a submerged contact for the fleet.","Slips below the surface and fires from cover.","Intercepts incoming aircraft and protects the fleet.","Patches damaged hulls while the fleet advances.","Drops a payload and turns back to rearm.","Launches an aircraft to extend the fleet’s reach."]
+const MODE_NAMES := ["SURFACE FIRE","SONAR SCREEN","SUBMERGED ATTACK","AIR INTERCEPTION","FLEET SUPPORT","BOMBING RUN","CARRIER SORTIE","AERIAL TORPEDO"]
+const MODE_NOTES := ["Keeps pressure on surface ships.","Reveals a submerged contact for the fleet.","Slips below the surface and fires from cover.","Intercepts incoming aircraft and protects the fleet.","Patches damaged hulls while the fleet advances.","Drops a payload and turns back to rearm.","Launches an aircraft to extend the fleet’s reach.","Drops to the water, then runs toward a surface ship."]
 
 var clock := 0.0
 var hull: Texture2D
@@ -28,14 +28,15 @@ func setup(ship_kind: int, data: Dictionary) -> void:
  mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
  tooltip_text="Tap to replay"
  mode=0
- if ship_kind in [2,8,10]: mode=1
+ if ship_kind==21: mode=7
+ elif ship_kind in [2,8,10]: mode=1
  elif ship_kind in [6,7,11]: mode=2
- elif ship_kind in [9,13]: mode=3
+ elif ship_kind in [9,13,18,20]: mode=3
  elif ship_kind==12: mode=4
  elif ship_kind in [14,15]: mode=5
  elif ship_kind==5: mode=6
  hull=art(str(data.get("art","patrol")))
- var examples := ["patrol_enemy","submarine_enemy","cruiser_enemy","bomber_enemy","destroyer","monitor_enemy","torpedo_boat_enemy"]
+ var examples := ["patrol_enemy","submarine_enemy","cruiser_enemy","bomber_enemy","destroyer","monitor_enemy","torpedo_boat_enemy","destroyer_enemy"]
  foe=art(examples[mode])
  wing=art("fighter")
  clock=0.0
@@ -77,7 +78,7 @@ func _draw() -> void:
  if lane==1: hy=lerpf(SEA_LEVEL+18.0,SEA_LEVEL+45.0,smoothstep(.18,1.6,clock))
  elif lane==2: hy=112.0+sin(clock*1.6)*4.0
  if mode in [5,6] or lane==2:
-  if mode==5: hx=lerpf(82.0,430.0,smoothstep(0.0,4.67,clock))
+  if mode in [5,7]: hx=lerpf(82.0,430.0,smoothstep(0.0,4.67,clock))
   if is_dive: hy+=38.0*smoothstep(.85,2.6,clock)*(1.0-smoothstep(2.7,4.1,clock))
  var ally_pos:=Vector2(hx,hy)
  var foe_pos:=Vector2(fx,fy)
@@ -121,6 +122,15 @@ func _draw() -> void:
     var pos:=ally_pos.lerp(foe_pos,t)+Vector2(22.0,-30.0-sin(t*PI)*72.0)
     paint(wing,pos,69)
     if t>.60: drop(fx-12,fy-68,fy-2,clock-3.0)
+  7:
+   if clock>2.0 and clock<3.75:
+    var t: float=clampf((clock-2.0)/1.75,0,1)
+    var entry=Vector2(283.0,SEA_LEVEL+6)
+    var tip: Vector2=Vector2(255.0,117.0).lerp(entry,t/.28) if t<.28 else entry.lerp(foe_pos+Vector2(0,7),(t-.28)/.72)
+    draw_circle(tip,3.2,CYAN)
+    if t>.28: draw_line(tip-Vector2(29,0),tip,Color(.74,.96,1.0,.54),2.2,true)
+   spark(foe_pos+Vector2(0,5),clock-3.75,CYAN)
+
  if mode==1:
   var glow: float=smoothstep(1.5,1.9,clock)
   paint(foe,foe_pos,138,Color(.51,.81,1.0,lerpf(.12,.85,glow)))

@@ -4,6 +4,7 @@ const OBJ=preload("res://objectives.gd")
 const AUDIO=preload("res://battle_audio.gd")
 const NAV=preload("res://fleet_motion.gd")
 const ENCOUNTER=preload("res://encounters.gd")
+const CLASSIC=preload("res://classic_roster.gd")
 func _initialize():
  call_deferred("run")
 func run():
@@ -39,6 +40,9 @@ func run():
  assert(menu.root.get_children().any(func(n):return n.get_script()==preload("res://fleet_preview.gd")))
  var backup: Variant=JSON.parse_string(menu.backup_text())
  assert(menu.apply_backup(backup))
+ backup.ship_levels.resize(17)
+ backup.ship_levels[1]=3
+ assert(menu.apply_backup(backup) and menu.ship_levels[1]==3 and menu.ship_levels[21]==0)
  assert(not menu.apply_backup({"iron_tide":1,"opened":[100,100,100]}))
  menu.show_main()
  assert(ResourceLoader.exists("res://assets/bridge_v10.webp") and ResourceLoader.exists("res://assets/sea_v10.webp"))
@@ -66,10 +70,10 @@ func run():
  assert(battle.radio_card.visible and battle.radio_text.text.length()>0)
  assert(battle.commander==19)
  battle.set_process(false)
- assert(EXP.SHIP_CLASSES.size()==17 and EXP.SHIP_UNLOCK.size()==17)
- assert(menu.ship_levels.size()==17 and battle.ship_levels.size()==17)
+ assert(EXP.SHIP_CLASSES.size()==25 and EXP.SHIP_UNLOCK.size()==25)
+ assert(menu.ship_levels.size()==25 and battle.ship_levels.size()==25)
  assert(battle.unit_buttons[0].visible and not battle.unit_buttons[10].visible)
- assert(battle.unit_buttons.size()==17)
+ assert(battle.unit_buttons.size()==21)
  battle.spawn(4,1)
  var heavy: Dictionary=battle.units[-1]
  heavy.x=610
@@ -104,15 +108,22 @@ func run():
  battle.restart(false)
  battle.enemy_timer=1000
  battle.fleet_page_button.pressed.emit()
- assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible and battle.fleet_legend.visible)
+ assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible and not battle.fleet_legend.visible)
  battle.cash=1000
  battle.update_hud()
  battle.unit_buttons[13].pressed.emit()
  assert(battle.orders.size()==1 and battle.orders[0].kind==13)
  battle.orders.clear()
  battle.fleet_page_button.pressed.emit()
+ assert(battle.unit_buttons[-1].visible and battle.fleet_legend.visible and battle.defense_buttons[0].visible)
+ battle.unit_buttons[-1].pressed.emit()
+ assert(battle.orders[0].kind==battle.TORPEDO_BOMBER)
+ battle.orders.clear()
+ battle.defense_buttons[0].pressed.emit()
+ assert(battle.defense_counts[0]==1 and battle.defense_counts[1]==0)
+ battle.fleet_page_button.pressed.emit()
  assert(battle.unit_buttons[0].visible and not battle.unit_buttons[13].visible)
- for i in range(10,17):
+ for i in range(10,25):
   battle.spawn(i,1)
   assert(battle.units[-1].kind==i and battle.units[-1].hp>0)
   assert(battle.textures[battle.DATA[i].art] is Texture2D)
@@ -394,6 +405,33 @@ func run():
   assert(drill_boss.sinking.age>.70)
   menu.finish_leave()
   await process_frame
+ assert(CLASSIC.BOSSES.size()==12)
+ for k in range(CLASSIC.BOSSES.size()):
+  var record: Dictionary=CLASSIC.BOSSES[k]
+  menu.launch_classic_drill(k)
+  assert(menu.briefing_label.text.begins_with(record.flavor))
+  menu.start_battle()
+  await process_frame
+  var classic=menu.battle
+  classic.set_process(false)
+  assert(classic.boss_state==1 and classic.boss_kind==record.kind and classic.boss_name==record.name)
+  assert(classic.units[0].boss and classic.units[0].kind==record.kind)
+  assert(classic.units.size()>=2 and classic.units[0].x<1200)
+  if k==11:
+   classic.build_defense(1)
+   classic.build_defense(2)
+   classic.build_defense(3)
+   classic.build_defense(4)
+   assert(classic.defense_counts==[0,1,1,1,1] and classic.units[-1].kind==classic.SUB_FORTRESS)
+   assert(classic.units[-1].fixed)
+   classic.spawn(classic.TORPEDO_BOMBER,1)
+   var plane: Dictionary=classic.units[-1]
+   plane.x=classic.units[0].x-45.0
+   classic.bomber_tick(plane,.02)
+   assert(plane.run==1 and classic.projectiles[-1].kind==classic.FX_AIR_TORP)
+  menu.finish_leave()
+  await process_frame
+ assert(menu.credits>0)
  menu.queue_free()
  print("Iron Tide smoke checks passed")
  quit(0)

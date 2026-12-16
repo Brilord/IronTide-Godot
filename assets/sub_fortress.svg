@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="108" viewBox="0 0 256 108">
+ <defs>
+  <linearGradient id="body" x2="0" y2="1"><stop stop-color="#b5c5c9"/><stop offset=".46" stop-color="#657c86"/><stop offset="1" stop-color="#3a535f"/></linearGradient>
+  <linearGradient id="canopy" x2="0" y2="1"><stop stop-color="#9bcfdf"/><stop offset="1" stop-color="#3a535f"/></linearGradient>
+ </defs>
+ <g transform="translate(0 0)" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M12 99L26 84 52 79 58 65 77 65 87 42 106 42 117 27 157 27 168 41H189L199 66 216 69 223 83 243 95 238 104H16Z" fill="#3a535f" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M15 96l36-11 17-6h116l23 3 37 14-10 9H18Z" fill="#202f3b" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M54 79l6-13h29l12-17h75l13 18h24l7 14-25 9H71Z" fill="url(#body)" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M89 52l13-10h75l14 12-7 12H94Z" fill="#657c86" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M108 44l10-17h37l12 17-6 12h-50Z" fill="#3a535f" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M119 27v-8h36v8Z" fill="#657c86" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M136 18V8m-14 6h28M84 55v-9m106 10V46M48 79v-7m165 7v-7" fill="none" stroke="#b5c5c9" stroke-width="1.8" opacity="0.74"/>
+  <path d="M106 85V70h41v15l-10 9h-20Z" fill="#202f3b" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M152 75l12-9h17l8 9-9 6h-19Z" fill="url(#canopy)" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M73 72l9-8h15l2 8-8 7H77Z" fill="url(#canopy)" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M119 35h35v6h-35Z" fill="url(#canopy)" stroke="#202f3b" stroke-width="1.5" opacity="1"/>
+  <path d="M32 94h174m-148-8 42 1m48 1h54M97 59h84M118 46h37" fill="none" stroke="#b5c5c9" stroke-width="1.4" opacity="0.63"/>
+  <circle cx="74" cy="85" r="2.5" fill="#77e3db"/>
+  <circle cx="89" cy="86" r="2.35" fill="#77e3db"/>
+  <circle cx="156" cy="86" r="2.35" fill="#77e3db"/>
+  <circle cx="173" cy="86" r="2.45" fill="#77e3db"/>
+  <circle cx="194" cy="86" r="2.25" fill="#77e3db"/>
+  <circle cx="128" cy="38" r="1.7" fill="#ffe097"/>
+  <circle cx="137" cy="38" r="1.7" fill="#ffe097"/>
+  <circle cx="145" cy="38" r="1.7" fill="#ffe097"/>
+  <circle cx="136" cy="8" r="2.2" fill="#ffe097"/>
+ </g>
+</svg>

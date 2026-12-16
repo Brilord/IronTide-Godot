@@ -9,6 +9,9 @@ const MIX = preload("res://battle_audio.gd")
 const ENCOUNTER=preload("res://encounters.gd")
 const GAME=preload("res://main.gd")
 const PREVIEW=preload("res://fleet_preview.gd")
+const CLASSIC=preload("res://classic_roster.gd")
+const CLASSIC_STAGES=[31,33,34,35,38,39,40,41,43,44,45,48]
+var classic_selection=-1
 var audio_mix: Array=[.72,.90,.85]
 var encounter_drill=ENCOUNTER.STOCK
 var bridge: TextureRect
@@ -21,7 +24,7 @@ var drill=OBJ.SIEGE
 var drill_fleet=false
 var credits: int = 300
 var research: Array[int] = [0,0,0,0,0,0,0,0,0]
-var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var yard_page = 0
 var officer_xp: Dictionary = {}
 var bonds: Dictionary = {}
@@ -231,7 +234,7 @@ func show_main():
  btn("AUDIO",49,483,184,49,show_audio)
  btn("SAVE BACKUP",249,483,184,49,show_backup)
  btn("EXIT",449,483,182,49,quit_game)
- label_at("v1.2  •  SOUND & ENCOUNTERS",54,560,574,15,UI.DIM)
+ label_at("v1.3  •  CLASSIC FLEET",54,560,574,15,UI.DIM)
  label_at("ACTIVE OFFICER",694,44,300,16,UI.GOLD)
  var frame: Panel=UI.slab(root,Rect2(691,85,410,391),UI.INK,UI.LINE,8)
  var crop=Control.new()
@@ -320,7 +323,7 @@ func apply_backup(data: Variant) -> bool:
  if not data is Dictionary or data.get("iron_tide")!=1: return false
  for field in ["opened","research","ship_levels"]:
   if not data.get(field) is Array: return false
- if data.opened.size()!=3 or data.research.size()!=research.size() or data.ship_levels.size()!=ship_levels.size(): return false
+ if data.opened.size()!=3 or data.research.size()!=research.size() or data.ship_levels.size() not in [17,ship_levels.size()]: return false
  for field in ["ratings","xp","bonds","equipment","claimed"]:
   if not data.get(field) is Dictionary: return false
   for n in data[field].values():
@@ -331,7 +334,7 @@ func apply_backup(data: Variant) -> bool:
   if not (v is int or v is float): return false
  for i in range(3): opened[i]=clampi(int(data.opened[i]),1,100)
  for i in range(research.size()): research[i]=clampi(int(data.research[i]),0,5)
- for i in range(ship_levels.size()): ship_levels[i]=clampi(int(data.ship_levels[i]),0,5)
+ for i in range(ship_levels.size()): ship_levels[i]=clampi(int(data.ship_levels[i]),0,5) if i<data.ship_levels.size() else 0
  ratings=data.ratings
  officer_xp=data.xp
  bonds=data.bonds
@@ -504,18 +507,19 @@ func show_shipyard():
  label_at("SHIPYARD  /  %d credits"%credits,38,25,1080,34)
  label_at("Refit your ships for +8% hull and +5% damage per level. Construction uses credits.",38,68,1080,18)
  for slot in range(10):
-  var i: int=slot+yard_page*10
-  if i>=EXP.SHIP_CLASSES.size(): break
+  var index: int=slot+yard_page*10
+  if index>=GAME.DEPLOY_IDS.size(): break
+  var i: int=GAME.DEPLOY_IDS[index]
   var cost: int=90+ship_levels[i]*70+i*8
   var x: float=38+(slot%5)*216
   var y: float=115+floori(float(slot)/5)*170
   var unlocked_ship: bool=highest_unlock()>=EXP.SHIP_UNLOCK[i]
   btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"Preview · unlock at %d"%EXP.SHIP_UNLOCK[i] if not unlocked_ship else ("Preview · MAX" if ship_levels[i]>=5 else "Preview · %d credits"%cost)],x,y,204,150,show_ship_preview.bind(i))
  btn("BACK",38,558,175,58,show_main)
- btn("NEW UNITS  ▶" if yard_page==0 else "◀  CORE FLEET",915,558,198,58,toggle_yard_page)
+ btn("FLEET %d/3   ▶"%(yard_page+1),915,558,198,58,toggle_yard_page)
 
 func show_ship_preview(index: int):
- var i: int=posmod(index,EXP.SHIP_CLASSES.size())
+ var i: int=index if index in GAME.DEPLOY_IDS else GAME.DEPLOY_IDS.front()
  var d: Dictionary=GAME.DATA[i]
  screen()
  label_at("FLEET DOSSIER  /  %02d"%[i+1],38,27,1076,21,UI.GOLD)
@@ -527,7 +531,7 @@ func show_ship_preview(index: int):
  visual.setup(i,d)
  var info=UI.slab(root,Rect2(652,149,461,305),UI.PANEL,UI.LINE,8)
  UI.label(info,GAME.ROLE[i].to_upper(),Rect2(20,15,411,28),21,UI.GOLD)
- var counters: Array=["Light ships; cheap first screen.","Subs and early air contacts.","Submarines; pairs well with sonar screens.","Aircraft and lighter surface groups.","Heavy surface ships; escort against aircraft.","Brings air strikes from behind the line.","Heavy surface ships; avoid sonar screens.","Heavy surface ships; harder to reveal.","Submarines; protect it from enemy fighters.","Bombers and helicopters.","Submarines; fast screen for heavies.","Heavy hulls; fragile without cover.","Repairs one nearby damaged friendly ship.","Aircraft; actively prioritizes bombers.","Wide drops against clustered surface ships.","Single-target drops against heavy ships.","Harbor siege; keep friendly air cover."]
+ var counters: Array=["Light ships; cheap first screen.","Subs and early air contacts.","Submarines; pairs well with sonar screens.","Aircraft and lighter surface groups.","Heavy surface ships; escort against aircraft.","Brings air strikes from behind the line.","Heavy surface ships; avoid sonar screens.","Heavy surface ships; harder to reveal.","Submarines; protect it from enemy fighters.","Bombers and helicopters.","Submarines; fast screen for heavies.","Heavy hulls; fragile without cover.","Repairs one nearby damaged friendly ship.","Aircraft; actively prioritizes bombers.","Wide drops against clustered surface ships.","Single-target drops against heavy ships.","Harbor siege; keep friendly air cover.","Convoy cargo transport.","Affordable air screen. Best against low-flying aircraft.","Fast arrival and sustained fire on light surface craft.","Surface and air support. Cannot reveal submerged contacts.","Makes a low pass, then sends a torpedo across the water."]
  var use: Label=UI.label(info,"",Rect2(20,61,418,70),19,UI.WHITE)
  use.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  use.size=Vector2(418,70)
@@ -536,13 +540,14 @@ func show_ship_preview(index: int):
  UI.label(info,"COST $%d   /   REFIT %d/5"%[int(d.cost),ship_levels[i]],Rect2(20,199,411,25),18,UI.DIM)
  UI.label(info,"CAMPAIGN UNLOCK: STAGE %02d"%EXP.SHIP_UNLOCK[i],Rect2(20,244,411,25),17,UI.GOLD)
  btn("SHIPYARD",38,556,182,58,show_shipyard)
- btn("PREVIOUS",253,556,176,58,show_ship_preview.bind(i-1))
- btn("NEXT SHIP",452,556,176,58,show_ship_preview.bind(i+1))
+ var selection: int=GAME.DEPLOY_IDS.find(i)
+ btn("PREVIOUS",253,556,176,58,show_ship_preview.bind(GAME.DEPLOY_IDS[posmod(selection-1,GAME.DEPLOY_IDS.size())]))
+ btn("NEXT SHIP",452,556,176,58,show_ship_preview.bind(GAME.DEPLOY_IDS[posmod(selection+1,GAME.DEPLOY_IDS.size())]))
  var price: int=90+ship_levels[i]*70+i*8
  btn("REFIT  /  %d CREDITS"%price,778,556,335,58,refit.bind(i),true).disabled=highest_unlock()<EXP.SHIP_UNLOCK[i] or ship_levels[i]>=5 or credits<price
 
 func toggle_yard_page():
- yard_page=1-yard_page
+ yard_page=(yard_page+1)%3
  show_shipyard()
 
 func refit(i: int):
@@ -644,13 +649,38 @@ func show_boss_drills():
  screen()
  label_at("FLAGSHIP DRILLS",50,48,1020,41,UI.GOLD)
  label_at("Practice each bespoke encounter without changing your campaign.",50,108,1020,21,UI.DIM)
+ btn("CLASSIC FLAGSHIPS  /  12 ENCOUNTERS",50,363,1025,79,show_classic_drills,true)
  for k in range(3):
   var code: int=k+1
   btn(ENCOUNTER.NAMES[code].to_upper(),50+k*350,240,325,92,launch_boss_drill.bind(code),true)
  btn("BACK",50,549,178,57,show_sandbox)
 
+func show_classic_drills():
+ screen()
+ label_at("CLASSIC FLAGSHIPS",50,31,1030,42,UI.GOLD)
+ label_at("Twelve enemy flagships in original stage order. Iron Tide ships and rules.",50,85,1020,21,UI.DIM)
+ for k in range(CLASSIC.BOSSES.size()):
+  var title: String="%02d  %s"%[k+1,CLASSIC.BOSSES[k].name]
+  btn(title,50+(k%4)*270,159+floori(float(k)/4)*113,246,90,launch_classic_drill.bind(k),k==11)
+ btn("BACK",50,553,179,58,show_boss_drills)
+
+func launch_classic_drill(index: int):
+ mode="hacked"
+ drill=OBJ.SIEGE
+ drill_fleet=false
+ encounter_drill=ENCOUNTER.STOCK
+ classic_selection=index
+ selected_stage=index+1
+ show_briefing()
+
+func selected_classic() -> int:
+ if mode=="hacked": return classic_selection
+ if mode=="campaign" and selected_mission()==OBJ.SIEGE: return CLASSIC_STAGES.find(selected_stage)
+ return -1
+
 func launch_boss_drill(code: int):
  mode="hacked"
+ classic_selection=-1
  drill=OBJ.SIEGE
  drill_fleet=false
  encounter_drill=code
@@ -659,6 +689,7 @@ func launch_boss_drill(code: int):
 
 func launch_fleet_drill():
  mode="hacked"
+ classic_selection=-1
  encounter_drill=ENCOUNTER.STOCK
  drill=OBJ.SIEGE
  drill_fleet=true
@@ -667,6 +698,7 @@ func launch_fleet_drill():
 
 func launch_drill(st: int,new_mission: int):
  mode="hacked"
+ classic_selection=-1
  encounter_drill=ENCOUNTER.STOCK
  drill_fleet=false
  drill=new_mission
@@ -675,6 +707,7 @@ func launch_drill(st: int,new_mission: int):
 
 func launch_sandbox(st: int):
  mode="hacked"
+ classic_selection=-1
  encounter_drill=ENCOUNTER.STOCK
  drill_fleet=false
  drill=OBJ.SIEGE
@@ -715,16 +748,19 @@ func show_briefing():
  screen()
  var st=selected_stage
  var objective: int=selected_mission()
+ var classic: int=selected_classic()
  label_at("OPERATION %02d  /  %s"%[st,EXP.operation(st)],38,30,1080,38)
  UI.slab(root,Rect2(34,102,359,359),UI.PANEL,UI.LINE,7)
  picture(faces[commander],38,106,350,350)
  UI.slab(root,Rect2(410,103,704,416),Color(.035,.09,.13,.95),UI.LINE,8)
  label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,367,17,UI.GOLD).clip_text=true
  label_at("TARGET FLAGSHIP" if objective==OBJ.SIEGE else "MISSION OBJECTIVE",430,113,680,18,Color("aab9c8"))
- label_at(ENCOUNTER.title_for(selected_encounter(),EXP.flagship(st)) if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
+ var target_name: String=CLASSIC.BOSSES[classic].name if classic>=0 else ENCOUNTER.title_for(selected_encounter(),EXP.flagship(st))
+ label_at(target_name if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
  label_at("Difficulty: "+DIFFICULTIES[difficulty]+("  /  Practice" if mode=="hacked" else ""),430,210,680,24)
  label_at("INCOMING BRIEFING",430,264,650,17,Color("aab9c8"))
- var briefing_text: String=ENCOUNTER.TIPS.get(selected_encounter(),OBJ.briefing(objective))+"\n\n"+ABILITIES[commander%4]
+ var passage: String=CLASSIC.BOSSES[classic].flavor if classic>=0 else ENCOUNTER.TIPS.get(selected_encounter(),OBJ.briefing(objective))
+ var briefing_text: String=passage+"\n\n"+ABILITIES[commander%4]
  briefing_label=label_at("",430,303,670,22)
  briefing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  briefing_label.visible_characters_behavior=TextServer.VC_CHARS_AFTER_SHAPING
@@ -736,7 +772,7 @@ func show_briefing():
  briefing_label.gui_input.connect(briefing_tap)
  var back: Callable=show_stages
  if mode=="story": back=show_dorm
- elif mode=="hacked": back=show_sandbox
+ elif mode=="hacked": back=show_classic_drills if classic>=0 else show_sandbox
  btn("BACK",38,558,175,58,back)
  skip_button=btn("SHOW TEXT",552,558,223,58,skip_typing)
  btn("START BATTLE",795,558,319,58,start_battle,true)
@@ -776,8 +812,11 @@ func start_battle():
  battle.set("commander",commander)
  battle.set("stage_title",EXP.operation(selected_stage))
  var encounter: int=selected_encounter()
- battle.set("boss_name",ENCOUNTER.title_for(encounter,EXP.flagship(selected_stage)))
- battle.set("boss_kind",ENCOUNTER.HULLS.get(encounter,boss_for(selected_stage)))
+ var classic: int=selected_classic()
+ battle.set("classic_index",classic)
+ battle.set("classic_drill",mode=="hacked" and classic>=0)
+ battle.set("boss_name",CLASSIC.BOSSES[classic].name if classic>=0 else ENCOUNTER.title_for(encounter,EXP.flagship(selected_stage)))
+ battle.set("boss_kind",CLASSIC.BOSSES[classic].kind if classic>=0 else ENCOUNTER.HULLS.get(encounter,boss_for(selected_stage)))
  battle.set("encounter",encounter)
  battle.set("boss_drill",mode=="hacked" and encounter!=ENCOUNTER.STOCK)
  battle.set("mix",audio_mix.duplicate())
@@ -825,7 +864,8 @@ func finish_leave():
  battle.queue_free()
  battle=null
  if mode=="hacked":
-  show_sandbox()
+  if classic_selection>=0: show_classic_drills()
+  else: show_sandbox()
   return
  if mode=="survival":
   show_main()

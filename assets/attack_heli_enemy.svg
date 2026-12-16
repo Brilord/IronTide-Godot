@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="96" viewBox="0 0 256 96">
+ <defs>
+  <linearGradient id="body" x2="0" y2="1"><stop stop-color="#dac5ae"/><stop offset=".46" stop-color="#a26453"/><stop offset="1" stop-color="#70474b"/></linearGradient>
+  <linearGradient id="canopy" x2="0" y2="1"><stop stop-color="#efaa83"/><stop offset="1" stop-color="#70474b"/></linearGradient>
+ </defs>
+ <g transform="translate(256 0) scale(-1 1)" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M21 48L38 43 103 50 117 37 138 27 175 27 207 37 231 52 241 63 233 75 194 80 145 75 112 67 57 58 35 58Z" fill="url(#body)" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M146 31 173 31 192 36 192 44 140 44Z" fill="url(#canopy)" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M195 39 220 49 233 62 205 60 195 49Z" fill="url(#canopy)" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M99 53 90 46 93 41 115 50 147 59 138 69 113 67Z" fill="#70474b" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M131 64 176 64 183 75 164 82 124 78Z" fill="url(#body)" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M26 48L20 32 26 30 41 48Z" fill="#a26453" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M127 40L138 29 138 20 153 20 156 34Z" fill="#70474b" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <path d="M152 13v10M70 14 227 12M111 17 200 16" fill="none" stroke="#402630" stroke-width="3" opacity="0.94"/>
+  <path d="M69 12 227 10" fill="none" stroke="#dac5ae" stroke-width="1.45" opacity="0.6"/>
+  <path d="M34 32L24 58M18 37L42 55" fill="none" stroke="#dac5ae" stroke-width="1.6" opacity="0.65"/>
+  <path d="M142 75L139 89M192 78l8 11m-70 0h75l10-4" fill="none" stroke="#402630" stroke-width="3" opacity="0.94"/>
+  <path d="M55 51 101 56M123 56 137 60M162 47h26m-4 20 39-1" fill="none" stroke="#dac5ae" stroke-width="1.4" opacity="0.63"/>
+  <path d="M177 52h14l5 7h-14Z" fill="#ffac81" stroke="#402630" stroke-width="1.5" opacity="1"/>
+  <circle cx="230" cy="66" r="2" fill="#ffe2a0"/>
+  <circle cx="25" cy="48" r="1.6" fill="#ffe2a0"/>
+ </g>
+</svg>
