@@ -2,6 +2,7 @@ extends SceneTree
 const EXP=preload("res://expansion.gd")
 const OBJ=preload("res://objectives.gd")
 const AUDIO=preload("res://battle_audio.gd")
+const NAV=preload("res://fleet_motion.gd")
 func _initialize():
  call_deferred("run")
 func run():
@@ -62,7 +63,26 @@ func run():
  battle.command_buttons[battle.ADVANCE].pressed.emit()
  battle._process(0.04)
  assert(heavy.x>pulled_back)
+ var old_condition: float=heavy.condition
+ var old_handling: float=NAV.handling(heavy)
+ battle.hit_unit(heavy,heavy.max_hp*.44,battle.FX_BOMB)
+ assert(heavy.condition>old_condition and NAV.handling(heavy)<old_handling and NAV.action_rate(heavy)<1)
  battle.units.clear()
+ battle.restart(false)
+ battle.enemy_timer=1000
+ for k in range(4): battle.spawn(0,1)
+ assert(battle.units[0].file!=battle.units[1].file and battle.units[0].file==battle.units[3].file)
+ for i in range(16): battle._process(.04)
+ assert(battle.units[0].x>battle.units[3].x+18.0)
+ var lead: Dictionary=battle.units[0]
+ var old_v: float=lead.velocity
+ battle.set_order(battle.HOLD)
+ battle._process(.04)
+ assert(lead.velocity<old_v and lead.velocity>0.0)
+ for i in range(30): battle._process(.04)
+ assert(absf(lead.velocity)<.01)
+ battle.restart(false)
+ battle.enemy_timer=1000
  battle.fleet_page_button.pressed.emit()
  assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible and battle.fleet_legend.visible)
  battle.cash=1000
@@ -300,6 +320,29 @@ func run():
  night.elapsed=OBJ.NIGHT_TIME-0.01
  night._process(0.04)
  assert(night.result=="Victory" and menu.credits>balance)
+ menu.finish_leave()
+ await process_frame
+ menu.launch_fleet_drill()
+ await process_frame
+ var drill=menu.battle
+ drill.set_process(false)
+ assert(drill.hacked_mode and drill.fleet_drill and drill.units.size()==4)
+ var crippled: Dictionary=drill.units[0]
+ drill.enemy_timer=1000
+ var x_start: float=crippled.x
+ drill.auto_button.pressed.emit()
+ drill._process(.04)
+ assert(not drill.auto_return and not crippled.returning)
+ drill.auto_button.pressed.emit()
+ for i in range(30): drill._process(.04)
+ assert(crippled.returning and crippled.x<x_start-3.0)
+ var saw_aid: bool=false
+ for i in range(800):
+  drill._process(.04)
+  if drill.units[1].get("repair_target") is Vector2: saw_aid=true
+  if drill.repaired_ships>0: break
+ assert(saw_aid and not crippled.returning and drill.repaired_ships==1)
+ assert(crippled.hp/crippled.max_hp>=NAV.REJOIN_AT and crippled.condition<.25)
  menu.finish_leave()
  await process_frame
  menu.queue_free()

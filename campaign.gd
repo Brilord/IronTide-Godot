@@ -12,6 +12,7 @@ var briefing_label: Label
 var skip_button: Button
 var typing_clock=0.0
 var drill=OBJ.SIEGE
+var drill_fleet=false
 var credits: int = 300
 var research: Array[int] = [0,0,0,0,0,0,0,0,0]
 var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
@@ -218,7 +219,7 @@ func show_main():
  btn("HOW TO PLAY",449,409,182,62,show_help)
  btn("SOUND  OFF" if muted else "SOUND  ON",49,483,184,49,toggle_sound)
  btn("EXIT",249,483,184,49,quit_game)
- label_at("v1.0  •  COMMAND DECK UPDATE",54,560,574,15,UI.DIM)
+ label_at("v1.1  •  FLEET HANDLING UPDATE",54,560,574,15,UI.DIM)
  label_at("ACTIVE OFFICER",694,44,300,16,UI.GOLD)
  var frame: Panel=UI.slab(root,Rect2(691,85,410,391),UI.INK,UI.LINE,8)
  var crop=Control.new()
@@ -458,9 +459,10 @@ func claim(n: int):
 func show_sandbox():
  screen()
  label_at("HACKED MODE",48,38,1050,48,Color("c8ab6d"))
- var summary=label_at("All ships unlocked, free and instant to launch. Free upgrades, ready skills, and an invulnerable home base. Wins here never grant campaign rewards.",50,117,1030,26)
+ var summary=label_at("",50,117,1030,26)
  summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- summary.size.y=95
+ summary.size=Vector2(1030,95)
+ summary.text="All ships unlocked, free and instant to launch. Free upgrades, ready skills, and an invulnerable home base. Wins here never grant campaign rewards."
  label_at("Choose a practice battle:",50,234,1020,24)
  btn("HARBOR  /  01",50,287,325,72,launch_sandbox.bind(1),true)
  btn("AIR & SUB RAID  /  12",400,287,325,72,launch_sandbox.bind(12))
@@ -470,15 +472,25 @@ func show_sandbox():
  btn("NIGHT RAID",400,416,325,65,launch_drill.bind(6,OBJ.NIGHT))
  btn("HARBOR REPAIR",750,416,325,65,launch_drill.bind(7,OBJ.REPAIR))
  btn("BACK",50,530,170,58,show_main)
+ btn("FLEET HANDLING DRILL",400,522,675,64,launch_fleet_drill,true)
+
+func launch_fleet_drill():
+ mode="hacked"
+ drill=OBJ.SIEGE
+ drill_fleet=true
+ selected_stage=7
+ start_battle()
 
 func launch_drill(st: int,new_mission: int):
  mode="hacked"
+ drill_fleet=false
  drill=new_mission
  selected_stage=st
  show_briefing()
 
 func launch_sandbox(st: int):
  mode="hacked"
+ drill_fleet=false
  drill=OBJ.SIEGE
  selected_stage=st
  start_battle()
@@ -580,6 +592,7 @@ func start_battle():
  battle.set("officer_bonus",0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0)))
  battle.set("survival",mode=="survival")
  battle.set("hacked_mode",mode=="hacked")
+ battle.set("fleet_drill",mode=="hacked" and drill_fleet)
  battle.set("mission",selected_mission())
  battle.set("muted",muted)
  if mode!="hacked":

@@ -10,6 +10,13 @@ const OBJ = preload("res://objectives.gd")
 const AUDIO = preload("res://battle_audio.gd")
 const UI = preload("res://ui_style.gd")
 const RADIO = preload("res://officer_radio.gd")
+const NAV = preload("res://fleet_motion.gd")
+const DOCK_RADIUS=325.0
+var formation_serial=[0,0]
+var auto_return=true
+var auto_button: Button
+var repaired_ships=0
+var fleet_drill=false
 var radio_card: Panel
 var fleet_legend: Panel
 var radio_text: Label
@@ -236,6 +243,9 @@ func make_ui():
   order_button.toggle_mode=true
   order_button.tooltip_text=["Advance friendly surface combat ships","Hold position and keep firing","Return surface ships toward the harbor and tenders"][n]
   command_buttons.append(order_button)
+ auto_button=button(layer,Vector2(1020,72),Vector2(124,43),"Auto repair",toggle_auto_return)
+ auto_button.toggle_mode=true
+ auto_button.tooltip_text="Send critically damaged surface ships back for repairs"
  UI.slab(layer,Rect2(0,454,W,194),Color("0c1d2b"),UI.LINE,0)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(100,429)
@@ -368,7 +378,7 @@ func show_debrief():
  debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else ("PRACTICE COMPLETE" if hacked_mode and result=="Victory" else "FLEET STATUS")
  if survival: debrief_medal.text="WAVE %02d"%wave_number
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
- debrief_stats.text="TIME %s   ·   DEPLOYED %d   ·   SANK %d"%[clock,battle_ships,battle_sinks]
+ debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
  debrief_line.text=RADIO.line("victory" if result=="Victory" else "defeat",commander)
  debrief.show()
 
@@ -419,11 +429,72 @@ func refresh_orders():
  for i in range(command_buttons.size()):
   command_buttons[i].set_pressed_no_signal(i==command)
   command_buttons[i].disabled=not active()
+ auto_button.set_pressed_no_signal(auto_return)
+ auto_button.disabled=not active()
+ auto_button.text="Auto repair: ON" if auto_return else "Auto repair: OFF"
+ auto_button.add_theme_font_size_override("font_size",13)
+
+func toggle_auto_return():
+ if not active():
+  refresh_orders()
+  return
+ auto_return=not auto_return
+ refresh_orders()
+ harbor_notice="Critical ships will return for repairs" if auto_return else "Automatic return disabled"
+ harbor_notice_time=2.0
+
+func should_return(u: Dictionary) -> bool:
+ return u.side==1 and DATA[u.kind].lane==0 and u.kind!=TRANSPORT and (command==FALL_BACK or u.returning)
+
+func maintain_fleet(dt: float):
+ var files: Array=[[],[],[],[],[],[],[],[]]
+ for u in units:
+  if u.hp<=0 or DATA[u.kind].lane!=0 or u.kind==TRANSPORT: continue
+  NAV.recover(u,dt)
+  u.path_cap=INF
+  if u.side==1 and not u.boss:
+   if not auto_return: u.returning=false
+   elif not u.returning and NAV.ratio(u)<=NAV.WITHDRAW_AT:
+    u.returning=true
+    radio("repair")
+   if command==FALL_BACK or u.returning:
+    if u.x<=DOCK_RADIUS and u.quiet>1.55:
+     NAV.fix_hull(u,dt,u.max_hp*(.035+lv[3]*.008),.34)
+   if u.returning and NAV.ratio(u)>=NAV.REJOIN_AT and u.condition<.25:
+    u.returning=false
+    if not u.recovered:
+     repaired_ships+=1
+     u.recovered=true
+  var group: int=0 if u.side==1 else 4
+  var reversing: bool=should_return(u)
+  var channel: int=3 if reversing else u.file
+  var heading: int=-1 if reversing else u.side
+  u.motion_dir=heading
+  var row: float=float(u.file-1)*10.0 if not reversing else 19.0
+  u.y=move_toward(u.y,SEA+row,dt*26.0)
+  files[group+channel].append(u)
+ for index in range(files.size()):
+  var file: Array=files[index]
+  file.sort_custom(func(a,b):
+   if is_equal_approx(a.x,b.x): return a.serial<b.serial
+   return a.x*a.motion_dir>b.x*b.motion_dir)
+  for i in range(1,file.size()):
+   var ahead: Dictionary=file[i-1]
+   var behind: Dictionary=file[i]
+   behind.path_cap=ahead.x*behind.motion_dir-clampf((hull_width(ahead)+hull_width(behind))*.23,29.0,76.0)
+
+func surface_step(u: Dictionary,dt: float,goal: float,go: bool):
+ var dir: float=float(u.motion_dir)
+ var pace: float=DATA[u.kind].speed*(.70 if u.boss else 1.0)
+ if go:
+  NAV.step(u,dt,pace,dir,goal,u.path_cap)
+ else:
+  NAV.step(u,dt,0.0,dir,u.x)
 
 func retreat_surface(u: Dictionary,dt: float) -> bool:
- if command!=FALL_BACK or u.side!=1 or DATA[u.kind].lane!=0 or u.kind==TRANSPORT: return false
+ if not should_return(u): return false
  var rally: float=RALLY_X-58.0 if u.kind==SUPPORT_KIND else RALLY_X
- u.x=move_toward(u.x,minf(rally,u.x),DATA[u.kind].speed*dt*1.08)
+ surface_step(u,dt,minf(rally,u.x),true)
  return true
 
 func upgrade(i: int):
@@ -448,7 +519,7 @@ func change_angle(amount: float):
 func show_fleet_guide():
  var guide = AcceptDialog.new()
  guide.title="Fleet & harbor"
- guide.dialog_text="Frigates, destroyers, corvettes and helicopters reveal submerged enemies for their side. Pale cyan subs are sonar contacts; undetected enemies vanish from the map.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\nBombers make wide runs; dive bombers hit one target hard. Fighters and AA escorts intercept them.\nMonitors hit bases harder but need air cover.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor.\n\nFleet orders move your surface ships. Aircraft, submarines and convoy transports stay on their assigned routes."
+ guide.dialog_text="Frigates, destroyers, corvettes and helicopters reveal submerged enemies for their side. Pale cyan subs are sonar contacts; undetected enemies vanish from the map.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\nBombers make wide runs; dive bombers hit one target hard. Fighters and AA escorts intercept them.\nMonitors hit bases harder but need air cover.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor.\nShips space out in formation and take time to stop. Damaged hulls move and act more slowly. Auto repair sends critical ships to port; tenders can patch them along the way.\n\nFleet orders move your surface ships. Aircraft, submarines and convoy transports stay on their assigned routes."
  guide.confirmed.connect(guide.queue_free)
  guide.canceled.connect(guide.queue_free)
  add_child(guide)
@@ -465,7 +536,11 @@ func use_skill():
  match commander%4:
   0: skill_timer=12.0
   1: cash=minf(capacity(),cash+350.0+stage*12.0)
-  2: home_hp=minf(max_home(),home_hp+max_home()*0.25)
+  2:
+   home_hp=minf(max_home(),home_hp+max_home()*0.25)
+   for u in units:
+    if u.side==1 and DATA[u.kind].lane==0 and u.hp>0.0 and u.kind!=TRANSPORT:
+     NAV.fix_hull(u,1.0,u.max_hp*.06,.24)
   3: skill_timer=15.0
 
 func toggle_pause():
@@ -491,6 +566,8 @@ func restart(_unused: bool):
  radio_time=0.0
  battle_ships=0
  battle_sinks=0
+ repaired_ships=0
+ formation_serial=[0,0]
  warn_base=false
  warn_air=false
  air_seen_at=-99.0
@@ -542,8 +619,23 @@ func restart(_unused: bool):
  paused=false
  speed=1.0
  jump_home()
+ if fleet_drill: seed_fleet_drill()
  update_hud()
- radio("launch",true)
+ radio("repair" if fleet_drill else "launch",true)
+
+func seed_fleet_drill():
+ # Starts with a crippled flagship substitute, an escort, and a tender.
+ for entry in [[4,570.0],[12,405.0],[2,655.0],[10,727.0]]:
+  spawn(entry[0],1)
+  units[-1].x=entry[1]
+  units[-1].last_x=entry[1]
+  if entry[0]==4:
+   units[-1].hp=units[-1].max_hp*.23
+   units[-1].condition=.58
+   units[-1].quiet=1.0
+ harbor_notice="Watch the damaged battleship return to the tender."
+ harbor_notice_time=7.0
+ enemy_timer=13.0
 
 func save_progress():
  var cfg=ConfigFile.new()
@@ -565,8 +657,13 @@ func spawn(i: int, side: int, boss: bool=false):
  if boss: scale_hp*=5.5+float(stage)/15.0
  if side==1: scale_hp*=1.0+refit_level(i)*0.08+research[1]*0.06
  var hp: float=d.hp*scale_hp
- var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0})
+ var member: int=0 if side==1 else 1
+ var serial: int=formation_serial[member]
+ if d.lane==0 and i!=TRANSPORT: formation_serial[member]+=1
+ var row: int=serial%3
+ var y: float=SEA+float(row-1)*10.0 if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
+ if i==TRANSPORT: y=SEA+17.0
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false})
 
 func is_submerged(u: Dictionary) -> bool:
  return DATA[u.kind].lane==1 and u.depth>=0.42
@@ -697,20 +794,20 @@ func tender_tick(tender: Dictionary, dt: float) -> void:
   if ally.side!=tender.side or ally.hp<=0 or ally.kind==SUPPORT_KIND or DATA[ally.kind].lane!=0: continue
   var gap: float = (ally.x-tender.x)*float(tender.side)
   if gap>=0.0 and (front.is_empty() or absf(ally.x-tender.x)<absf(front.x-tender.x)): front=ally
-  if absf(gap)<=145.0 and ally.hp<ally.max_hp and (patient.is_empty() or ally.hp/ally.max_hp<patient.hp/patient.max_hp): patient=ally
+  if absf(gap)<=145.0 and (ally.hp<ally.max_hp or ally.condition>.10) and (patient.is_empty() or NAV.ratio(ally)<NAV.ratio(patient)): patient=ally
  if not patient.is_empty():
-  patient.hp=minf(patient.max_hp,patient.hp+dt*(19.0+refit_level(SUPPORT_KIND)*2.0 if tender.side==1 else 19.0))
+  NAV.fix_hull(patient,dt,19.0+refit_level(SUPPORT_KIND)*2.0 if tender.side==1 else 19.0,.40)
   tender.repair_target=Vector2(patient.x,patient.y-10)
  else:
   tender.repair_target=null
- if tender.side==1 and command!=ADVANCE:
-  retreat_surface(tender,dt)
+ if retreat_surface(tender,dt): return
+ if tender.side==1 and command==HOLD:
+  surface_step(tender,dt,tender.x,false)
   return
- if not front.is_empty() and absf(front.x-tender.x)>100.0:
-  tender.x=move_toward(tender.x,front.x-100.0*tender.side,dt*DATA[SUPPORT_KIND].speed)
- elif front.is_empty():
-  var hold: float=260.0 if tender.side==1 else FIELD-260.0
-  tender.x=move_toward(tender.x,hold,dt*DATA[SUPPORT_KIND].speed)
+ var hold: float=260.0 if tender.side==1 else FIELD-260.0
+ if not front.is_empty():
+  hold=float(front.x)-87.0*tender.side
+ surface_step(tender,dt,hold,(hold-tender.x)*tender.side>4.0)
 
 func is_bomber(kind: int) -> bool:
  return kind==LEVEL_BOMBER or kind==DIVE_BOMBER
@@ -769,7 +866,10 @@ func bomber_tick(u: Dictionary,dt: float):
 
 func hit_unit(t: Dictionary, damage: float, style: int):
  var armor: float=0.18 if t.kind in [3,4,5,MONITOR] and style in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
- t.hp-=damage*(1.0-armor)
+ var applied: float=damage*(1.0-armor)
+ t.hp-=applied
+ if DATA[t.kind].lane==0 and t.kind!=TRANSPORT:
+  NAV.record_damage(t,applied)
  if t.hp>0: return
  if contact_visible(t): wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
  if absf(t.x-camera_x-W*0.5)<W*0.62:
@@ -866,6 +966,7 @@ func _process(delta: float):
     units[-1].last_x=units[-1].x
    var break_time=maxf(3.4,7.8-stage*0.045-(wave_number-1)*0.2)
    enemy_timer=(break_time if squadron.is_empty() else 1.15)*[1.25,1.0,0.8][difficulty]*(0.77 if mission==OBJ.NIGHT else 1.0)
+  maintain_fleet(dt)
   for u in units:
    var actual_speed: float=absf(u.x-u.last_x)/maxf(dt,0.001)
    u.wake=lerpf(u.wake,clampf(actual_speed/67.0,0.0,1.25),minf(1.0,dt*6.0))
@@ -906,13 +1007,14 @@ func _process(delta: float):
     bomber_tick(u,dt)
     continue
    if retreat_surface(u,dt): continue
-   u.cool=maxf(0,u.cool-dt)
+   u.cool=maxf(0,u.cool-dt*(NAV.action_rate(u) if d.lane==0 else 1.0))
    var reach: float=d.range*(1.2 if u.boss else 1.0)*(1.0+research[2]*0.05 if u.side==1 and (int(d.mask) & 2)!=0 else 1.0)
    var target=nearest_target(u,d.mask,reach)
    var bx: float=FIELD-90 if u.side==1 else 90.0
    var bd: float=absf(bx-u.x)
    var can_base: bool=bd<=reach and (u.side==-1 or (mission==OBJ.SIEGE and boss_state!=1 and not survival))
    if not target.is_empty() or can_base:
+    if d.lane==0: surface_step(u,dt,u.x,false)
     if u.cool<=0:
      var dest=Vector2(bx,SEA-10) if target.is_empty() else Vector2(target.x,target.visual_y-8)
      var target_lane: int=0 if target.is_empty() else DATA[target.kind].lane
@@ -944,10 +1046,12 @@ func _process(delta: float):
       play_sound("shot",1.60 if style==FX_MACHINE_GUN else 1.0)
       last_shot_sound=elapsed
      u.cool=d.rate
-   elif not (command==HOLD and u.side==1 and d.lane==0):
-    # Advance to the base's perimeter; the boss can sortie even under heavy fire.
+   else:
     var stop: float=FIELD-115 if u.side==1 else 115.0
-    u.x=move_toward(u.x,stop,d.speed*dt*(0.65 if u.boss else 1.0))
+    if d.lane==0:
+     surface_step(u,dt,stop,not (command==HOLD and u.side==1))
+    else:
+     u.x=move_toward(u.x,stop,d.speed*dt*(0.65 if u.boss else 1.0))
   if engine_distance<W*0.82:
    air_seen_at=elapsed
    if not warn_air and radio_cool<=0.0:
@@ -1166,7 +1270,7 @@ func _draw():
   if not contact_visible(u): continue
   var width: float=hull_width(u)
   var y: float=u.visual_y
-  var reversed_surface: bool=command==FALL_BACK and u.side==1 and d.lane==0 and u.kind!=TRANSPORT and u.x>RALLY_X-1
+  var reversed_surface: bool=d.lane==0 and u.heading!=u.side and u.kind!=TRANSPORT
   if is_bomber(u.kind):
    var facing: int=u.side if u.run!=2 else -u.side
    var trail_start=Vector2(u.x-width*0.28*facing,y-width*.12)
@@ -1175,7 +1279,7 @@ func _draw():
     draw_line(trail_start+Vector2(0,i*3),trail_end,Color(.81,.91,.97,.23-i*.06),1.2,true)
   if d.lane==0:
    var bow: int=-u.side if reversed_surface else u.side
-   var wake=Vector2(u.x-width*0.40*bow,SEA+2)
+   var wake=Vector2(u.x-width*0.40*bow,y+2)
    for trail in range(3):
     var tail=wake-Vector2(bow*(14+trail*11)*(0.4+u.wake*.75),0)
     var alpha: float=(0.19-trail*0.04)*(0.36+u.wake)
@@ -1188,12 +1292,18 @@ func _draw():
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.07,PI*0.25,10,Color(0.45,0.90,1.0,0.76),1.4,true)
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.75,PI*0.93,10,Color(0.45,0.90,1.0,0.76),1.4,true)
   sprite(d.art,u.side,u.x,y,width,tint,reversed_surface or (is_bomber(u.kind) and u.run==2))
-  if d.lane==0 and u.hp/u.max_hp<0.46:
-   var severity: float=1.0-u.hp/u.max_hp
+  if d.lane==0 and (u.hp/u.max_hp<0.46 or u.condition>.44):
+   var severity: float=maxf(1.0-u.hp/u.max_hp,u.condition)
    for k in range(3):
     var drift: float=fposmod(u.age*1.8+float(k)*0.34,1.0)
     var smoke=Vector2(u.x-drift*(10+u.wake*9)*u.side,y-width*.15-31*drift)
     draw_circle(smoke,3.1+5*drift,Color(.21,.25,.29,(1.0-drift)*severity*.32))
+  if d.lane==0 and u.side==1 and u.kind!=TRANSPORT:
+   if u.returning or (should_return(u) and u.x<=DOCK_RADIUS and NAV.ratio(u)<.85):
+    var report: String="REPAIRING" if u.x<=DOCK_RADIUS and u.quiet>1.55 else "RETURNING"
+    draw_string(ThemeDB.fallback_font,Vector2(u.x-39,y+17),report,HORIZONTAL_ALIGNMENT_CENTER,78,10,Color("f4ce88"))
+   elif u.condition>.49:
+    draw_circle(Vector2(u.x+width*.32,y-8),2.65,Color("fbc172"))
   if is_bomber(u.kind):
    var marker: Color=Color("f2b273") if u.side==-1 else Color("a8d6ef")
    var tag: String="EGRESS" if u.run==2 else ("AWAY" if u.run==1 else HULL_CODE[u.kind])
@@ -1273,6 +1383,7 @@ func _draw():
   if not contact_visible(u): continue
   var dot_color: Color=UI.TEAL if u.side==1 else Color("f49c85")
   if u.kind==TRANSPORT: dot_color=Color("9ee79d")
+  elif u.side==1 and u.returning: dot_color=UI.GOLD
   if is_submerged(u): dot_color=Color("78ddf5") if u.side==-1 else Color("7aacc6")
   draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,dot_color)
  if harbor_notice_time>0.0:
