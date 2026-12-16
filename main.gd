@@ -7,14 +7,14 @@ const SEA = 330.0
 const MAX_STAGE = 100
 const EXP = preload("res://expansion.gd")
 const HARBOR = preload("res://harbor.gd")
-const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET","K","PT","AT","AA"]
-const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor","Fast sub screen","Heavy raider","Fleet repair","Air screen"]
-const SQUADRONS = [[0,10],[11,2,6],[1,3,9],[2,4,7,12],[13,5,8],[3,4,11]]
+const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET","K","PT","AT","AA","LB","DB","BM"]
+const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor","Fast sub screen","Heavy raider","Fleet repair","Air screen","Wide bombing run","Precision dive","Harbor siege"]
+const SQUADRONS = [[0,10],[11,2,6],[1,3,9],[2,4,7,12],[13,14,9],[3,16,11],[13,5,15]]
 signal survival_done(waves: int)
 var survival = false
 var wave_number = 1
 var research: Array = [0,0,0,0,0,0,0,0,0]
-var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var officer_bonus = 0.0
 var muted = false
 var sfx: Array[AudioStreamPlayer] = []
@@ -51,7 +51,10 @@ const DATA = [
  {"name":"Corvette","art":"corvette","cost":85,"hp":110.0,"speed":80.0,"range":177.0,"dmg":18.0,"rate":0.85,"build":1.65,"lane":0,"mask":3,"width":82.0},
  {"name":"Torpedo boat","art":"torpedo_boat","cost":125,"hp":100.0,"speed":99.0,"range":167.0,"dmg":40.0,"rate":1.60,"build":2.15,"lane":0,"mask":1,"width":72.0},
  {"name":"Fleet tender","art":"fleet_tender","cost":190,"hp":210.0,"speed":55.0,"range":0.0,"dmg":0.0,"rate":1.0,"build":3.8,"lane":0,"mask":0,"width":112.0},
- {"name":"AA escort","art":"escort_cruiser","cost":245,"hp":290.0,"speed":52.0,"range":325.0,"dmg":34.0,"rate":0.95,"build":3.65,"lane":0,"mask":5,"width":122.0}]
+ {"name":"AA escort","art":"escort_cruiser","cost":245,"hp":290.0,"speed":52.0,"range":325.0,"dmg":34.0,"rate":0.95,"build":3.65,"lane":0,"mask":5,"width":122.0},
+ {"name":"Bomber","art":"bomber","cost":275,"hp":150.0,"speed":123.0,"range":86.0,"dmg":108.0,"rate":2.6,"build":4.0,"lane":2,"mask":1,"width":112.0},
+ {"name":"Dive bomber","art":"dive_bomber","cost":235,"hp":110.0,"speed":157.0,"range":114.0,"dmg":94.0,"rate":2.1,"build":3.3,"lane":2,"mask":1,"width":90.0},
+ {"name":"Monitor","art":"monitor","cost":315,"hp":395.0,"speed":33.0,"range":242.0,"dmg":58.0,"rate":2.3,"build":4.1,"lane":0,"mask":1,"width":121.0}]
 const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
 const UNLOCK = EXP.SHIP_UNLOCK
 const FLEET_PAGE_SIZE = 10
@@ -62,10 +65,17 @@ const FX_TRACER = 3
 const FX_FLAK = 4
 const FX_DEPTH = 5
 const FX_MACHINE_GUN = 6
+const FX_SPLASH = 7
+const FX_DECK_BLAST = 8
+const LEVEL_BOMBER = 14
+const DIVE_BOMBER = 15
+const MONITOR = 16
+const MAX_UNITS = 140
+var last_blast_sound = -10.0
 const SONAR_REACH = {1: 225.0, 2: 315.0, 8: 195.0, 10: 250.0}
 const SONAR_TICK = 0.10
 # Sprite-space mounts (x toward the bow, y up from the waterline).
-const MOUNTS = [Vector2(.25,.16),Vector2(.26,.15),Vector2(.25,.15),Vector2(.32,.15),Vector2(.27,.15),Vector2(.17,.15),Vector2(.44,.07),Vector2(.44,.07),Vector2(.28,.13),Vector2(.37,.15),Vector2(.17,.15),Vector2(.30,.09),Vector2.ZERO,Vector2(.23,.14)]
+const MOUNTS = [Vector2(.25,.16),Vector2(.26,.15),Vector2(.25,.15),Vector2(.32,.15),Vector2(.27,.15),Vector2(.17,.15),Vector2(.44,.07),Vector2(.44,.07),Vector2(.28,.13),Vector2(.37,.15),Vector2(.17,.15),Vector2(.30,.09),Vector2.ZERO,Vector2(.23,.14),Vector2.ZERO,Vector2.ZERO,Vector2(.26,.20)]
 var hacked_mode = false
 var sonar_timer = 0.0
 var muzzle_glows: Array[Dictionary] = []
@@ -262,14 +272,14 @@ func active() -> bool:
 
 func can_deploy(i: int) -> bool:
  if not active(): return false
- if hacked_mode: return units.size()<140
+ if hacked_mode: return units.size()<MAX_UNITS
  return stage>=UNLOCK[i] and cash>=DATA[i].cost and orders.size()<18
 
 func sandbox_wave():
  if not hacked_mode or not active(): return
  # Cycle a balanced practice wave with a submerged target and sonar escort.
- for kind in [6,10,0,9]:
-  if units.size()<140:
+ for kind in [6,10,0,9,LEVEL_BOMBER,DIVE_BOMBER]:
+  if units.size()<MAX_UNITS:
    spawn(kind,-1)
    units[-1].x-=float(units.size()%4)*36.0
 
@@ -303,7 +313,7 @@ func change_angle(amount: float):
 func show_fleet_guide():
  var guide = AcceptDialog.new()
  guide.title="Fleet & harbor"
- guide.dialog_text="Frigates, destroyers, corvettes and helicopters reveal submerged enemies for their side. Pale cyan subs are sonar contacts; undetected enemies vanish from the map.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
+ guide.dialog_text="Frigates, destroyers, corvettes and helicopters reveal submerged enemies for their side. Pale cyan subs are sonar contacts; undetected enemies vanish from the map.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\nBombers make wide runs; dive bombers hit one target hard. Fighters and AA escorts intercept them.\nMonitors hit bases harder but need air cover.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor."
  guide.confirmed.connect(guide.queue_free)
  guide.canceled.connect(guide.queue_free)
  add_child(guide)
@@ -352,6 +362,8 @@ func restart(_unused: bool):
  harbor_notice_time=0.0
  projectiles.clear()
  muzzle_glows.clear()
+ last_blast_sound=-10.0
+ last_shot_sound=-10.0
  sonar_timer=0.0
  effects.clear()
  orders.clear()
@@ -394,7 +406,7 @@ func spawn(i: int, side: int, boss: bool=false):
  if side==1: scale_hp*=1.0+refit_level(i)*0.08+research[1]*0.06
  var hp: float=d.hp*scale_hp
  var y: float=SEA if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y})
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0})
 
 func is_submerged(u: Dictionary) -> bool:
  return DATA[u.kind].lane==1 and u.depth>=0.42
@@ -416,21 +428,24 @@ func update_contacts():
 
 func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
  var best: Dictionary={}
- var dist=reach
+ var dist=INF
+ var hunter: int=int(u.get("kind",-1))
  for v in units:
   if v.side==u.side or v.hp<=0: continue
   if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
   if is_submerged(v) and not v.detected: continue
   var dd: float=absf(v.x-u.x)
+  if dd>=reach: continue
+  if is_bomber(v.kind) and hunter in [9,13]: dd*=0.63
   if dd<dist:
    best=v
    dist=dd
  return best
 
-func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0):
+func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0,blast: float=0.0):
  if projectiles.size()>=MAX_PROJECTILES: return
  var flight=clampf(a.distance_to(b)/SHOT_SPEED[kind],0.09,1.6)
- projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
+ projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"blast":blast,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
 
 func projectile_endpoint(p: Dictionary, blend: float) -> Vector2:
  var t: Dictionary=p.target
@@ -484,8 +499,9 @@ func game_counter(attacker: int, target: int) -> float:
  var lane: int = DATA[target].lane
  if lane==1 and attacker in [2,8,10]: return 1.45
  if lane==2 and attacker in [3,9,13]: return 1.4
- if target in [3,4,5,13] and attacker==11: return 1.55
- if target in [3,4,5,13] and attacker in [6,7]: return 1.28
+ if target==MONITOR and is_bomber(attacker): return 1.22
+ if target in [3,4,5,13,MONITOR] and attacker==11: return 1.55
+ if target in [3,4,5,13,MONITOR] and attacker in [6,7]: return 1.28
  if target in [3,4,5] and attacker==0: return 0.55
  return 1.0
 
@@ -519,6 +535,92 @@ func tender_tick(tender: Dictionary, dt: float) -> void:
   var hold: float=260.0 if tender.side==1 else FIELD-260.0
   tender.x=move_toward(tender.x,hold,dt*DATA[SUPPORT_KIND].speed)
 
+func is_bomber(kind: int) -> bool:
+ return kind==LEVEL_BOMBER or kind==DIVE_BOMBER
+
+func strike_power(u: Dictionary) -> float:
+ var bonus: float=1.0+(wave_number-1)*0.05
+ if u.side==1:
+  bonus=1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+research[3]*0.05+refit_level(u.kind)*0.05
+  if commander%4==0 and skill_timer>0.0: bonus*=1.6
+ return DATA[u.kind].dmg*bonus
+
+func bomber_tick(u: Dictionary,dt: float):
+ # Side-view arcade sortie: approach, drop, pull through, and rearm.
+ var d: Dictionary=DATA[u.kind]
+ var side: int=u.side
+ var dive: bool=u.kind==DIVE_BOMBER
+ var edge: float=FIELD-35.0 if side==1 else 35.0
+ var can_hit_base: bool=side==-1 or (not survival and boss_state!=1)
+ u.run_age+=dt
+ if u.run==2:
+  var retreat: float=clampf(u.turn_x-side*(280.0 if dive else 320.0),138.0,FIELD-138.0)
+  u.x=move_toward(u.x,retreat,d.speed*dt*1.10)
+  if is_equal_approx(u.x,retreat) and u.run_age>=d.rate:
+   u.run=0
+   u.run_age=0.0
+  return
+ if u.run==1:
+  u.x=move_toward(u.x,u.turn_x,d.speed*dt)
+  if is_equal_approx(u.x,u.turn_x):
+   u.run=2
+   u.run_age=0.0
+  return
+ var target: Dictionary=nearest_target(u,1,d.range)
+ var base_x: float=FIELD-90.0 if side==1 else 90.0
+ var goal: float=float(target.x) if not target.is_empty() else base_x
+ var has_pass: bool=not target.is_empty() or (can_hit_base and absf(goal-u.x)<=d.range)
+ var gap: float=(goal-u.x)*side
+ if has_pass and (not dive or gap<47.0):
+  var payload: int=1 if dive else 3
+  var power: float=strike_power(u)/payload
+  for i in range(payload):
+   var x: float=clampf(goal+side*(float(i)-(payload-1)*0.5)*38.0,35.0,FIELD-35.0)
+   fire(Vector2(u.x+side*i*9,u.visual_y-6),Vector2(x,SEA-5),side,power,{},-8.0,FX_BOMB,i*0.105,32.0 if dive else 57.0)
+  u.turn_x=clampf(u.x+side*(125.0 if dive else 165.0),35.0,FIELD-35.0)
+  u.run=1
+  u.run_age=0.0
+  if elapsed-last_shot_sound>0.12 and absf(u.x-camera_x-W*0.5)<W*0.62:
+   play_sound("shot",0.72 if dive else 0.8)
+   last_shot_sound=elapsed
+ elif has_pass or can_hit_base:
+  u.x=move_toward(u.x,edge,d.speed*dt)
+ else:
+  # Stay on station when the flagship blocks the harbor or in survival.
+  var hold: float=clampf(base_x-side*145.0,100.0,FIELD-100.0)
+  u.x=move_toward(u.x,hold,d.speed*dt)
+
+func hit_unit(t: Dictionary, damage: float, style: int):
+ var armor: float=0.18 if t.kind in [3,4,5,MONITOR] and style in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
+ t.hp-=damage*(1.0-armor)
+ if t.hp>0: return
+ if contact_visible(t): wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
+ if absf(t.x-camera_x-W*0.5)<W*0.62:
+  play_sound("explosion",0.84 if t.boss else 1.0)
+ if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
+ if t.boss: boss_state=2
+ add_impact(Vector2(t.x,t.y-12),FX_DECK_BLAST,26.0 if not t.boss else 58.0,0.95 if not t.boss else 1.25)
+
+func resolve_bomb(p: Dictionary):
+ # Bombs are committed to a patch of water. Ships can move clear before impact.
+ var hit: bool=false
+ for u in units:
+  if u.side==p.side or u.hp<=0 or DATA[u.kind].lane!=0: continue
+  var distance: float=maxf(0.0,absf(u.x-p.b.x)-hull_width(u)*0.16)
+  if distance>=p.blast: continue
+  var falloff: float=1.0-0.68*distance/p.blast
+  var bonus: float=1.22 if u.kind==MONITOR else 1.0
+  hit_unit(u,p.damage*falloff*bonus,FX_BOMB)
+  hit=true
+ var base_x: float=FIELD-90.0 if p.side==1 else 90.0
+ if absf(p.b.x-base_x)<65.0 and (p.side==-1 or (not survival and boss_state!=1)):
+  damage_base(p.side,p.damage*0.82)
+  hit=true
+ add_impact(p.b,FX_DECK_BLAST if hit else FX_SPLASH,19.0 if hit else 15.0,0.64 if hit else 0.72)
+ if elapsed-last_blast_sound>0.17 and absf(p.b.x-camera_x-W*.5)<W*.62:
+  play_sound("explosion",1.15 if hit else 1.52)
+  last_blast_sound=elapsed
+
 func _process(delta: float):
  if active():
   var dt=minf(delta,0.05)*speed
@@ -533,13 +635,13 @@ func _process(delta: float):
   skill_timer=maxf(0.0,skill_timer-dt)
   cash=minf(capacity(),cash+dt*(19.0+stage*0.55+lv[0]*9.0+research[5]*2.0))
   home_hp=minf(max_home(),home_hp+dt*lv[3]*3.0)
-  if not orders.is_empty() and units.size()<140:
+  if not orders.is_empty() and units.size()<MAX_UNITS:
    orders[0].left-=dt*(1.0+lv[2]*0.3+research[4]*0.08)*(2.0 if commander%4==3 and skill_timer>0.0 else 1.0)
    if orders[0].left<=0:
     spawn(orders[0].kind,1)
     orders.pop_front()
   enemy_timer-=dt
-  if enemy_timer<=0 and units.size()<140:
+  if enemy_timer<=0 and units.size()<MAX_UNITS:
    if squadron.is_empty(): form_enemy_squadron()
    var next_kind: int = squadron.pop_front()
    if not enemy_bias.is_empty() and squadron_number%3==0 and squadron.is_empty():
@@ -549,10 +651,19 @@ func _process(delta: float):
    var break_time=maxf(3.4,7.8-stage*0.045-(wave_number-1)*0.2)
    enemy_timer=(break_time if squadron.is_empty() else 1.15)*[1.25,1.0,0.8][difficulty]
   for u in units:
+   var actual_speed: float=absf(u.x-u.last_x)/maxf(dt,0.001)
+   u.wake=lerpf(u.wake,clampf(actual_speed/67.0,0.0,1.25),minf(1.0,dt*6.0))
+   u.last_x=u.x
    u.age+=dt
    if DATA[u.kind].lane==1:
     u.depth=clampf(0.5+sin(u.age*0.64)*0.48,0.0,1.0)
     u.y=SEA+15+u.depth*57.0
+   elif is_bomber(u.kind):
+    var cruising_y: float=143.0 if u.kind==LEVEL_BOMBER else 151.0
+    var target_y: float=cruising_y+sin(u.age*1.85)*6.0
+    if u.kind==DIVE_BOMBER and (u.run==1 or (u.run==0 and not nearest_target(u,1,136.0).is_empty())):
+     target_y+=78.0
+    u.y=move_toward(u.y,target_y,dt*127.0)
    elif DATA[u.kind].lane==2:
     u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
    u.visual_y=u.y+sin(u.age*2.0)*1.5
@@ -565,6 +676,9 @@ func _process(delta: float):
    var d: Dictionary=DATA[u.kind]
    if u.kind==SUPPORT_KIND:
     tender_tick(u,dt)
+    continue
+   if is_bomber(u.kind):
+    bomber_tick(u,dt)
     continue
    u.cool=maxf(0,u.cool-dt)
    var reach: float=d.range*(1.2 if u.boss else 1.0)*(1.0+research[2]*0.05 if u.side==1 and (int(d.mask) & 2)!=0 else 1.0)
@@ -588,6 +702,7 @@ func _process(delta: float):
      if u.side==1 and u.kind in [4,5,7]: bonus+=research[{4:6,5:8,7:7}[u.kind]]*0.09
      if u.side==1 and commander%4==0 and skill_timer>0.0: bonus*=1.6
      if not target.is_empty(): bonus*=game_counter(u.kind,target.kind)
+     elif u.kind==MONITOR: bonus*=1.55
      if rng.randf()<0.09: bonus*=1.5
      if u.kind==5 and style!=FX_TORPEDO and flights.size()<48:
       flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
@@ -626,18 +741,14 @@ func _process(delta: float):
   for p in projectiles:
    p.time+=dt
    if p.time>=p.flight:
+    if p.blast>0.0:
+     resolve_bomb(p)
+     continue
     var t: Dictionary=p.target
     var center: Vector2=projectile_endpoint(p,1.0)
     if t.is_empty(): damage_base(p.side,p.damage)
     elif t.hp>0 and (not is_submerged(t) or t.detected):
-     var armor: float=0.18 if t.kind in [3,4,5] and p.kind in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
-     t.hp-=p.damage*(1.0-armor)
-     if t.hp<=0:
-      if contact_visible(t): wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
-      play_sound("explosion")
-      if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
-      if t.boss: boss_state=2
-      add_impact(Vector2(t.x,t.y-12),FX_SHELL,25.0 if not t.boss else 60.0,0.7)
+     hit_unit(t,p.damage,p.kind)
     add_impact(center,p.kind,5.0 if p.kind==FX_MACHINE_GUN else 11.0,0.18 if p.kind==FX_MACHINE_GUN else 0.33)
   projectiles=projectiles.filter(func(p):return p.time<p.flight)
   units=units.filter(func(u):return u.hp>0)
@@ -738,10 +849,15 @@ func barrel_length(u: Dictionary, style: int) -> float:
  if style in [FX_TORPEDO,FX_DEPTH]: return 0.0
  return clampf(hull_width(u)*0.10,4.5,16.0)
 
-func sprite(key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE):
+func sprite(key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE,reverse: bool=false):
  var tex: Texture2D=textures[key+("_enemy" if side==-1 else "")]
  var h: float=width*float(tex.get_height())/float(tex.get_width())
- draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false,tint)
+ if reverse:
+  draw_set_transform(Vector2(x-camera_x,y),0.0,Vector2(-1,1))
+  draw_texture_rect(tex,Rect2(-width/2,-h,width,h),false,tint)
+  draw_set_transform(Vector2(-camera_x,0))
+ else:
+  draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false,tint)
 
 func hp_bar(x: float,y: float,w: float,ratio: float,side: int):
  draw_rect(Rect2(x-w/2,y,w,4),Color("555555"))
@@ -782,11 +898,17 @@ func _draw():
   if not contact_visible(u): continue
   var width: float=hull_width(u)
   var y: float=u.visual_y
+  if is_bomber(u.kind):
+   var facing: int=u.side if u.run!=2 else -u.side
+   var trail_start=Vector2(u.x-width*0.28*facing,y-width*.12)
+   for i in range(2):
+    var trail_end: Vector2=trail_start-Vector2(facing*(29+i*18),i*4+3)
+    draw_line(trail_start+Vector2(0,i*3),trail_end,Color(.81,.91,.97,.23-i*.06),1.2,true)
   if d.lane==0:
    var wake=Vector2(u.x-width*0.40*u.side,SEA+2)
    for trail in range(3):
-    var tail=wake-Vector2(u.side*(14+trail*11),0)
-    var alpha=0.30-trail*0.06
+    var tail=wake-Vector2(u.side*(14+trail*11)*(0.4+u.wake*.75),0)
+    var alpha: float=(0.19-trail*0.04)*(0.36+u.wake)
     draw_line(wake,tail+Vector2(0,2+trail*2),Color(0.84,0.95,1.0,alpha),1.3)
   var tint=Color.WHITE
   if is_submerged(u):
@@ -795,7 +917,17 @@ func _draw():
     # Enemy silhouettes approach the water's hue; sonar brackets remain legible.
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.07,PI*0.25,10,Color(0.45,0.90,1.0,0.76),1.4,true)
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.75,PI*0.93,10,Color(0.45,0.90,1.0,0.76),1.4,true)
-  sprite(d.art,u.side,u.x,y,width,tint)
+  sprite(d.art,u.side,u.x,y,width,tint,is_bomber(u.kind) and u.run==2)
+  if d.lane==0 and u.hp/u.max_hp<0.46:
+   var severity: float=1.0-u.hp/u.max_hp
+   for k in range(3):
+    var drift: float=fposmod(u.age*1.8+float(k)*0.34,1.0)
+    var smoke=Vector2(u.x-drift*(10+u.wake*9)*u.side,y-width*.15-31*drift)
+    draw_circle(smoke,3.1+5*drift,Color(.21,.25,.29,(1.0-drift)*severity*.32))
+  if is_bomber(u.kind):
+   var marker: Color=Color("f2b273") if u.side==-1 else Color("a8d6ef")
+   var tag: String="EGRESS" if u.run==2 else ("AWAY" if u.run==1 else HULL_CODE[u.kind])
+   draw_string(ThemeDB.fallback_font,Vector2(u.x-24,y+15),tag,HORIZONTAL_ALIGNMENT_CENTER,48,10,marker)
   if d.lane==0 and width>=85.0:
    var hull_label: String = HULL_CODE[u.kind]
    var label_pos=Vector2(u.x+u.side*width*0.24-8,y-6)
@@ -831,7 +963,23 @@ func _draw():
  for e in effects:
   if e.p.x<camera_x-100 or e.p.x>camera_x+W+100: continue
   var f: float=e.life/e.max
-  if e.kind==FX_MACHINE_GUN:
+  if e.kind==FX_SPLASH:
+   var phase: float=1.0-f
+   var spread: float=e.size*(0.32+phase)
+   draw_arc(e.p+Vector2(0,4),spread,0,TAU,22,Color(.74,.91,1.0,f*.75),1.4,true)
+   for k in range(5):
+    var offset: float=k-2.0
+    var top: Vector2=e.p+Vector2(offset*spread*.24,-sin(phase*PI)*(16.0-absf(offset)*4.0))
+    draw_line(e.p+Vector2(offset*2.0,0),top,Color(.83,.95,1.0,f*.72),1.8,true)
+  elif e.kind==FX_DECK_BLAST:
+   var phase: float=1.0-f
+   for k in range(4):
+    var drift: float=k-1.5
+    var plume: Vector2=e.p+Vector2(drift*e.size*phase*.46,-8.0-phase*(20+float(k)*6.0))
+    draw_circle(plume,e.size*(0.16+phase*.22),Color(.19,.22,.24,f*.43))
+   draw_circle(e.p,e.size*sqrt(f)*.6,Color(1.0,.43,.10,pow(f,1.8)*.83))
+   draw_circle(e.p,e.size*f*.27,Color(1.0,.82,.47,f*f))
+  elif e.kind==FX_MACHINE_GUN:
    draw_line(e.p-Vector2(e.size,3)*f,e.p+Vector2(e.size,3)*f,Color(1.0,0.86,0.48,f),1.25,true)
   elif e.kind in [FX_TORPEDO, FX_DEPTH]:
    draw_arc(e.p,e.size*(1.0-f*0.65),0.0,TAU,12,Color(0.61,0.89,1.0,f),1.6)

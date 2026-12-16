@@ -25,8 +25,8 @@ func run():
  assert(battle.stage==100)
  assert(battle.commander==19)
  battle.set_process(false)
- assert(EXP.SHIP_CLASSES.size()==14 and EXP.SHIP_UNLOCK.size()==14)
- assert(menu.ship_levels.size()==14 and battle.ship_levels.size()==14)
+ assert(EXP.SHIP_CLASSES.size()==17 and EXP.SHIP_UNLOCK.size()==17)
+ assert(menu.ship_levels.size()==17 and battle.ship_levels.size()==17)
  assert(battle.unit_buttons[0].visible and not battle.unit_buttons[10].visible)
  battle.fleet_page_button.pressed.emit()
  assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible)
@@ -37,7 +37,7 @@ func run():
  battle.orders.clear()
  battle.fleet_page_button.pressed.emit()
  assert(battle.unit_buttons[0].visible and not battle.unit_buttons[13].visible)
- for i in range(10,14):
+ for i in range(10,17):
   battle.spawn(i,1)
   assert(battle.units[-1].kind==i and battle.units[-1].hp>0)
   assert(battle.textures[battle.DATA[i].art] is Texture2D)
@@ -142,7 +142,69 @@ func run():
  sandbox.damage_base(-1,999999)
  assert(sandbox.home_hp==sandbox.max_home())
  sandbox.sandbox_wave()
- assert(sandbox.units.size()==5)
+ assert(sandbox.units.size()==7)
+ assert(sandbox.units[-2].kind==sandbox.LEVEL_BOMBER)
+ assert(sandbox.units[-1].kind==sandbox.DIVE_BOMBER)
+ sandbox.units.clear()
+ sandbox.enemy_timer=120
+ sandbox.spawn(sandbox.LEVEL_BOMBER,1)
+ sandbox.spawn(sandbox.MONITOR,-1)
+ sandbox.spawn(0,1)
+ sandbox.spawn(6,-1)
+ var bomber: Dictionary=sandbox.units[0]
+ var monitor: Dictionary=sandbox.units[1]
+ var friendly: Dictionary=sandbox.units[2]
+ var bottom: Dictionary=sandbox.units[3]
+ bomber.x=460
+ bomber.visual_y=140
+ monitor.x=527
+ friendly.x=527
+ bottom.x=527
+ var own_hull: float=friendly.hp
+ var sub_hull: float=bottom.hp
+ var target_hull: float=monitor.hp
+ sandbox.bomber_tick(bomber,0.05)
+ assert(bomber.run==1)
+ assert(sandbox.projectiles.size()==3)
+ assert(sandbox.projectiles[0].kind==sandbox.FX_BOMB and sandbox.projectiles[1].time<0.0)
+ assert(sandbox.projectiles[0].target.is_empty())
+ var first_bomb: Dictionary=sandbox.projectiles[0]
+ sandbox.resolve_bomb(first_bomb)
+ assert(monitor.hp<target_hull and friendly.hp==own_hull and bottom.hp==sub_hull)
+ monitor.x=700
+ target_hull=monitor.hp
+ sandbox.resolve_bomb(first_bomb)
+ assert(monitor.hp==target_hull and sandbox.effects[-1].kind==sandbox.FX_SPLASH)
+ var saw_egress: bool=false
+ for i in range(140):
+  sandbox.bomber_tick(bomber,0.05)
+  if bomber.run==2: saw_egress=true
+  if bomber.run==0: break
+ assert(saw_egress and bomber.run==0)
+ sandbox.units.clear()
+ sandbox.projectiles.clear()
+ sandbox.spawn(sandbox.DIVE_BOMBER,-1)
+ sandbox.spawn(13,1)
+ sandbox.spawn(9,1)
+ var diver: Dictionary=sandbox.units[0]
+ var aa: Dictionary=sandbox.units[1]
+ var fighter: Dictionary=sandbox.units[2]
+ diver.x=602
+ aa.x=530
+ fighter.x=575
+ assert(sandbox.nearest_target(aa,5,200)==diver)
+ diver.hp=1.0
+ diver.visual_y=151
+ aa.cool=0
+ fighter.cool=0
+ # Interceptors get a shot before the dive bomber reaches release range.
+ sandbox._process(0.01)
+ assert(not sandbox.projectiles.is_empty() and sandbox.projectiles[0].kind==sandbox.FX_FLAK)
+ for i in range(10): sandbox._process(0.025)
+ assert(diver.hp<=0.0)
+ assert(not sandbox.projectiles.any(func(p):return p.blast>0.0))
+ sandbox.units.clear()
+ sandbox.projectiles.clear()
  sandbox.boss_state=2
  sandbox.enemy_hp=0
  sandbox._process(0.01)

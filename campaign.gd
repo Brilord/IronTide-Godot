@@ -5,7 +5,7 @@ const SAVE = "user://campaign_v04.cfg"
 const EXP = preload("res://expansion.gd")
 var credits: int = 300
 var research: Array[int] = [0,0,0,0,0,0,0,0,0]
-var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var yard_page = 0
 var officer_xp: Dictionary = {}
 var bonds: Dictionary = {}
@@ -178,7 +178,7 @@ func show_main():
  mode="campaign"
  label_at("F L E E T   C O M M A N D",48,30,650,17,Color("c8ab6d"))
  label_at("IRON TIDE",48,58,650,65)
- label_at("HEADQUARTERS  /  v0.7 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
+ label_at("HEADQUARTERS  /  v0.8 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
  label_at("Credits %d  |  Best survival wave %d"%[credits,survival_best],50,178,650,20)
  btn("CAMPAIGN",50,223,270,62,show_difficulty,true)
  btn("ENDLESS SURVIVAL",330,223,270,62,launch_survival)
@@ -416,7 +416,7 @@ func show_sandbox():
  summary.size.y=95
  label_at("Choose a practice battle:",50,234,1020,24)
  btn("HARBOR  /  01",50,287,325,72,launch_sandbox.bind(1),true)
- btn("SUB HUNT  /  12",400,287,325,72,launch_sandbox.bind(12))
+ btn("AIR & SUB RAID  /  12",400,287,325,72,launch_sandbox.bind(12))
  btn("LATE FLEET  /  40",750,287,325,72,launch_sandbox.bind(40))
  btn("BACK",50,530,170,58,show_main)
 
@@ -434,7 +434,7 @@ func profile(st: int) -> Array:
  match (st-1)%5:
   0: return [0,1,2,3]
   1: return [6,6,7,2]
-  2: return [8,8,9,5]
+  2: return [8,14,9,5,15]
   3: return [3,4,4,1]
   _: return [5,2,7,9]
 
