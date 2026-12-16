@@ -69,6 +69,9 @@ var fleet_tab: Button
 var harbor_tab: Button
 var harbor_page_button: Button
 var dock_caption: Label
+var queue_caption: Label
+var fleet_notice := ""
+var fleet_notice_time := 0.0
 var wave_button: Button
 var dock_harbor=false
 var harbor_defenses=false
@@ -333,7 +336,11 @@ func make_ui():
  fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),"Fleet",set_dock.bind(false))
  harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true))
  for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
- dock_caption=UI.label(layer,"",Rect2(339,480,630,29),15,UI.DIM)
+ dock_caption=UI.label(layer,"",Rect2(336,480,480,29),15,UI.DIM)
+ dock_caption.clip_text=true
+ queue_caption=UI.label(layer,"",Rect2(824,480,316,29),15,UI.ICE)
+ queue_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ queue_caption.clip_text=true
  harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
@@ -637,8 +644,11 @@ func _input(event: InputEvent):
     get_viewport().set_input_as_handled()
     if not fleet_drag and local.distance_to(fleet_origin)<12.0 and fleet_accepts_pointer():
      var card: int=fleet_card_at(local)
-     if card>=0 and card==fleet_pressed_card and not unit_buttons[card].disabled:
-      unit_buttons[card].pressed.emit()
+     if card>=0 and card==fleet_pressed_card:
+      var kind: int=DEPLOY_IDS[card]
+      if can_deploy(kind): unit_buttons[card].pressed.emit()
+      elif not training: show_fleet_notice(deploy_block(kind))
+      update_hud()
   elif event.pressed and not training and event.button_index in [MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    if fleet_accepts_pointer() and Rect2(Vector2.ZERO,FLEET_WINDOW.size).has_point(local):
     var direction: float=-1.0 if event.button_index in [MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_UP] else 1.0
@@ -662,8 +672,7 @@ func refresh_dock():
  harbor_page_button.visible=dock_harbor and not training
  aim_toggle.visible=dock_harbor and not training
  UI.touch_text(harbor_page_button,("Upgrades" if harbor_defenses else "Defenses")+"  ▶")
- dock_caption.text=("HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES") if dock_harbor else "SWIPE SHIPS LEFT OR RIGHT   ·   TAP TO DEPLOY"
- if training: dock_caption.text="PRACTICE ONLY  ·  YOUR SAVE IS SAFE"
+ refresh_dock_copy()
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
  for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
  turret_button.visible=dock_harbor and harbor_defenses
@@ -678,6 +687,41 @@ func refresh_dock():
   for i in range(upgrade_buttons.size()): upgrade_buttons[i].visible=dock_harbor and i==0
   for b in defense_buttons: b.hide()
   turret_button.hide()
+
+func refresh_dock_copy():
+ queue_caption.visible=not dock_harbor and not training
+ dock_caption.add_theme_color_override("font_color",UI.GOLD if not dock_harbor and not training and fleet_notice_time>0.0 else UI.DIM)
+ if training: dock_caption.text="PRACTICE ONLY  ·  YOUR SAVE IS SAFE"
+ elif dock_harbor: dock_caption.text="HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES"
+ elif fleet_notice_time>0.0: dock_caption.text=fleet_notice
+ else: dock_caption.text="Swipe for more ships   ·   Tap to send"
+ if hacked_mode: queue_caption.text="Free and instant"
+ elif orders.is_empty(): queue_caption.text="Shipyard idle"
+ else:
+  var next: Dictionary=orders[0]
+  queue_caption.text="%s: %ds%s"%[DATA[next.kind].name,ship_seconds(next),"  ·  +%d waiting"%(orders.size()-1) if orders.size()>1 else ""]
+
+func shipyard_rate() -> float:
+ return (1.0+lv[2]*0.3+research[4]*0.08)*(2.0 if commander%4==3 and skill_timer>0.0 else 1.0)
+
+func ship_seconds(order: Dictionary) -> int:
+ # A temporary boost may end before this order is complete.
+ var rate: float=1.0+lv[2]*0.3+research[4]*0.08
+ var boost: float=maxf(0.0,skill_timer) if commander%4==3 else 0.0
+ var time: float=order.left/(2.0*rate) if order.left<=boost*2.0*rate else boost+(order.left-boost*2.0*rate)/rate
+ return maxi(1,ceili(time/speed))
+
+func show_fleet_notice(hint: String):
+ fleet_notice=hint
+ fleet_notice_time=3.25 if hint!="" else 0.0
+
+func deploy_block(i: int) -> String:
+ if paused: return "Resume the battle to build ships."
+ if hacked_mode and units.size()>=MAX_UNITS: return "The battlefield is full."
+ if stage<UNLOCK[i]: return "%s unlocks at Stage %d."%[DATA[i].name,UNLOCK[i]]
+ if orders.size()>=18: return "Shipyard full. Wait for a ship to launch."
+ if cash<DATA[i].cost: return "Need %d more coins for %s."%[ceili(DATA[i].cost-cash),DATA[i].name]
+ return ""
 
 func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
  var b = Button.new()
@@ -801,10 +845,12 @@ func deploy(i: int):
  if not can_deploy(i): return
  if hacked_mode:
   spawn(i,1)
+  show_fleet_notice("%s sent!"%DATA[i].name)
   return
  cash -= DATA[i].cost
  var build_time: float=.95 if training else DATA[i].build
  orders.append({"kind":i,"left":build_time,"total":build_time})
+ if not training: show_fleet_notice("%s queued. It sails when ready."%DATA[i].name)
  if training and training_step==0: set_training_step(1)
  elif training and training_step==2:
   seed_training_targets()
@@ -1042,6 +1088,7 @@ func restart(_unused: bool):
  turret_progress=0.0
  harbor_notice=""
  harbor_notice_time=0.0
+ show_fleet_notice("")
  projectiles.clear()
  muzzle_glows.clear()
  sonar_timer=0.0
@@ -1480,6 +1527,7 @@ func tick_objective(dt: float) -> String:
 
 func _process(delta: float):
  tick_radio(delta)
+ fleet_notice_time=maxf(0.0,fleet_notice_time-delta)
  tick_sinking(delta*speed if not paused else 0.0)
  update_audio(delta)
  if result!="":
@@ -1499,7 +1547,7 @@ func _process(delta: float):
   cash=minf(capacity(),cash+dt*(19.0+stage*0.55+lv[0]*9.0+research[5]*2.0))
   home_hp=minf(max_home(),home_hp+dt*lv[3]*3.0)
   if not orders.is_empty() and units.size()<MAX_UNITS:
-   orders[0].left-=dt*(1.0+lv[2]*0.3+research[4]*0.08)*(2.0 if commander%4==3 and skill_timer>0.0 else 1.0)
+   orders[0].left-=dt*shipyard_rate()
    if orders[0].left<=0:
     spawn(orders[0].kind,1)
     orders.pop_front()
@@ -1688,16 +1736,17 @@ func _process(delta: float):
 
 func update_hud():
  refresh_orders()
+ refresh_dock_copy()
  home_meter.value=maxf(0.0,home_hp)/max_home()*100.0
  enemy_meter.visible=not survival and not training
  if mission==OBJ.CONVOY: enemy_meter.value=float(convoy_arrived)/OBJ.CONVOY_GOAL*100.0
  elif mission==OBJ.NIGHT: enemy_meter.value=clampf(elapsed/OBJ.NIGHT_TIME,0.0,1.0)*100.0
  elif mission==OBJ.REPAIR: enemy_meter.value=clampf(repair_work/OBJ.REPAIR_TIME,0.0,1.0)*100.0
  else: enemy_meter.value=maxf(0.0,enemy_hp)/max_enemy()*100.0
- hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
+ hud.text="STAGE %02d  |  COINS %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
  if training: hud.text="LEARN TO PLAY    |    COINS %d"%int(cash)
  if hacked_mode: hud.text="HACKED MODE  |  FREE FLEET  |  ENEMY %d%%"%int(maxf(0,enemy_hp)/max_enemy()*100)
- if survival: hud.text="SURVIVAL WAVE %d  |  RESOURCE %d  |  BASE %d%%"%[wave_number,int(cash),int(maxf(0,home_hp)/max_home()*100)]
+ if survival: hud.text="SURVIVAL WAVE %d  |  COINS %d  |  BASE %d%%"%[wave_number,int(cash),int(maxf(0,home_hp)/max_home()*100)]
  if mission!=OBJ.SIEGE:
   var status: String=""
   match mission:
@@ -1708,15 +1757,15 @@ func update_hud():
  if weather==2: hud.text+="  •  FOG"
  elif weather==3: hud.text+="  •  STORM"
  if boss_state==1 and (encounter!=ENCOUNTER.STOCK or classic_index>=0): hud.text+="  /  P%d"%flagship_phase
- var msg=EXP.OFFICERS[commander]+": "+stage_title+" — fleet ready."
- if survival: msg="Survive as many waves as possible."
- elif boss_state==1: msg=EXP.OFFICERS[commander]+": "+boss_name+" sighted! Sink the flagship!"
- elif boss_state==2: msg="Flagship sunk. Finish the enemy base."
- if mission!=OBJ.SIEGE: msg=["","Protect the transports to the green extraction marker.","Keep the harbor afloat until dawn.","Keep enemy ships and subs outside the orange repair zone."][mission]
+ var msg="Goal: Sink the flagship, then defeat the enemy base."
+ if survival: msg="Goal: Survive as many waves as you can."
+ elif boss_state==1: msg="Goal: Sink the flagship (%s)."%boss_name
+ elif boss_state==2: msg="Goal: Defeat the enemy base."
+ if mission!=OBJ.SIEGE: msg=["","Goal: Get two transports to the green marker.","Goal: Protect your harbor until dawn.","Goal: Keep the orange zone clear while your harbor repairs."][mission]
  if paused: msg="PAUSED"
  if result!="": msg=result.to_upper()+(" — sector complete" if result=="Victory" else " — restart to try again")
  if harbor_notice_time>0.0 and result=="" and not paused: msg=harbor_notice
- message.text="Practice battle  ·  Tap the highlighted button" if training else msg+"   |   Queue: %d/18"%orders.size()
+ message.text="Practice battle  ·  Tap the highlighted button" if training else msg
  for index in range(ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
   var n=0
@@ -1724,11 +1773,18 @@ func update_hud():
   for order in orders:
    if order.kind==i: n+=1
   if not orders.is_empty() and orders[0].kind==i: progress=100.0*(1.0-orders[0].left/orders[0].total)
-  var price: String="$%d%s"%[DATA[i].cost,"  +%d"%n if n else ""]
-  if hacked_mode: price="FREE · INSTANT"
-  elif stage<UNLOCK[i]: price="STAGE %d"%UNLOCK[i]
-  elif cash<DATA[i].cost: price="NEED $%d"%DATA[i].cost
-  UI.touch_text(unit_buttons[index],DATA[i].name+"\n"+price,14)
+  var price: String="$%d  ·  Ready"%DATA[i].cost
+  if hacked_mode: price="Free · Instant"
+  elif training and n==0: price="%d coins"%DATA[i].cost
+  elif stage<UNLOCK[i] and not training: price="Locked · Stage %d"%UNLOCK[i]
+  elif not orders.is_empty() and orders[0].kind==i:
+   price="Building %ds"%ship_seconds(orders[0])
+   if n>1: price+=" · +%d"%(n-1)
+  elif n>0: price="Waiting ×%d"%n
+  elif cash<DATA[i].cost: price="Short %d coins"%ceili(DATA[i].cost-cash)
+  elif orders.size()>=18: price="Shipyard full"
+  if paused: price="Paused"
+  UI.touch_text(unit_buttons[index],DATA[i].name+"\n"+price,15)
   unit_buttons[index].disabled=not can_deploy(i)
   progress_bars[index].value=progress
   progress_bars[index].visible=unit_buttons[index].visible and progress>0

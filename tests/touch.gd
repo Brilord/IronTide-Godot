@@ -305,5 +305,36 @@ func run():
  audit(battle.result_cover,"Debrief")
  await tap(find(battle.debrief,"REPLAY"))
  check(not battle.debrief.visible and battle.result=="" and battle.fleet_offset==0.0,"replay resets the fleet row")
+ battle.hacked_mode=false
+ battle.stage=1
+ battle.mission=0
+ battle.restart(false)
+ battle.enemy_timer=1000
+ battle.cash=0.0
+ battle.update_hud()
+ check(battle.message.text.begins_with("Goal:") and battle.queue_caption.text=="Shipyard idle","goal and empty queue are visible")
+ await tap(battle.unit_buttons[2])
+ check(battle.dock_caption.text=="Destroyer unlocks at Stage 2." and battle.orders.is_empty(),"locked tap explains the unlock")
+ await tap(battle.unit_buttons[0])
+ check(battle.dock_caption.text.begins_with("Need ") and battle.dock_caption.text.ends_with("coins for Patrol."),"shortfall tells player what to save")
+ check(battle.orders.is_empty() and battle.cash==0.0,"blocked taps never spend coins")
+ battle.cash=600.0
+ battle.update_hud()
+ check(battle.unit_buttons[0].text.ends_with("Ready"),"affordable ship reads Ready")
+ await tap(battle.unit_buttons[0])
+ await tap(battle.unit_buttons[1])
+ check(battle.orders.size()==2,"two purchases queue exactly two ships")
+ check(battle.unit_buttons[0].text.contains("Building") and battle.unit_buttons[1].text.ends_with("Waiting ×1"),"cards show what builds first")
+ check(battle.queue_caption.text.begins_with("Patrol:") and battle.queue_caption.text.ends_with("+1 waiting"),"queue names the next ship and shows waiting count")
+ await tap(battle.harbor_tab)
+ check(not battle.queue_caption.visible,"ship queue does not overlap Harbor controls")
+ await tap(battle.fleet_tab)
+ battle.commander=3
+ battle.skill_timer=.25
+ battle.speed=2.0
+ check(battle.ship_seconds({"left":4.0})==2,"ETA accounts for speed and a temporary boost")
+ for i in range(100): battle._process(.05)
+ check(battle.orders.is_empty() and battle.queue_caption.text=="Shipyard idle","queue goes idle after launches")
+ check(battle.battle_ships==2 and battle.dock_caption.text.begins_with("Swipe"),"friendly ships launch and temporary feedback clears")
  print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")
  quit(1 if failures else 0)

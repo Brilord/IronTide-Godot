@@ -36,3 +36,7 @@ This development build is not a verified v1.0 release. No Godot executable or An
 ### v1.7: Swipeable fleet
 - In battle, the **Fleet** tray is a single row. Drag left or right through all 21 ship cards, then tap a card to deploy. The bar below the cards shows how far you've scrolled; Harbor keeps its own upgrades.
 - On a mouse, drag or use the wheel over the ship row. A drag never deploys a ship or moves the battlefield camera.
+
+### v1.8: Clearer battle feedback
+- Fleet cards tell you whether a ship is ready, needs more coins, is locked, is building, or is waiting. Tapping an unavailable card explains what to do without spending coins.
+- See the next launch and queue size next to the fleet row. The top line below the battle stats gives the current goal in plain language.
