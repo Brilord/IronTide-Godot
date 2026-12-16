@@ -4,6 +4,8 @@ extends Node2D
 const W = 1152.0
 const FIELD = 2600.0
 const SEA = 330.0
+const ATMOSPHERE = preload("res://battle_atmosphere.gd")
+var atmosphere = ATMOSPHERE.new()
 const MAX_STAGE = 100
 const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
@@ -1101,6 +1103,7 @@ func restart(_unused: bool):
  home_hp=max_home()*(0.56 if mission==OBJ.REPAIR else 1.0)
  enemy_hp=max_enemy()
  if mission==OBJ.NIGHT: weather=1
+ atmosphere.reset(SEA,weather,stage,low_power)
  if mission==OBJ.CONVOY:
   for i in range(OBJ.CONVOY_TOTAL):
    spawn(TRANSPORT,1)
@@ -1178,7 +1181,7 @@ func spawn(i: int, side: int, boss: bool=false):
  var row: int=serial%3
  var y: float=SEA+float(row-1)*10.0 if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
  if i==TRANSPORT: y=SEA+17.0
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false,"uid":next_unit_id,"service_at":-1.0})
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false,"uid":next_unit_id,"service_at":-1.0,"next_smoke":0.0})
 
 func is_submerged(u: Dictionary) -> bool:
  return DATA[u.kind].lane==1 and u.depth>=0.42
@@ -1274,6 +1277,12 @@ func projectile_burst_size(attacker: int, style: int) -> int:
 func add_impact(p: Vector2, kind: int, size: float, duration: float):
  if effects.size()<MAX_DRAW_IMPACTS:
   effects.append({"p":p,"life":duration,"max":duration,"size":size,"kind":kind})
+ if p.x<camera_x-250.0 or p.x>camera_x+W+250.0: return
+ if kind==FX_SPLASH:
+  atmosphere.waterburst(p.x,clampf(size/15.0,.55,2.15))
+ elif kind in [FX_DECK_BLAST,FX_SHELL,FX_BOMB,FX_ROCKET]:
+  var scale: float=clampf(size/21.0,.52,2.0)
+  atmosphere.plume(Vector2(p.x,minf(p.y,SEA-4.0)),scale,0.0,true,3 if kind==FX_DECK_BLAST and not low_power else 1)
 
 func damage_base(side: int, amount: float):
  if training: return
@@ -1450,6 +1459,10 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  if t.hp>0:
   if t.boss: advance_flagship(t)
   return
+ if DATA[t.kind].lane==0 and contact_visible(t) and t.x>=camera_x-200.0 and t.x<=camera_x+W+200.0:
+  var scale: float=clampf(hull_width(t)/88.0,.85,2.15)
+  atmosphere.fragments(Vector2(t.x,t.visual_y-13.0),scale,17 if t.boss else 8)
+  atmosphere.waterburst(t.x,scale)
  if t.boss:
   sinking={"kind":t.kind,"x":t.x,"y":t.y,"age":0.0}
   play_effect("sink",t.x,3)
@@ -1528,7 +1541,11 @@ func tick_objective(dt: float) -> String:
 func _process(delta: float):
  tick_radio(delta)
  fleet_notice_time=maxf(0.0,fleet_notice_time-delta)
- tick_sinking(delta*speed if not paused else 0.0)
+ var visual_dt: float=minf(delta,.05)*(1.0 if result!="" else speed) if not paused else 0.0
+ if visual_dt>0.0:
+  var steps: int=ceili(visual_dt/.033)
+  for i in range(steps): atmosphere.step(visual_dt/steps)
+ tick_sinking(visual_dt)
  update_audio(delta)
  if result!="":
   for e in effects: e.life-=delta
@@ -1588,6 +1605,14 @@ func _process(delta: float):
    elif DATA[u.kind].lane==2:
     u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
    u.visual_y=u.y+sin(u.age*2.0)*(4.6 if weather==3 and DATA[u.kind].lane==0 else 1.5)
+   if DATA[u.kind].lane==0 and u.hp>0.0 and u.x>=camera_x-165.0 and u.x<=camera_x+W+165.0 and elapsed>=u.next_smoke:
+    var severity: float=maxf(1.0-u.hp/u.max_hp,u.condition)
+    if severity>=.47 and contact_visible(u):
+     var width: float=hull_width(u)
+     var hot: bool=severity>.76
+     var drift: float=u.velocity
+     atmosphere.plume(Vector2(u.x-float(u.heading)*width*.16,u.visual_y-width*.26),clampf(width/120.0,.67,1.43),drift,hot)
+     u.next_smoke=elapsed+lerpf(.48,.20,severity)*(1.8 if low_power else 1.0)
   fog_timer-=dt
   if fog_timer<=0.0:
    update_fog()
@@ -1732,7 +1757,7 @@ func _process(delta: float):
  if hud_due:
   update_hud()
   hud_timer=0.0
- if active() or hud_due or not sinking.is_empty(): queue_redraw()
+ if active() or hud_due or not sinking.is_empty() or atmosphere.busy(): queue_redraw()
 
 func update_hud():
  refresh_orders()
@@ -1976,6 +2001,16 @@ func hp_bar(x: float,y: float,w: float,ratio: float,side: int):
  draw_rect(Rect2(x-w/2-1,y-1,w+2,5),Color(.035,.09,.125,.87))
  draw_rect(Rect2(x-w/2,y,w*clampf(ratio,0,1),3),UI.TEAL if side==1 else Color("db8d7b"))
 
+func draw_foundering(kind: int, side: int, x: float, water_y: float, width: float, progress: float):
+ var tex: Texture2D=textures[DATA[kind].art+("_enemy" if side==-1 else "")]
+ var h: float=width*float(tex.get_height())/float(tex.get_width())
+ var t: float=clampf(progress,0.0,1.0)
+ var roll: float=float(side)*(.35*t*t+sin(t*8.0)*.045*t)
+ var drop: float=(h*.87+12.0)*pow(t,1.7)
+ draw_set_transform(Vector2(x-camera_x+float(side)*t*9.0,water_y+drop),roll)
+ draw_texture_rect(tex,Rect2(-width*.5,-h,width,h),false,Color(.93,.95,.96,1.0-smoothstep(.34,1.0,t)))
+ draw_set_transform(Vector2(-camera_x,0))
+
 func _draw():
  if not textures.has("background"): return
  draw_rect(Rect2(0,0,W,648),UI.INK)
@@ -1992,6 +2027,7 @@ func _draw():
    draw_line(Vector2(rx,ry),Vector2(rx-7,ry+20),Color(0.8,0.87,1.0,0.25),1)
  draw_sea()
  draw_set_transform(Vector2(-camera_x,0))
+ atmosphere.draw_water(self,camera_x-120.0,camera_x+W+120.0)
  # Battlefield tracers sit behind opaque hull pixels, never over their artwork.
  draw_projectiles()
  for k in range(3):
@@ -2041,12 +2077,6 @@ func _draw():
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.07,PI*0.25,10,Color(0.45,0.90,1.0,0.76),1.4,true)
     draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.75,PI*0.93,10,Color(0.45,0.90,1.0,0.76),1.4,true)
   sprite(d.art,u.side,u.x,y,width,tint,reversed_surface or (is_bomber(u.kind) and u.run==2))
-  if d.lane==0 and (u.hp/u.max_hp<0.46 or u.condition>.44):
-   var severity: float=maxf(1.0-u.hp/u.max_hp,u.condition)
-   for k in range(3):
-    var drift: float=fposmod(u.age*1.8+float(k)*0.34,1.0)
-    var smoke=Vector2(u.x-drift*(10+u.wake*9)*u.side,y-width*.15-31*drift)
-    draw_circle(smoke,3.1+5*drift,Color(.21,.25,.29,(1.0-drift)*severity*.32))
   if d.lane==0 and u.side==1 and u.kind!=TRANSPORT:
    if u.returning or (should_return(u) and u.x<=DOCK_RADIUS and NAV.ratio(u)<.85):
     var report: String="REPAIRING" if u.x<=DOCK_RADIUS and u.quiet>1.55 else "RETURNING"
@@ -2078,14 +2108,11 @@ func _draw():
  if not sinking.is_empty():
   var sink_age: float=sinking.age
   var sink_width: float=DATA[sinking.kind].width*1.9
-  sprite(DATA[sinking.kind].art,-1,sinking.x,sinking.y+sink_age*15.0,sink_width,Color(1,.86,.81,clampf(1.0-sink_age*.30,0,1)))
+  draw_foundering(sinking.kind,-1,sinking.x,sinking.y,sink_width,sink_age/2.8)
   draw_arc(Vector2(sinking.x,SEA+6),sink_width*.40+sink_age*17.0,0,PI,24,Color(.76,.9,.95,maxf(0.0,.65-sink_age*.21)),1.4,true)
  for wreck in wrecks:
   var d: Dictionary=DATA[wreck.kind]
-  var tex: Texture2D=textures[d.art+("_enemy" if wreck.side==-1 else "")]
-  var width: float=d.width
-  var h: float=width*tex.get_height()/float(tex.get_width())
-  draw_texture_rect(tex,Rect2(wreck.x-width/2,wreck.y-h+(1.5-wreck.life)*30,width,h),false,Color(1,1,1,wreck.life/1.5))
+  draw_foundering(wreck.kind,wreck.side,wreck.x,wreck.y,d.width,1.0-wreck.life/1.5)
  for f in flights:
   var t: float=clampf(f.time/1.5,0,1)
   if f.time>1.5: t=1.0-clampf((f.time-1.5)/1.5,0,1)
@@ -2096,23 +2123,14 @@ func _draw():
   var pulse: float=fposmod(glow.life,0.038)/0.038
   if pulse>0.55:
    draw_line(glow.p,glow.p+glow.dir*(2+4*pulse),Color(1.0,0.73,0.30,pulse),2,true)
+ atmosphere.draw_air(self,camera_x-100.0,camera_x+W+100.0)
  for e in effects:
   if e.p.x<camera_x-100 or e.p.x>camera_x+W+100: continue
   var f: float=e.life/e.max
   if e.kind==FX_SPLASH:
-   var phase: float=1.0-f
-   var spread: float=e.size*(0.32+phase)
-   draw_arc(e.p+Vector2(0,4),spread,0,TAU,22,Color(.74,.91,1.0,f*.75),1.4,true)
-   for k in range(5):
-    var offset: float=k-2.0
-    var top: Vector2=e.p+Vector2(offset*spread*.24,-sin(phase*PI)*(16.0-absf(offset)*4.0))
-    draw_line(e.p+Vector2(offset*2.0,0),top,Color(.83,.95,1.0,f*.72),1.8,true)
+   var radius: float=e.size*(.2+(1.0-f)*.3)
+   draw_line(Vector2(e.p.x-radius,SEA),Vector2(e.p.x+radius,SEA),Color(.90,.97,1.0,f*.32),1.0,true)
   elif e.kind==FX_DECK_BLAST:
-   var phase: float=1.0-f
-   for k in range(4):
-    var drift: float=k-1.5
-    var plume: Vector2=e.p+Vector2(drift*e.size*phase*.46,-8.0-phase*(20+float(k)*6.0))
-    draw_circle(plume,e.size*(0.16+phase*.22),Color(.19,.22,.24,f*.43))
    draw_circle(e.p,e.size*sqrt(f)*.6,Color(1.0,.43,.10,pow(f,1.8)*.83))
    draw_circle(e.p,e.size*f*.27,Color(1.0,.82,.47,f*f))
   elif e.kind==FX_MACHINE_GUN:

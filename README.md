@@ -40,3 +40,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 ### v1.8: Clearer battle feedback
 - Fleet cards tell you whether a ship is ready, needs more coins, is locked, is building, or is waiting. Tapping an unavailable card explains what to do without spending coins.
 - See the next launch and queue size next to the fleet row. The top line below the battle stats gives the current goal in plain language.
+
+### v1.9: Battle atmosphere
+- Damaged ships leave soft smoke that rises, expands, and drifts. Weather changes the wind and surface drift.
+- Spray arcs back into the water, sending out foam ripples. Sinking ships tilt and leave floating debris that bobs and fades.
+- These effects use a separate cosmetic simulation, with smaller particle budgets in Battery Saver. Fleet balance, targeting, and damage are unchanged.
