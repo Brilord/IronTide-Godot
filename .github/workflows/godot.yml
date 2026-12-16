@@ -1,4 +1,4 @@
-name: Godot smoke test and Android debug APK
+name: Godot smoke tests and Android APKs
 on:
   push:
   pull_request:
@@ -50,4 +50,60 @@ jobs:
         with:
           name: IronTide-Android-debug
           path: build/IronTide.apk
+          if-no-files-found: error
+
+      - name: Build and verify stable Android APK
+        id: stable_android
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: bash
+        env:
+          RELEASE_KEY_B64: ${{ secrets.IRONTIDE_ANDROID_KEYSTORE_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.IRONTIDE_ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.IRONTIDE_ANDROID_KEY_PASSWORD }}
+          RELEASE_CERT_SHA256: ${{ vars.IRONTIDE_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$RELEASE_KEY_B64" && -z "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" && -z "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" && -z "$RELEASE_CERT_SHA256" ]]; then
+            echo "::notice::Stable APK not generated: release signing is not configured. The debug APK is available separately."
+            exit 0
+          fi
+          if [[ -z "$RELEASE_KEY_B64" || -z "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" || -z "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" || -z "$RELEASE_CERT_SHA256" ]]; then
+            echo "::error::Incomplete Android signing configuration. See docs/android-signing.md."
+            exit 1
+          fi
+
+          expected="$(printf '%s' "$RELEASE_CERT_SHA256" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Release certificate SHA-256 pin is malformed."
+            exit 1
+          fi
+
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/irontide-signing.XXXXXX")"
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$signing_dir/release.p12"
+          printf '%s' "$RELEASE_KEY_B64" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset RELEASE_KEY_B64
+          keystore_cert="$(keytool -exportcert -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"             -alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER"             -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          if [[ "$keystore_cert" != "$expected" ]]; then
+            echo "::error::Release keystore certificate disagrees with the trusted pin. Do not rotate signing keys for routine updates."
+            exit 1
+          fi
+
+          godot --headless --path . --export-release Android build/IronTide-Release.apk
+          test -s build/IronTide-Release.apk
+          signing_report="$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs build/IronTide-Release.apk)"
+          apk_cert="$(printf '%s\n' "$signing_report" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}')"
+          if [[ "$apk_cert" != "$expected" ]]; then
+            echo "::error::Release APK does not have exactly one signer matching the trusted certificate."
+            exit 1
+          fi
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+      - name: Upload stable Android APK
+        if: steps.stable_android.outputs.verified == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronTide-Android-release
+          path: build/IronTide-Release.apk
           if-no-files-found: error

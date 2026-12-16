@@ -5,6 +5,12 @@ const SAVE = "user://campaign_v04.cfg"
 const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
 const UI = preload("res://ui_style.gd")
+const MIX = preload("res://battle_audio.gd")
+const ENCOUNTER=preload("res://encounters.gd")
+const GAME=preload("res://main.gd")
+const PREVIEW=preload("res://fleet_preview.gd")
+var audio_mix: Array=[.72,.90,.85]
+var encounter_drill=ENCOUNTER.STOCK
 var bridge: TextureRect
 var bridge_tex: Texture2D
 var officer_card: Control
@@ -54,7 +60,9 @@ func _ready():
  read_save()
  music=AudioStreamPlayer.new()
  music.stream=load("res://assets/theme.wav")
- music.volume_db=-18
+ MIX.set_mix(audio_mix)
+ music.bus="IronMusic"
+ music.volume_db=-16
  music.finished.connect(func():
   if not muted: music.play())
  add_child(music)
@@ -81,6 +89,8 @@ func read_save():
   claimed=cfg.get_value("meta","claimed",{})
   survival_best=int(cfg.get_value("meta","survival_best",0))
   muted=bool(cfg.get_value("settings","muted",false))
+  for i in range(3):
+   audio_mix[i]=clampf(float(cfg.get_value("audio",str(i),audio_mix[i])),0.0,1.0)
   difficulty = clampi(int(cfg.get_value("settings","difficulty",1)),0,2)
  else:
   # Migrate previous save without modifying it.
@@ -105,6 +115,7 @@ func write_save():
  cfg.set_value("meta","claimed",claimed)
  cfg.set_value("meta","survival_best",survival_best)
  cfg.set_value("settings","muted",muted)
+ for i in range(3): cfg.set_value("audio",str(i),audio_mix[i])
  for i in range(research.size()): cfg.set_value("research",str(i),research[i])
  for i in range(ship_levels.size()): cfg.set_value("shipyard",str(i),ship_levels[i])
  cfg.save(SAVE)
@@ -217,9 +228,10 @@ func show_main():
  btn("DORMITORY",49,409,184,62,show_dorm)
  btn("MISSIONS",249,409,184,62,show_missions)
  btn("HOW TO PLAY",449,409,182,62,show_help)
- btn("SOUND  OFF" if muted else "SOUND  ON",49,483,184,49,toggle_sound)
- btn("EXIT",249,483,184,49,quit_game)
- label_at("v1.1  •  FLEET HANDLING UPDATE",54,560,574,15,UI.DIM)
+ btn("AUDIO",49,483,184,49,show_audio)
+ btn("SAVE BACKUP",249,483,184,49,show_backup)
+ btn("EXIT",449,483,182,49,quit_game)
+ label_at("v1.2  •  SOUND & ENCOUNTERS",54,560,574,15,UI.DIM)
  label_at("ACTIVE OFFICER",694,44,300,16,UI.GOLD)
  var frame: Panel=UI.slab(root,Rect2(691,85,410,391),UI.INK,UI.LINE,8)
  var crop=Control.new()
@@ -249,6 +261,132 @@ func toggle_sound():
  else: music.play()
  write_save()
  show_main()
+
+func show_audio():
+ screen()
+ label_at("AUDIO MIXER",48,30,1060,42)
+ label_at("Music, battle effects, and synthesized commander comms each have their own volume.",50,83,1050,20,UI.DIM)
+ var names: Array=["MUSIC","BATTLE SOUNDS","COMMANDER VOICE"]
+ for i in range(3):
+  var y: float=154.0+i*106.0
+  UI.slab(root,Rect2(50,y,1050,86),UI.PANEL,UI.LINE,7)
+  label_at(names[i],70,y+17,250,19,UI.ICE)
+  var amount: Label=label_at("%d%%"%roundi(float(audio_mix[i])*100.0),938,y+17,140,19)
+  var slider=HSlider.new()
+  slider.position=Vector2(330,y+23)
+  slider.custom_minimum_size=Vector2(583,39)
+  slider.size=slider.custom_minimum_size
+  slider.max_value=100
+  slider.step=1
+  slider.value=float(audio_mix[i])*100.0
+  slider.value_changed.connect(set_mix_level.bind(i,amount))
+  slider.drag_ended.connect(func(_changed: bool):write_save())
+  root.add_child(slider)
+ btn("MUTE ALL" if not muted else "UNMUTE",50,502,230,54,toggle_audio_here)
+ btn("BACK",50,573,180,52,save_audio_back)
+ btn("TEST BATTLE SOUND",629,573,223,52,preview_effect.bind(false))
+ btn("TEST COMMANDER",875,573,225,52,preview_effect.bind(true),true)
+
+func set_mix_level(value: float,index: int,label: Label):
+ audio_mix[index]=value*.01
+ label.text="%d%%"%roundi(value)
+ MIX.set_mix(audio_mix)
+
+func save_audio_back():
+ write_save()
+ show_main()
+
+func toggle_audio_here():
+ muted=not muted
+ if muted: music.stop()
+ else: music.play()
+ write_save()
+ show_audio()
+
+func preview_effect(comms: bool):
+ if muted: return
+ var p=AudioStreamPlayer.new()
+ p.bus="IronComms" if comms else "IronEffects"
+ p.stream=load("res://assets/comms/air_%d.ogg"%(commander%4)) if comms else MIX.get_cue("heavy",1)
+ p.volume_db=-8
+ root.add_child(p)
+ p.finished.connect(p.queue_free)
+ p.play()
+
+func backup_text() -> String:
+ return JSON.stringify({"iron_tide":1,"opened":opened,"ratings":ratings,"commander":commander,"difficulty":difficulty,"credits":credits,"research":research,"ship_levels":ship_levels,"xp":officer_xp,"bonds":bonds,"equipment":equipment,"claimed":claimed,"survival_best":survival_best})
+
+func apply_backup(data: Variant) -> bool:
+ if not data is Dictionary or data.get("iron_tide")!=1: return false
+ for field in ["opened","research","ship_levels"]:
+  if not data.get(field) is Array: return false
+ if data.opened.size()!=3 or data.research.size()!=research.size() or data.ship_levels.size()!=ship_levels.size(): return false
+ for field in ["ratings","xp","bonds","equipment","claimed"]:
+  if not data.get(field) is Dictionary: return false
+  for n in data[field].values():
+   if not (n is bool or n is int or n is float): return false
+ for field in ["commander","difficulty","credits","survival_best"]:
+  if not (data.get(field) is float or data.get(field) is int): return false
+ for v in data.opened+data.research+data.ship_levels:
+  if not (v is int or v is float): return false
+ for i in range(3): opened[i]=clampi(int(data.opened[i]),1,100)
+ for i in range(research.size()): research[i]=clampi(int(data.research[i]),0,5)
+ for i in range(ship_levels.size()): ship_levels[i]=clampi(int(data.ship_levels[i]),0,5)
+ ratings=data.ratings
+ officer_xp=data.xp
+ bonds=data.bonds
+ equipment=data.equipment
+ claimed=data.claimed
+ commander=clampi(int(data.commander),0,EXP.OFFICERS.size()-1)
+ if highest_unlock()<EXP.unlocked_at(commander): commander=0
+ difficulty=clampi(int(data.difficulty),0,2)
+ credits=clampi(int(data.credits),0,999999999)
+ survival_best=clampi(int(data.survival_best),0,99999)
+ write_save()
+ return true
+
+func show_backup():
+ screen()
+ label_at("CAMPAIGN BACKUP",48,30,1060,42)
+ label_at("Copy your save code somewhere private. Paste a saved code here when moving installs.",50,86,1050,20,UI.DIM)
+ var edit=TextEdit.new()
+ edit.position=Vector2(50,157)
+ edit.size=Vector2(1050,315)
+ edit.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
+ edit.placeholder_text="Paste an Iron Tide save code here."
+ root.add_child(edit)
+ var status: Label=label_at("",51,489,1043,17,UI.GOLD)
+ btn("BACK",50,565,173,53,show_main)
+ btn("COPY MY SAVE",250,565,240,53,copy_backup.bind(edit,status))
+ btn("PASTE",516,565,221,53,paste_backup.bind(edit))
+ btn("IMPORT SAVE",761,565,339,53,confirm_backup.bind(edit,status),true)
+
+func copy_backup(edit: TextEdit,status: Label):
+ edit.text=backup_text()
+ DisplayServer.clipboard_set(edit.text)
+ status.text="Save code copied. Keep it somewhere you can open after updating."
+
+func paste_backup(edit: TextEdit):
+ edit.text=DisplayServer.clipboard_get()
+
+func confirm_backup(edit: TextEdit,status: Label):
+ var input: String=edit.text.strip_edges()
+ if input.is_empty() or input.length()>180000:
+  status.text="That is not a valid Iron Tide save code."
+  return
+ var data: Variant=JSON.parse_string(input)
+ if not data is Dictionary or data.get("iron_tide")!=1:
+  status.text="That is not a valid Iron Tide save code."
+  return
+ var confirm=ConfirmationDialog.new()
+ confirm.title="Import campaign save?"
+ confirm.dialog_text="This replaces the progress in this install. Copy your current save first if you want to keep it."
+ add_child(confirm)
+ confirm.confirmed.connect(func():
+  status.text="Campaign save restored." if apply_backup(data) else "The save code is incomplete or invalid."
+  confirm.queue_free())
+ confirm.canceled.connect(confirm.queue_free)
+ confirm.popup_centered(Vector2i(510,165))
 
 func quit_game():
  get_tree().quit()
@@ -372,9 +510,36 @@ func show_shipyard():
   var x: float=38+(slot%5)*216
   var y: float=115+floori(float(slot)/5)*170
   var unlocked_ship: bool=highest_unlock()>=EXP.SHIP_UNLOCK[i]
-  btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"LOCKED" if not unlocked_ship else ("MAX" if ship_levels[i]>=5 else "%d credits"%cost)],x,y,204,150,refit.bind(i)).disabled=not unlocked_ship or ship_levels[i]>=5 or credits<cost
+  btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"Preview · unlock at %d"%EXP.SHIP_UNLOCK[i] if not unlocked_ship else ("Preview · MAX" if ship_levels[i]>=5 else "Preview · %d credits"%cost)],x,y,204,150,show_ship_preview.bind(i))
  btn("BACK",38,558,175,58,show_main)
  btn("NEW UNITS  ▶" if yard_page==0 else "◀  CORE FLEET",915,558,198,58,toggle_yard_page)
+
+func show_ship_preview(index: int):
+ var i: int=posmod(index,EXP.SHIP_CLASSES.size())
+ var d: Dictionary=GAME.DATA[i]
+ screen()
+ label_at("FLEET DOSSIER  /  %02d"%[i+1],38,27,1076,21,UI.GOLD)
+ label_at(d.name.to_upper(),37,66,1080,40)
+ var visual=PREVIEW.new()
+ root.add_child(visual)
+ visual.position=Vector2(38,149)
+ visual.size=Vector2(580,305)
+ visual.setup(i,d)
+ var info=UI.slab(root,Rect2(652,149,461,305),UI.PANEL,UI.LINE,8)
+ UI.label(info,GAME.ROLE[i].to_upper(),Rect2(20,15,411,28),21,UI.GOLD)
+ var counters: Array=["Light ships; cheap first screen.","Subs and early air contacts.","Submarines; pairs well with sonar screens.","Aircraft and lighter surface groups.","Heavy surface ships; escort against aircraft.","Brings air strikes from behind the line.","Heavy surface ships; avoid sonar screens.","Heavy surface ships; harder to reveal.","Submarines; protect it from enemy fighters.","Bombers and helicopters.","Submarines; fast screen for heavies.","Heavy hulls; fragile without cover.","Repairs one nearby damaged friendly ship.","Aircraft; actively prioritizes bombers.","Wide drops against clustered surface ships.","Single-target drops against heavy ships.","Harbor siege; keep friendly air cover."]
+ var use: Label=UI.label(info,"",Rect2(20,61,418,70),19,UI.WHITE)
+ use.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ use.size=Vector2(418,70)
+ use.text=counters[i]
+ UI.label(info,"HULL %d   /   BUILD %.1fs"%[int(d.hp),d.build],Rect2(20,156,411,25),18,UI.ICE)
+ UI.label(info,"COST $%d   /   REFIT %d/5"%[int(d.cost),ship_levels[i]],Rect2(20,199,411,25),18,UI.DIM)
+ UI.label(info,"CAMPAIGN UNLOCK: STAGE %02d"%EXP.SHIP_UNLOCK[i],Rect2(20,244,411,25),17,UI.GOLD)
+ btn("SHIPYARD",38,556,182,58,show_shipyard)
+ btn("PREVIOUS",253,556,176,58,show_ship_preview.bind(i-1))
+ btn("NEXT SHIP",452,556,176,58,show_ship_preview.bind(i+1))
+ var price: int=90+ship_levels[i]*70+i*8
+ btn("REFIT  /  %d CREDITS"%price,778,556,335,58,refit.bind(i),true).disabled=highest_unlock()<EXP.SHIP_UNLOCK[i] or ship_levels[i]>=5 or credits<price
 
 func toggle_yard_page():
  yard_page=1-yard_page
@@ -386,7 +551,7 @@ func refit(i: int):
  credits-=cost
  ship_levels[i]+=1
  write_save()
- show_shipyard()
+ show_ship_preview(i)
 
 func show_dorm():
  screen()
@@ -472,10 +637,29 @@ func show_sandbox():
  btn("NIGHT RAID",400,416,325,65,launch_drill.bind(6,OBJ.NIGHT))
  btn("HARBOR REPAIR",750,416,325,65,launch_drill.bind(7,OBJ.REPAIR))
  btn("BACK",50,530,170,58,show_main)
- btn("FLEET HANDLING DRILL",400,522,675,64,launch_fleet_drill,true)
+ btn("FLEET HANDLING DRILL",250,522,403,64,launch_fleet_drill,true)
+ btn("FLAGSHIP DRILLS",676,522,399,64,show_boss_drills,true)
+
+func show_boss_drills():
+ screen()
+ label_at("FLAGSHIP DRILLS",50,48,1020,41,UI.GOLD)
+ label_at("Practice each bespoke encounter without changing your campaign.",50,108,1020,21,UI.DIM)
+ for k in range(3):
+  var code: int=k+1
+  btn(ENCOUNTER.NAMES[code].to_upper(),50+k*350,240,325,92,launch_boss_drill.bind(code),true)
+ btn("BACK",50,549,178,57,show_sandbox)
+
+func launch_boss_drill(code: int):
+ mode="hacked"
+ drill=OBJ.SIEGE
+ drill_fleet=false
+ encounter_drill=code
+ selected_stage=[4,9,19][code-1]
+ show_briefing()
 
 func launch_fleet_drill():
  mode="hacked"
+ encounter_drill=ENCOUNTER.STOCK
  drill=OBJ.SIEGE
  drill_fleet=true
  selected_stage=7
@@ -483,6 +667,7 @@ func launch_fleet_drill():
 
 func launch_drill(st: int,new_mission: int):
  mode="hacked"
+ encounter_drill=ENCOUNTER.STOCK
  drill_fleet=false
  drill=new_mission
  selected_stage=st
@@ -490,6 +675,7 @@ func launch_drill(st: int,new_mission: int):
 
 func launch_sandbox(st: int):
  mode="hacked"
+ encounter_drill=ENCOUNTER.STOCK
  drill_fleet=false
  drill=OBJ.SIEGE
  selected_stage=st
@@ -520,6 +706,11 @@ func selected_mission() -> int:
  if mode=="hacked": return drill
  return OBJ.SIEGE
 
+func selected_encounter() -> int:
+ if mode=="campaign": return ENCOUNTER.for_stage(selected_stage)
+ if mode=="hacked": return encounter_drill
+ return ENCOUNTER.STOCK
+
 func show_briefing():
  screen()
  var st=selected_stage
@@ -530,10 +721,10 @@ func show_briefing():
  UI.slab(root,Rect2(410,103,704,416),Color(.035,.09,.13,.95),UI.LINE,8)
  label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,367,17,UI.GOLD).clip_text=true
  label_at("TARGET FLAGSHIP" if objective==OBJ.SIEGE else "MISSION OBJECTIVE",430,113,680,18,Color("aab9c8"))
- label_at(EXP.flagship(st) if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
+ label_at(ENCOUNTER.title_for(selected_encounter(),EXP.flagship(st)) if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
  label_at("Difficulty: "+DIFFICULTIES[difficulty]+("  /  Practice" if mode=="hacked" else ""),430,210,680,24)
  label_at("INCOMING BRIEFING",430,264,650,17,Color("aab9c8"))
- var briefing_text: String=OBJ.briefing(objective)+"\n\n"+ABILITIES[commander%4]
+ var briefing_text: String=ENCOUNTER.TIPS.get(selected_encounter(),OBJ.briefing(objective))+"\n\n"+ABILITIES[commander%4]
  briefing_label=label_at("",430,303,670,22)
  briefing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  briefing_label.visible_characters_behavior=TextServer.VC_CHARS_AFTER_SHAPING
@@ -584,8 +775,12 @@ func start_battle():
  battle.set("difficulty",difficulty)
  battle.set("commander",commander)
  battle.set("stage_title",EXP.operation(selected_stage))
- battle.set("boss_name",EXP.flagship(selected_stage))
- battle.set("boss_kind",boss_for(selected_stage))
+ var encounter: int=selected_encounter()
+ battle.set("boss_name",ENCOUNTER.title_for(encounter,EXP.flagship(selected_stage)))
+ battle.set("boss_kind",ENCOUNTER.HULLS.get(encounter,boss_for(selected_stage)))
+ battle.set("encounter",encounter)
+ battle.set("boss_drill",mode=="hacked" and encounter!=ENCOUNTER.STOCK)
+ battle.set("mix",audio_mix.duplicate())
  battle.set("enemy_bias",profile(selected_stage))
  battle.set("research",research.duplicate())
  battle.set("ship_levels",ship_levels.duplicate())

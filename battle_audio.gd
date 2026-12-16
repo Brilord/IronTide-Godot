@@ -1,43 +1,103 @@
 extends RefCounted
-# Original synthesized arcade sound cues. No recordings or external assets.
+# Original arcade sound design synthesized from noise, filters, and musical oscillators.
 const SAMPLE_RATE=22050
-const DURATIONS={"ping":0.54,"engine":1.10,"splash":0.48,"impact":0.42}
+const DURATIONS={"ping":.64,"engine":1.70,"splash":.69,"impact":.48,"heavy":1.02,"cannon":.50,"rapid":.27,"torpedo":.49,"flak":.38,"drop":.48,"sink":2.25,"sea":6.0,"storm":6.0}
+const VARIED=["splash","impact","heavy","cannon","rapid","torpedo","drop","flak"]
+const MIX_NAMES=["IronMusic","IronEffects","IronComms"]
+const LOOPS=["sea","storm","engine"]
 static var samples: Dictionary={}
+static var volumes: Array[float]=[0.72,0.90,0.85]
+static var duck_db: float=0.0
 
-static func get_cue(key: String) -> AudioStreamWAV:
- if samples.has(key): return samples[key]
+static func set_mix(mix: Array):
+ for i in range(3):
+  if AudioServer.get_bus_index(MIX_NAMES[i])==-1:
+   AudioServer.add_bus()
+   var bus: int=AudioServer.bus_count-1
+   AudioServer.set_bus_name(bus,MIX_NAMES[i])
+  if i<mix.size(): volumes[i]=clampf(float(mix[i]),0.0,1.0)
+  var idx: int=AudioServer.get_bus_index(MIX_NAMES[i])
+  AudioServer.set_bus_volume_db(idx,linear_to_db(maxf(volumes[i],.0001))-(duck_db if i==0 else 0.0))
+  AudioServer.set_bus_mute(idx,volumes[i]<=.001)
+
+static func duck(db: float):
+ duck_db=clampf(db,0.0,12.0)
+ var bus: int=AudioServer.get_bus_index(MIX_NAMES[0])
+ if bus>=0: AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(volumes[0],.0001))-duck_db)
+
+static func get_cue(key: String,variant: int=0) -> AudioStreamWAV:
+ variant=posmod(variant,3) if key in VARIED else 0
+ var id: String=key+str(variant)
+ if samples.has(id): return samples[id]
  var duration: float=DURATIONS[key]
  var buffer=PackedByteArray()
  var count: int=int(duration*SAMPLE_RATE)
  buffer.resize(count*2)
  var noise=RandomNumberGenerator.new()
- noise.seed=89914
+ noise.seed=17341+variant*2117+key.length()*33
  var low: float=0.0
- var pulse: float=0.0
+ var slow: float=0.0
+ var pitch: float=1.0+float(variant-1)*.055
+ var looped: bool=key in LOOPS
  for i in range(count):
   var t: float=float(i)/SAMPLE_RATE
   var phase: float=t/duration
-  var env: float=minf(1.0,t*160)*pow(1.0-phase,1.5)
-  var fuzz: float=noise.randf_range(-1.0,1.0)
-  low=lerpf(low,fuzz,0.13)
+  var env: float=minf(1.0,t*260.0)*pow(1.0-phase,1.18)
+  var raw: float=noise.randf_range(-1.0,1.0)
+  low=lerpf(low,raw,.19)
+  slow=lerpf(slow,low,.045)
+  var snap: float=raw-low
   var wave: float=0.0
   match key:
+   "heavy":
+    var chest: float=sin(TAU*pitch*(55*t-15*t*t))*.47*exp(-t*4.0)+sin(TAU*pitch*(109*t-26*t*t))*.27*exp(-t*8)
+    var tail: float=slow*.65*exp(-t*2.1)+(low*.27+snap*.18)*exp(-t*24)
+    wave=chest+tail
+   "cannon":
+    wave=sin(TAU*pitch*(124*t-41*t*t))*.34*exp(-t*11)+(low*.7+snap*.30)*exp(-t*13)+slow*.33*exp(-t*5)
+   "rapid":
+    for j in range(4):
+     var pulse: float=t-(.033+variant*.003)*j
+     if pulse>=0.0:
+      wave+=(snap*.39+low*.15+sin(TAU*pitch*410*pulse)*.16)*exp(-pulse*102.0)
+   "torpedo":
+    wave=(low*.48+snap*.091)*sin(PI*phase)*exp(-t*3.5)+sin(TAU*pitch*(132*t+48*t*t))*.19*exp(-t*6)
+   "flak":
+    wave=(snap*.38+low*.23+sin(TAU*pitch*170*t)*.13)*exp(-t*24)+slow*.27*exp(-t*8.1)
+   "drop":
+    wave=sin(TAU*pitch*(615*t-365*t*t))*.16*sin(PI*phase)+low*.28*phase
    "ping":
-    var echo: float=maxf(0.0,t-.17)
-    wave=sin(t*TAU*820)*exp(-t*9)*.40
-    if t>.17:
-     wave+=sin(echo*TAU*665)*exp(-echo*12)*minf(1.0,echo*180)*.19
-   "engine":
-    pulse+=TAU*(46.0+19.0*sin(PI*phase))/SAMPLE_RATE
-    wave=(sin(pulse)*.30+sin(pulse*2.0)*.095+sin(pulse*3.0)*.035+low*.15)*(0.62+.38*sin(TAU*phase*5.0))*pow(sin(PI*phase),.55)
+    var echo: float=maxf(0.0,t-.18)
+    wave=sin(t*TAU*820)*exp(-t*8)*.36
+    if t>.18: wave+=sin(echo*TAU*665)*exp(-echo*11)*minf(1.0,echo*120)*.16
    "splash":
-    wave=low*.58+fuzz*.085+sin(t*TAU*(150-70*phase))*.12*exp(-t*12)
+    var wash: float=(low*.90+snap*.21)*sin(PI*pow(phase,.69))
+    wave=wash+slow*.20+sin(t*TAU*(108-39*phase))*.10*exp(-t*9.6)
    "impact":
-    wave=sin(t*TAU*(107-39*phase))*.43*exp(-t*7)+fuzz*.22*exp(-t*22)+low*.36
-  buffer.encode_s16(i*2,int(clampf(wave*env,-.90,.90)*32767.0))
+    var ring: float=sin(t*TAU*574*pitch)+sin(t*TAU*906*pitch)*.43
+    wave=ring*.20*exp(-t*10)+(low*.59+snap*.47)*exp(-t*27)+sin(t*TAU*118)*.27*exp(-t*13)
+   "sink":
+    for mark in [0.0,.41,.99]:
+     var d: float=t-mark
+     if d>=0.0: wave+=(sin(TAU*(57*d-11*d*d))*.37+slow*.56)*exp(-d*8.0)*minf(1.0,d*160)
+    var slow_creak: float=sin(TAU*(170.0*t-23*t*t)+.39*sin(TAU*4.5*t))
+    wave+=.14*slow_creak*sin(PI*phase)+.31*low*phase
+   "engine":
+    wave=(sin(TAU*phase*84.0)*.33+sin(TAU*phase*168.0)*.14+sin(TAU*phase*252.0)*.055)*(.77+.23*sin(TAU*phase*7.0))+slow*.23
+   "sea","storm":
+    var swell: float=.56+.34*sin(TAU*phase*2+.6)+.10*sin(TAU*phase*3)
+    wave=(slow*.52+low*.23+snap*.025)*swell
+    if key=="storm": wave=wave*1.43+sin(TAU*phase*144)*.055*sin(TAU*phase*2)
+  if looped:
+   env=minf(1.0,minf(t*40.0,(duration-t)*40.0))
+  buffer.encode_s16(i*2,int(clampf(wave*env,-.91,.91)*32767.0))
  var stream=AudioStreamWAV.new()
  stream.format=AudioStreamWAV.FORMAT_16_BITS
  stream.mix_rate=SAMPLE_RATE
  stream.data=buffer
- samples[key]=stream
+ if looped:
+  stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+  stream.loop_begin=0
+  stream.loop_end=count-1
+ samples[id]=stream
  return stream

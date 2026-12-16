@@ -3,6 +3,7 @@ const EXP=preload("res://expansion.gd")
 const OBJ=preload("res://objectives.gd")
 const AUDIO=preload("res://battle_audio.gd")
 const NAV=preload("res://fleet_motion.gd")
+const ENCOUNTER=preload("res://encounters.gd")
 func _initialize():
  call_deferred("run")
 func run():
@@ -13,6 +14,15 @@ func run():
   assert(clip.get_length()>0.3 and clip.data.size()>2000)
   assert(clip==AUDIO.get_cue(cue))
  assert(AUDIO.get_cue("impact").data!=AUDIO.get_cue("splash").data)
+ for cue in ["heavy","cannon","rapid","torpedo","flak","drop"]:
+  assert(AUDIO.get_cue(cue,0).data!=AUDIO.get_cue(cue,2).data)
+ assert(AUDIO.get_cue("sea").loop_mode==AudioStreamWAV.LOOP_FORWARD)
+ assert(AUDIO.get_cue("storm").data!=AUDIO.get_cue("sea").data)
+ assert(AUDIO.get_cue("sink").get_length()>2.0)
+ for voice_event in ["air","repair","victory"]:
+  for i in range(4):
+   var clip=load("res://assets/comms/%s_%d.ogg"%[voice_event,i])
+   assert(clip is AudioStream and clip.get_length()>.9)
  assert(EXP.OFFICERS.size()==20)
  assert(EXP.chapter(1)==0 and EXP.chapter(100)==9)
  for i in range(20):
@@ -21,6 +31,16 @@ func run():
  root.add_child(menu)
  await process_frame
  assert(is_instance_valid(menu.root) and is_instance_valid(menu.officer_card))
+ menu.show_audio()
+ assert(AudioServer.get_bus_index("IronMusic")>=0)
+ assert(AudioServer.get_bus_index("IronEffects")>=0)
+ assert(AudioServer.get_bus_index("IronComms")>=0)
+ menu.show_ship_preview(15)
+ assert(menu.root.get_children().any(func(n):return n.get_script()==preload("res://fleet_preview.gd")))
+ var backup: Variant=JSON.parse_string(menu.backup_text())
+ assert(menu.apply_backup(backup))
+ assert(not menu.apply_backup({"iron_tide":1,"opened":[100,100,100]}))
+ menu.show_main()
  assert(ResourceLoader.exists("res://assets/bridge_v10.webp") and ResourceLoader.exists("res://assets/sea_v10.webp"))
  # Preserve Array[int] type on the dynamically instantiated campaign node.
  for i in range(3):
@@ -345,6 +365,35 @@ func run():
  assert(crippled.hp/crippled.max_hp>=NAV.REJOIN_AT and crippled.condition<.25)
  menu.finish_leave()
  await process_frame
+ for profile in [ENCOUNTER.BREAKWATER,ENCOUNTER.STORMGLASS,ENCOUNTER.SOUNDLESS]:
+  menu.launch_boss_drill(profile)
+  menu.start_battle()
+  await process_frame
+  var drill_boss=menu.battle
+  drill_boss.set_process(false)
+  drill_boss.muted=true
+  assert(drill_boss.encounter==profile and drill_boss.flagship_phase==1)
+  assert(drill_boss.units[0].kind==ENCOUNTER.HULLS[profile])
+  var boss: Dictionary=drill_boss.units[0]
+  var count_before: int=drill_boss.units.size()
+  var extra: float=.80 if profile==ENCOUNTER.BREAKWATER else .58
+  drill_boss.hit_unit(boss,boss.max_hp*extra,drill_boss.FX_BOMB)
+  assert(drill_boss.flagship_phase==2 and drill_boss.units.size()>count_before)
+  if profile==ENCOUNTER.SOUNDLESS:
+   assert(drill_boss.weather==2)
+   drill_boss._process(.03)
+   assert(drill_boss.is_submerged(boss) and not drill_boss.contact_visible(boss))
+   drill_boss.spawn(2,1)
+   drill_boss.units[-1].x=boss.x-160.0
+   drill_boss.update_contacts()
+   assert(drill_boss.contact_visible(boss))
+  elif profile==ENCOUNTER.STORMGLASS: assert(drill_boss.weather==3)
+  drill_boss.hit_unit(boss,9999999.0,drill_boss.FX_BOMB)
+  assert(drill_boss.boss_state==2 and not drill_boss.sinking.is_empty())
+  drill_boss.tick_sinking(.75)
+  assert(drill_boss.sinking.age>.70)
+  menu.finish_leave()
+  await process_frame
  menu.queue_free()
  print("Iron Tide smoke checks passed")
  quit(0)

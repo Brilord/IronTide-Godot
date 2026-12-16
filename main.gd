@@ -11,6 +11,23 @@ const AUDIO = preload("res://battle_audio.gd")
 const UI = preload("res://ui_style.gd")
 const RADIO = preload("res://officer_radio.gd")
 const NAV = preload("res://fleet_motion.gd")
+const ENCOUNTER=preload("res://encounters.gd")
+const EFFECT_LIMIT=9
+const FAST_KEYS=["rapid","cannon","flak"]
+var mix: Array=[.72,.90,.85]
+var ambience: AudioStreamPlayer
+var engines: AudioStreamPlayer
+var voice: AudioStreamPlayer
+var effect_slots: Array[AudioStreamPlayer2D]=[]
+var effect_priority: Array[int]=[]
+var last_cues: Dictionary={}
+var mix_duck=0.0
+var engine_gain=-60.0
+var encounter=ENCOUNTER.STOCK
+var flagship_phase=0
+var sinking: Dictionary={}
+var fog_timer=0.0
+var boss_drill=false
 const DOCK_RADIUS=325.0
 var formation_serial=[0,0]
 var auto_return=true
@@ -47,9 +64,7 @@ var research: Array = [0,0,0,0,0,0,0,0,0]
 var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var officer_bonus = 0.0
 var muted = false
-var sfx: Array[AudioStreamPlayer] = []
 var sound_index = 0
-var last_shot_sound = -10.0
 var wrecks: Array[Dictionary] = []
 var flights: Array[Dictionary] = []
 var weather = 0
@@ -115,7 +130,6 @@ var convoy_lost=0
 var repair_work=0.0
 var repair_blocked=false
 var last_ping=-10.0
-var last_engine=-10.0
 const MAX_UNITS = 140
 var last_blast_sound = -10.0
 const SONAR_REACH = {1: 225.0, 2: 315.0, 8: 195.0, 10: 250.0}
@@ -177,19 +191,15 @@ var rng = RandomNumberGenerator.new()
 func _ready():
  rng.randomize()
  weather=EXP.chapter(stage)%4
- for i in range(6):
-  var player=AudioStreamPlayer.new()
-  player.volume_db=-15
-  add_child(player)
-  sfx.append(player)
+ init_audio()
+ if encounter==ENCOUNTER.STORMGLASS: weather=3
+ elif encounter==ENCOUNTER.SOUNDLESS: weather=2
  for d in DATA:
   load_art(d.art, "svg" if DATA.find(d)>=10 else "png")
  load_art("base")
  load_art("turret")
  var sea_asset: String="res://assets/sea_v10.webp"
  textures["background"] = load(sea_asset if ResourceLoader.exists(sea_asset) else "res://assets/battlefield.png")
- if not muted:
-  for cue in ["ping","engine","splash","impact"]: AUDIO.get_cue(cue)
  if not configured: load_save()
  make_ui()
  restart(false)
@@ -338,6 +348,7 @@ func radio(event: String,priority: bool=false):
  radio_card.position.x=787.0
  radio_card.modulate.a=1.0
  radio_card.show()
+ play_voice(event)
 
 func tick_radio(delta: float):
  if radio_cool>0.0: radio_cool=maxf(0.0,radio_cool-delta)
@@ -381,6 +392,7 @@ func show_debrief():
  debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
  debrief_line.text=RADIO.line("victory" if result=="Victory" else "defeat",commander)
  debrief.show()
+ if result=="Victory": play_voice("victory")
 
 func max_home() -> float:
  return 3000.0+lv[5]*600.0+research[1]*120.0
@@ -485,7 +497,7 @@ func maintain_fleet(dt: float):
 
 func surface_step(u: Dictionary,dt: float,goal: float,go: bool):
  var dir: float=float(u.motion_dir)
- var pace: float=DATA[u.kind].speed*(.70 if u.boss else 1.0)
+ var pace: float=DATA[u.kind].speed*(.70 if u.boss else 1.0)*(0.85 if weather==3 else 1.0)
  if go:
   NAV.step(u,dt,pace,dir,goal,u.path_cap)
  else:
@@ -567,6 +579,11 @@ func restart(_unused: bool):
  battle_ships=0
  battle_sinks=0
  repaired_ships=0
+ flagship_phase=0
+ sinking.clear()
+ fog_timer=0.0
+ last_cues.clear()
+ if is_instance_valid(voice): voice.stop()
  formation_serial=[0,0]
  warn_base=false
  warn_air=false
@@ -581,7 +598,6 @@ func restart(_unused: bool):
  repair_work=0.0
  repair_blocked=false
  last_ping=-10.0
- last_engine=-10.0
  hud_timer=0.0
  squadron.clear()
  squadron_number=0
@@ -591,8 +607,6 @@ func restart(_unused: bool):
  harbor_notice_time=0.0
  projectiles.clear()
  muzzle_glows.clear()
- last_blast_sound=-10.0
- last_shot_sound=-10.0
  sonar_timer=0.0
  effects.clear()
  orders.clear()
@@ -620,6 +634,16 @@ func restart(_unused: bool):
  speed=1.0
  jump_home()
  if fleet_drill: seed_fleet_drill()
+ if boss_drill:
+  damage_base(1,enemy_hp)
+  var flag: Dictionary=units.front()
+  flag.x=1115.0
+  flag.last_x=1115.0
+  for u in units:
+   if not u.boss:
+    u.x=1280.0
+    u.last_x=1280.0
+ start_ambience()
  update_hud()
  radio("repair" if fleet_drill else "launch",true)
 
@@ -663,13 +687,28 @@ func spawn(i: int, side: int, boss: bool=false):
  var row: int=serial%3
  var y: float=SEA+float(row-1)*10.0 if d.lane==0 else (SEA+43.0+(i%2)*18.0 if d.lane==1 else 195.0+(i%2)*35.0)
  if i==TRANSPORT: y=SEA+17.0
- units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false})
+ units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1})
 
 func is_submerged(u: Dictionary) -> bool:
  return DATA[u.kind].lane==1 and u.depth>=0.42
 
 func contact_visible(u: Dictionary) -> bool:
- return u.side==1 or not is_submerged(u) or u.get("detected",false)
+ if u.side==1: return true
+ if is_submerged(u): return u.get("detected",false)
+ return weather!=2 or u.get("visual_contact",false)
+
+func update_fog():
+ if weather!=2: return
+ for u in units:
+  if u.side!=-1 or u.hp<=0.0: continue
+  var limit: float=460.0 if DATA[u.kind].lane==2 else 350.0
+  u.visual_contact=u.x<limit
+  if u.visual_contact: continue
+  for scout in units:
+   if scout.side==1 and scout.hp>0.0 and (not is_submerged(scout) or scout.detected):
+    if absf(scout.x-u.x)<=limit:
+     u.visual_contact=true
+     break
 
 func update_contacts():
  var ping=false
@@ -698,8 +737,9 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
   if v.side==u.side or v.hp<=0: continue
   if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
   if is_submerged(v) and not v.detected: continue
+  if weather==2 and u.side==1 and not contact_visible(v): continue
   var dd: float=absf(v.x-u.x)
-  if dd>=reach: continue
+  if dd>=reach or (weather==2 and not is_submerged(v) and dd>365.0): continue
   if is_bomber(v.kind) and hunter in [9,13]: dd*=0.63
   if dd<dist:
    best=v
@@ -752,11 +792,45 @@ func damage_base(side: int, amount: float):
    enemy_hp=threshold
    boss_state=1
    spawn(boss_kind,-1,true)
+   flagship_phase=1
+   spawn_boss_guards(0)
    radio("flag",true)
   elif boss_state==1:
    enemy_hp=maxf(threshold,enemy_hp-amount)
   else: enemy_hp-=amount
  elif not hacked_mode: home_hp-=amount
+
+func spawn_boss_guards(wave: int,nearby: float=INF):
+ if encounter==ENCOUNTER.STOCK: return
+ var positions: int=0
+ for kind in ENCOUNTER.GUARDS[encounter][wave]:
+  if units.size()>=MAX_UNITS: break
+  spawn(kind,-1)
+  if is_finite(nearby): units[-1].x=clampf(nearby+95.0+positions*53,150.0,FIELD-118.0)
+  else: units[-1].x-=positions*38
+  units[-1].last_x=units[-1].x
+  positions+=1
+
+func advance_flagship(t: Dictionary):
+ if flagship_phase!=1 or encounter==ENCOUNTER.STOCK or t.hp<=0 or t.hp/t.max_hp>.50: return
+ flagship_phase=2
+ spawn_boss_guards(1,t.x)
+ harbor_notice=["","Breakwater sheds its armor; escorts inbound.","Stormglass launches the second air wave.","Soundless has submerged. Bring up sonar."][encounter]
+ harbor_notice_time=4.5
+ if encounter==ENCOUNTER.STORMGLASS: radio("air",true)
+ elif encounter==ENCOUNTER.SOUNDLESS: radio("sonar",true)
+ else: radio("flag",true)
+
+func tick_sinking(dt: float):
+ if sinking.is_empty(): return
+ var before: float=sinking.age
+ sinking.age+=dt
+ var x: float=sinking.x
+ var y: float=sinking.y
+ for moment in [.24,.65,1.14,1.72]:
+  if before<moment and sinking.age>=moment:
+   add_impact(Vector2(x+(moment-.8)*33,y-13+moment*4),FX_DECK_BLAST if moment<1.1 else FX_SPLASH,28+moment*12,1.1)
+ if sinking.age>=2.8: sinking.clear()
 
 func game_counter(attacker: int, target: int) -> float:
  # Deliberately abstract arcade counters, not real-world platform behavior.
@@ -854,9 +928,7 @@ func bomber_tick(u: Dictionary,dt: float):
   u.turn_x=clampf(u.x+side*(125.0 if dive else 165.0),35.0,FIELD-35.0)
   u.run=1
   u.run_age=0.0
-  if elapsed-last_shot_sound>0.12 and absf(u.x-camera_x-W*0.5)<W*0.62:
-   play_sound("shot",0.72 if dive else 0.8)
-   last_shot_sound=elapsed
+  play_effect("drop",u.x,1)
  elif has_pass or can_hit_base:
   u.x=move_toward(u.x,edge,d.speed*dt)
  else:
@@ -866,14 +938,20 @@ func bomber_tick(u: Dictionary,dt: float):
 
 func hit_unit(t: Dictionary, damage: float, style: int):
  var armor: float=0.18 if t.kind in [3,4,5,MONITOR] and style in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
+ if t.boss and encounter==ENCOUNTER.BREAKWATER and flagship_phase==1: armor+=.20
  var applied: float=damage*(1.0-armor)
  t.hp-=applied
  if DATA[t.kind].lane==0 and t.kind!=TRANSPORT:
   NAV.record_damage(t,applied)
- if t.hp>0: return
- if contact_visible(t): wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
- if absf(t.x-camera_x-W*0.5)<W*0.62:
-  play_sound("explosion",0.84 if t.boss else 1.0)
+ if t.hp>0:
+  if t.boss: advance_flagship(t)
+  return
+ if t.boss:
+  sinking={"kind":t.kind,"x":t.x,"y":t.y,"age":0.0}
+  play_effect("sink",t.x,3)
+ elif contact_visible(t):
+  wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.y,"life":1.5})
+  play_effect("impact",t.x,2)
  if t.kind==TRANSPORT: convoy_lost+=1
  if t.side==-1:
   battle_sinks+=1
@@ -897,16 +975,10 @@ func resolve_bomb(p: Dictionary):
   damage_base(p.side,p.damage*0.82)
   hit=true
  add_impact(p.b,FX_DECK_BLAST if hit else FX_SPLASH,19.0 if hit else 15.0,0.64 if hit else 0.72)
- if elapsed-last_blast_sound>0.17 and absf(p.b.x-camera_x-W*.5)<W*.62:
-  play_sound("impact" if hit else "splash",1.0,0.0)
-  last_blast_sound=elapsed
+ play_effect("impact" if hit else "splash",p.b.x,2 if hit else 1)
 
 func cue_at(key: String,x: float):
- if elapsed-last_blast_sound<0.18: return
- var gap: float=absf(x-camera_x-W*.5)/(W*.5)
- if gap>1.65: return
- play_sound(key,1.0,-minf(11.0,gap*6.0))
- last_blast_sound=elapsed
+ play_effect(key,x,2 if key=="impact" else 1)
 
 func tick_objective(dt: float) -> String:
  if home_hp<=0.0: return "Defeat"
@@ -932,6 +1004,11 @@ func tick_objective(dt: float) -> String:
 
 func _process(delta: float):
  tick_radio(delta)
+ tick_sinking(delta*speed if not paused else 0.0)
+ update_audio(delta)
+ if result!="":
+  for e in effects: e.life-=delta
+  effects=effects.filter(func(e):return e.life>0.0)
  if active():
   var dt=minf(delta,0.05)*speed
   elapsed+=dt
@@ -974,6 +1051,8 @@ func _process(delta: float):
    u.age+=dt
    if DATA[u.kind].lane==1:
     u.depth=clampf(0.5+sin(u.age*0.64)*0.48,0.0,1.0)
+    if u.boss and encounter==ENCOUNTER.SOUNDLESS:
+     u.depth=minf(u.depth,.36) if flagship_phase==1 else maxf(u.depth,.54)
     u.y=SEA+15+u.depth*57.0
    elif is_bomber(u.kind):
     var cruising_y: float=143.0 if u.kind==LEVEL_BOMBER else 151.0
@@ -983,12 +1062,17 @@ func _process(delta: float):
     u.y=move_toward(u.y,target_y,dt*127.0)
    elif DATA[u.kind].lane==2:
     u.y=195.0+sin(u.age*1.7)*18.0+(u.kind%2)*35.0
-   u.visual_y=u.y+sin(u.age*2.0)*1.5
+   u.visual_y=u.y+sin(u.age*2.0)*(4.6 if weather==3 and DATA[u.kind].lane==0 else 1.5)
+  fog_timer-=dt
+  if fog_timer<=0.0:
+   update_fog()
+   fog_timer=.20
   sonar_timer-=dt
   if sonar_timer<=0.0:
    sonar_timer=SONAR_TICK
    update_contacts()
   var engine_distance: float=INF
+  var engine_x: float=INF
   for u in units:
    if u.hp<=0: continue
    if u.kind==TRANSPORT:
@@ -1003,7 +1087,10 @@ func _process(delta: float):
     tender_tick(u,dt)
     continue
    if is_bomber(u.kind):
-    if u.run==0 and u.side==-1: engine_distance=minf(engine_distance,absf(u.x-camera_x-W*.5))
+    var gap: float=absf(u.x-camera_x-W*.5)
+    if gap<engine_distance and u.age>.15:
+     engine_distance=gap
+     engine_x=u.x
     bomber_tick(u,dt)
     continue
    if retreat_surface(u,dt): continue
@@ -1042,9 +1129,7 @@ func _process(delta: float):
        start.y=maxf(SEA+5.0,start.y)
        dest.y=maxf(SEA+4.0,dest.y)
       fire_burst(start,dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,style,projectile_burst_size(u.kind,style))
-     if elapsed-last_shot_sound>0.12:
-      play_sound("shot",1.60 if style==FX_MACHINE_GUN else 1.0)
-      last_shot_sound=elapsed
+     if u.kind!=5: play_effect(weapon_cue(u.kind,style),u.x,2 if u.kind in [4,MONITOR] else 1)
      u.cool=d.rate
    else:
     var stop: float=FIELD-115 if u.side==1 else 115.0
@@ -1052,7 +1137,7 @@ func _process(delta: float):
      surface_step(u,dt,stop,not (command==HOLD and u.side==1))
     else:
      u.x=move_toward(u.x,stop,d.speed*dt*(0.65 if u.boss else 1.0))
-  if engine_distance<W*0.82:
+  if engine_distance<W*0.82 and units.any(func(u):return u.side==-1 and is_bomber(u.kind) and absf(u.x-camera_x-W*.5)<W*.82):
    air_seen_at=elapsed
    if not warn_air and radio_cool<=0.0:
     radio("air")
@@ -1062,14 +1147,14 @@ func _process(delta: float):
    radio("danger",true)
    warn_base=true
   elif home_hp>max_home()*.48: warn_base=false
-  if engine_distance<W*0.82 and elapsed-last_engine>3.0:
-   if play_sound("engine",1.0,-minf(8.0,engine_distance/W*10.0)): last_engine=elapsed
+  set_engines(engine_x,engine_distance,dt)
   turret_timer-=dt
   if turrets>0 and artillery_on and turret_timer<=0:
    var range_art: float=350.0+artillery_angle*14.0
    var t=nearest_target({"side":1,"x":100.0},5,range_art)
    if not t.is_empty():
     fire_burst(Vector2(110,SEA-70),Vector2(t.x,t.y-7),1,48.0*turrets,t,artillery_angle*2.2,FX_SHELL,mini(4,turrets+1))
+    play_effect("heavy",110.0,2)
     turret_timer=2.4
   for f in flights:
    f.time+=dt
@@ -1079,6 +1164,7 @@ func _process(delta: float):
     var target: Dictionary=f.target
     if not target.is_empty() and target.hp>0: dest=Vector2(target.x,target.y-8)
     fire_burst(Vector2(dest.x,SEA-145),dest,f.side,f.damage,target,0.0,FX_BOMB,2)
+    play_effect("drop",dest.x,1)
   flights=flights.filter(func(f):return f.time<3.0)
   for p in projectiles:
    p.time+=dt
@@ -1138,6 +1224,9 @@ func update_hud():
    OBJ.NIGHT: status="DAWN IN %ds"%ceili(maxf(0.0,OBJ.NIGHT_TIME-elapsed))
    OBJ.REPAIR: status="REPAIR %d%%  |  %s"%[int(repair_work/OBJ.REPAIR_TIME*100), "BLOCKED" if repair_blocked else "CLEAR"]
   hud.text="%s  |  %s  |  BASE %d%%  |  $%d"%[OBJ.NAMES[mission].to_upper(),status,int(maxf(0.0,home_hp)/max_home()*100),int(cash)]
+ if weather==2: hud.text+="  •  FOG"
+ elif weather==3: hud.text+="  •  STORM"
+ if boss_state==1 and encounter!=ENCOUNTER.STOCK: hud.text+="  /  P%d"%flagship_phase
  var msg=EXP.OFFICERS[commander]+": "+stage_title+" — fleet ready."
  if survival: msg="Survive as many waves as possible."
  elif boss_state==1: msg=EXP.OFFICERS[commander]+": "+boss_name+" sighted! Sink the flagship!"
@@ -1191,21 +1280,105 @@ func _unhandled_input(event: InputEvent):
    if slot<DATA.size(): deploy(slot)
   elif event.keycode==KEY_0 and fleet_page==0: deploy(9)
 
-func play_sound(key: String,pitch: float=1.0,gain: float=0.0) -> bool:
- if muted or sfx.is_empty(): return false
- var player: AudioStreamPlayer=sfx[sound_index%sfx.size()]
- # The long engine cue uses its own player so weapon chatter cannot clip it.
- if key=="engine":
-  player=sfx[-1]
-  if player.playing: return false
- else:
-  player=sfx[sound_index%(sfx.size()-1)]
-  sound_index+=1
+func init_audio():
+ AUDIO.set_mix(mix)
+ for i in range(EFFECT_LIMIT):
+  var p=AudioStreamPlayer2D.new()
+  p.bus="IronEffects"
+  p.attenuation=0.0
+  p.max_distance=1800.0
+  add_child(p)
+  effect_slots.append(p)
+  effect_priority.append(0)
+ ambience=AudioStreamPlayer.new()
+ ambience.bus="IronEffects"
+ add_child(ambience)
+ engines=AudioStreamPlayer.new()
+ engines.bus="IronEffects"
+ add_child(engines)
+ voice=AudioStreamPlayer.new()
+ voice.bus="IronComms"
+ voice.volume_db=-3.0
+ add_child(voice)
+
+func start_ambience():
+ if muted: return
+ ambience.stream=AUDIO.get_cue("storm" if weather==3 else "sea")
+ ambience.volume_db=-19.0 if weather==3 else -24.0
+ ambience.play()
+ engines.stream=AUDIO.get_cue("engine")
+ engines.volume_db=-60.0
+ engine_gain=-60.0
+ engines.play()
+
+func weapon_cue(kind: int,style: int) -> String:
+ match style:
+  FX_TORPEDO,FX_DEPTH: return "torpedo"
+  FX_MACHINE_GUN,FX_TRACER: return "rapid"
+  FX_FLAK: return "flak"
+  FX_BOMB: return "drop"
+  _: return "heavy" if kind in [4,MONITOR] else "cannon"
+
+func play_effect(key: String,x: float,priority: int=1,pitch: float=1.0,gain: float=0.0) -> bool:
+ if muted or effect_slots.is_empty(): return false
+ var pan_x: float=x-camera_x
+ var distance: float=absf(pan_x-W*.50)/W
+ if distance>1.50 and priority<3: return false
+ var cooldown: float=.105 if key in FAST_KEYS else (.13 if key in ["impact","splash"] else .19)
+ if elapsed-float(last_cues.get(key,-99.0))<cooldown: return false
+ var pick: int=-1
+ for i in range(EFFECT_LIMIT):
+  var j: int=(i+sound_index)%EFFECT_LIMIT
+  if not effect_slots[j].playing:
+   pick=j
+   break
+  if pick==-1 and effect_priority[j]<priority: pick=j
+ if pick==-1: return false
+ last_cues[key]=elapsed
+ sound_index=(pick+1)%EFFECT_LIMIT
+ var player: AudioStreamPlayer2D=effect_slots[pick]
+ if player.playing: player.stop()
+ player.position=Vector2(clampf(pan_x,24.0,W-24.0),242.0)
+ player.panning_strength=.58
  player.pitch_scale=pitch
- player.volume_db=-15.0+gain
- player.stream=AUDIO.get_cue(key) if AUDIO.DURATIONS.has(key) else load("res://assets/"+key+".wav")
+ player.volume_db=(-7.5 if key=="sink" else -10.0)+gain-minf(23.0,distance*17.0)
+ var variant: int=(sound_index+floori(elapsed*13.0))%3
+ player.stream=AUDIO.get_cue(key,variant) if AUDIO.DURATIONS.has(key) else load("res://assets/"+key+".wav")
+ effect_priority[pick]=priority
  player.play()
  return true
+
+func play_sound(key: String,pitch: float=1.0,gain: float=0.0) -> bool:
+ return play_effect(key,camera_x+W*.5,2,pitch,gain)
+
+func set_engines(x: float,gap: float,dt: float):
+ if muted or not engines.playing: return
+ var desired: float=-60.0
+ if is_finite(x) and gap<W*.93:
+  desired=-14.5-clampf(gap/W,0,1)*26.0
+  engines.pitch_scale=move_toward(engines.pitch_scale,1.09-gap/W*.28,dt*.46)
+ engine_gain=move_toward(engine_gain,desired,dt*37.0)
+ engines.volume_db=engine_gain
+
+func play_voice(event: String):
+ if muted or not radio_enabled or not is_instance_valid(voice): return
+ if event not in ["air","repair","victory"]: return
+ var path: String="res://assets/comms/%s_%d.ogg"%[event,commander%4]
+ if not ResourceLoader.exists(path): return
+ voice.stream=load(path)
+ voice.play()
+
+func update_audio(dt: float):
+ if not is_instance_valid(voice): return
+ var duck: float=9.0 if voice.playing else (3.0 if elapsed-float(last_cues.get("ping",-10.0))<.22 and active() else 0.0)
+ mix_duck=move_toward(mix_duck,duck,dt*(72.0 if duck>mix_duck else 19.0))
+ AUDIO.duck(mix_duck)
+ if is_instance_valid(engines) and (paused or result!=""):
+  engine_gain=move_toward(engine_gain,-60.0,dt*53.0)
+  engines.volume_db=engine_gain
+
+func _exit_tree():
+ AUDIO.duck(0.0)
 
 func hull_width(u: Dictionary) -> float:
  return DATA[u.kind].width*(1.9 if u.boss else 1.0)
@@ -1237,7 +1410,9 @@ func _draw():
  draw_rect(Rect2(0,0,W,648),UI.INK)
  draw_texture_rect(textures.background,Rect2(-5-camera_x*.037,64,W+66,390),false)
  if weather==1: draw_rect(Rect2(0,64,W,390),Color(0.04,0.10,0.20,0.34))
- if weather==2: draw_rect(Rect2(0,64,W,390),Color(0.70,0.84,0.95,0.28))
+ if weather==2:
+  draw_rect(Rect2(0,64,W,390),Color(.68,.80,.83,.46))
+  draw_rect(Rect2(0,250,W,82),Color(.81,.90,.89,.15))
  if weather==3:
   draw_rect(Rect2(0,64,W,390),Color(0.14,0.17,0.21,0.36))
   for i in range(55):
@@ -1324,6 +1499,11 @@ func _draw():
   var h: float=width*tex.get_height()/float(tex.get_width())
   hp_bar(u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
   if u.boss: draw_string(ThemeDB.fallback_font,Vector2(u.x-45,y-h-12),"FLAGSHIP",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("9e1212"))
+ if not sinking.is_empty():
+  var sink_age: float=sinking.age
+  var sink_width: float=DATA[sinking.kind].width*1.9
+  sprite(DATA[sinking.kind].art,-1,sinking.x,sinking.y+sink_age*15.0,sink_width,Color(1,.86,.81,clampf(1.0-sink_age*.30,0,1)))
+  draw_arc(Vector2(sinking.x,SEA+6),sink_width*.40+sink_age*17.0,0,PI,24,Color(.76,.9,.95,maxf(0.0,.65-sink_age*.21)),1.4,true)
  for wreck in wrecks:
   var d: Dictionary=DATA[wreck.kind]
   var tex: Texture2D=textures[d.art+("_enemy" if wreck.side==-1 else "")]
