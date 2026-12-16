@@ -5,6 +5,8 @@ const SAVE = "user://campaign_v04.cfg"
 const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
 const UI = preload("res://ui_style.gd")
+const MOBILE=preload("res://mobile_fit.gd")
+var low_power=false
 const MIX = preload("res://battle_audio.gd")
 const ENCOUNTER=preload("res://encounters.gd")
 const GAME=preload("res://main.gd")
@@ -55,12 +57,10 @@ var layer: CanvasLayer
 var root: Control
 var battle: Node2D
 var bg: Texture2D = preload("res://assets/battlefield.png")
-var faces: Array[Texture2D] = []
 
 func _ready():
- for i in range(EXP.OFFICERS.size()):
-  faces.append(load("res://assets/commander_%d.webp" % i))
  read_save()
+ apply_frame_limit()
  music=AudioStreamPlayer.new()
  music.stream=load("res://assets/theme.wav")
  MIX.set_mix(audio_mix)
@@ -73,7 +73,12 @@ func _ready():
  layer = CanvasLayer.new()
  layer.layer = 5
  add_child(layer)
+ get_tree().root.size_changed.connect(fit_menu)
+ fit_menu.call_deferred()
  show_main()
+
+func officer_portrait(index: int) -> Texture2D:
+ return load("res://assets/commander_%d.webp"%index) as Texture2D
 
 func read_save():
  var cfg = ConfigFile.new()
@@ -92,6 +97,7 @@ func read_save():
   claimed=cfg.get_value("meta","claimed",{})
   survival_best=int(cfg.get_value("meta","survival_best",0))
   muted=bool(cfg.get_value("settings","muted",false))
+  low_power=bool(cfg.get_value("settings","low_power",false))
   for i in range(3):
    audio_mix[i]=clampf(float(cfg.get_value("audio",str(i),audio_mix[i])),0.0,1.0)
   difficulty = clampi(int(cfg.get_value("settings","difficulty",1)),0,2)
@@ -118,6 +124,7 @@ func write_save():
  cfg.set_value("meta","claimed",claimed)
  cfg.set_value("meta","survival_best",survival_best)
  cfg.set_value("settings","muted",muted)
+ cfg.set_value("settings","low_power",low_power)
  for i in range(3): cfg.set_value("audio",str(i),audio_mix[i])
  for i in range(research.size()): cfg.set_value("research",str(i),research[i])
  for i in range(ship_levels.size()): cfg.set_value("shipyard",str(i),ship_levels[i])
@@ -137,6 +144,7 @@ func screen():
   layer.remove_child(root)
   root.queue_free()
  root = Control.new()
+ root.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.size = Vector2(1152,648)
  layer.add_child(root)
  var backdrop = TextureRect.new()
@@ -155,6 +163,9 @@ func screen():
  shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.add_child(shade)
 
+func fit_menu():
+ MOBILE.apply_to(layer,get_tree().root)
+
 func label_at(txt: String, x: float, y: float, width: float, font_size: int=20, tint: Color=Color.WHITE) -> Label:
  var l=Label.new()
  l.position=Vector2(x,y)
@@ -168,15 +179,13 @@ func label_at(txt: String, x: float, y: float, width: float, font_size: int=20, 
 
 func btn(txt: String, x: float, y: float, w: float, h: float, cb: Callable, selected: bool=false) -> Button:
  var b=Button.new()
- b.text=txt
- b.position=Vector2(x,y)
- b.custom_minimum_size=Vector2(w,h)
- b.size=Vector2(w,h)
  b.focus_mode=Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",19)
  UI.action(b,selected)
  b.pressed.connect(cb)
  root.add_child(b)
+ UI.touch_box(b,Vector2(x,y),Vector2(w,h))
+ UI.touch_text(b,txt,19)
  return b
 
 func picture(tex: Texture2D,x: float,y: float,w: float,h: float) -> TextureRect:
@@ -231,10 +240,10 @@ func show_main():
  btn("DORMITORY",49,409,184,62,show_dorm)
  btn("MISSIONS",249,409,184,62,show_missions)
  btn("HOW TO PLAY",449,409,182,62,show_help)
- btn("AUDIO",49,483,184,49,show_audio)
- btn("SAVE BACKUP",249,483,184,49,show_backup)
- btn("EXIT",449,483,182,49,quit_game)
- label_at("v1.3  •  CLASSIC FLEET",54,560,574,15,UI.DIM)
+ btn("SETTINGS",49,483,184,58,show_audio)
+ btn("SAVE BACKUP",249,483,184,58,show_backup)
+ btn("EXIT",449,483,182,58,quit_game)
+ label_at("v1.4  •  MOBILE CONTROLS",54,560,574,15,UI.DIM)
  label_at("ACTIVE OFFICER",694,44,300,16,UI.GOLD)
  var frame: Panel=UI.slab(root,Rect2(691,85,410,391),UI.INK,UI.LINE,8)
  var crop=Control.new()
@@ -250,13 +259,13 @@ func show_main():
  lobby_portrait.size=Vector2(412,401)
  lobby_portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  lobby_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
- lobby_portrait.texture=faces[commander]
+ lobby_portrait.texture=officer_portrait(commander)
  crop.add_child(lobby_portrait)
  var band=UI.slab(root,Rect2(691,426,410,107),Color(.035,.091,.133,.96),UI.LINE,5)
  UI.label(band,EXP.OFFICERS[commander],Rect2(15,8,380,28),27,UI.WHITE)
  UI.label(band,ROLES[commander%4].to_upper(),Rect2(16,48,376,19),14,UI.GOLD)
  UI.label(band,ABILITIES[commander%4],Rect2(16,74,376,19),14,UI.DIM)
- btn("HACKED MODE  /  SANDBOX",691,550,410,47,show_sandbox)
+ btn("HACKED MODE  /  SANDBOX",691,544,410,58,show_sandbox)
 
 func toggle_sound():
  muted=not muted
@@ -267,7 +276,7 @@ func toggle_sound():
 
 func show_audio():
  screen()
- label_at("AUDIO MIXER",48,30,1060,42)
+ label_at("AUDIO & PERFORMANCE",48,30,1060,42)
  label_at("Music, battle effects, and synthesized commander comms each have their own volume.",50,83,1050,20,UI.DIM)
  var names: Array=["MUSIC","BATTLE SOUNDS","COMMANDER VOICE"]
  for i in range(3):
@@ -282,13 +291,28 @@ func show_audio():
   slider.max_value=100
   slider.step=1
   slider.value=float(audio_mix[i])*100.0
+  UI.touch_slider(slider)
   slider.value_changed.connect(set_mix_level.bind(i,amount))
   slider.drag_ended.connect(func(_changed: bool):write_save())
   root.add_child(slider)
- btn("MUTE ALL" if not muted else "UNMUTE",50,502,230,54,toggle_audio_here)
+ btn("MUTE ALL" if not muted else "UNMUTE",50,492,230,62,toggle_audio_here)
+ btn("BATTERY SAVER: 30 FPS" if low_power else "STANDARD: 60 FPS",316,492,382,62,toggle_low_power,true)
+ var power_note: Label=label_at("",726,490,385,16,UI.DIM)
+ power_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ power_note.size=Vector2(385,59)
+ power_note.text="Tap to switch between smoother motion and lower power use."
  btn("BACK",50,573,180,52,save_audio_back)
  btn("TEST BATTLE SOUND",629,573,223,52,preview_effect.bind(false))
  btn("TEST COMMANDER",875,573,225,52,preview_effect.bind(true),true)
+
+func apply_frame_limit():
+ Engine.max_fps=30 if low_power else 60
+
+func toggle_low_power():
+ low_power=not low_power
+ apply_frame_limit()
+ write_save()
+ show_audio()
 
 func set_mix_level(value: float,index: int,label: Label):
  audio_mix[index]=value*.01
@@ -385,6 +409,8 @@ func confirm_backup(edit: TextEdit,status: Label):
  confirm.title="Import campaign save?"
  confirm.dialog_text="This replaces the progress in this install. Copy your current save first if you want to keep it."
  add_child(confirm)
+ confirm.get_ok_button().custom_minimum_size=Vector2(155,60)
+ confirm.get_cancel_button().custom_minimum_size=Vector2(155,60)
  confirm.confirmed.connect(func():
   status.text="Campaign save restored." if apply_backup(data) else "The save code is incomplete or invalid."
   confirm.queue_free())
@@ -428,7 +454,7 @@ func show_stages():
  btn("PREV",38,467,150,50,change_page.bind(-1)).disabled=page==0
  label_at("CH %02d  %s"%[page+1,EXP.CHAPTERS[page]],205,474,260,18)
  btn("NEXT",478,467,150,50,change_page.bind(1)).disabled=page==9
- picture(faces[commander],725,461,76,76)
+ picture(officer_portrait(commander),725,461,76,76)
  label_at(EXP.OFFICERS[commander]+" / "+ROLES[commander%4],813,476,320,17,Color("c8ab6d"))
  btn("BACK",38,558,175,58,show_difficulty)
  btn("COMMANDERS",229,558,235,58,show_commanders_from_stages)
@@ -456,7 +482,7 @@ func commander_screen(from_stages: bool):
   var i: int=officer_page*4+j
   var x: float=38.0+270.0*j
   var locked: bool=highest_unlock()<EXP.unlocked_at(i)
-  picture(faces[i],x,115,250,250)
+  picture(officer_portrait(i),x,115,250,250)
   label_at(EXP.OFFICERS[i],x,369,250,18,Color("c8ab6d"))
   label_at("Lv %d  |  Bond %d"%[officer_level(i),int(bonds.get(str(i),0))],x,402,250,17)
   label_at(EXP.SKILLS[i%4],x,433,250,16)
@@ -561,7 +587,7 @@ func refit(i: int):
 func show_dorm():
  screen()
  var key: String=str(commander)
- picture(faces[commander],38,94,400,400)
+ picture(officer_portrait(commander),38,94,400,400)
  label_at("DORMITORY  /  OFFICER PROFILE",38,25,1080,34)
  label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],474,105,660,27,Color("c8ab6d"))
  label_at("Level %d  •  XP %d  •  Bond %d/100"%[officer_level(commander),int(officer_xp.get(key,0)),int(bonds.get(key,0))],474,155,660,23)
@@ -751,7 +777,7 @@ func show_briefing():
  var classic: int=selected_classic()
  label_at("OPERATION %02d  /  %s"%[st,EXP.operation(st)],38,30,1080,38)
  UI.slab(root,Rect2(34,102,359,359),UI.PANEL,UI.LINE,7)
- picture(faces[commander],38,106,350,350)
+ picture(officer_portrait(commander),38,106,350,350)
  UI.slab(root,Rect2(410,103,704,416),Color(.035,.09,.13,.95),UI.LINE,8)
  label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,367,17,UI.GOLD).clip_text=true
  label_at("TARGET FLAGSHIP" if objective==OBJ.SIEGE else "MISSION OBJECTIVE",430,113,680,18,Color("aab9c8"))
@@ -829,6 +855,7 @@ func start_battle():
  battle.set("fleet_drill",mode=="hacked" and drill_fleet)
  battle.set("mission",selected_mission())
  battle.set("muted",muted)
+ battle.set("low_power",low_power)
  if mode!="hacked":
   battle.connect("survival_done",record_survival)
   battle.connect("battle_won",record_win)

@@ -33,6 +33,8 @@ jobs:
         run: |
           godot --headless --editor --path . --import --quit
           timeout 60 godot --headless --path . --script tests/smoke.gd
+          timeout 60 godot --headless --path . --script tests/touch.gd -- --wide --finger
+          timeout 60 godot --headless --path . --script tests/touch.gd -- --small --finger
       - name: Configure Android debug signing
         run: |
           mkdir -p "$HOME/.android" "$HOME/.config/godot" build

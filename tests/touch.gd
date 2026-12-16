@@ -1,0 +1,210 @@
+extends SceneTree
+const MOBILE=preload("res://mobile_fit.gd")
+var checks=0
+var screens=0
+var failures=0
+var emulate_finger=false
+
+func _initialize():
+ call_deferred("run")
+
+func check(ok: bool,why: String):
+ if not ok:
+  failures+=1
+  push_error("Touch layout check failed: "+why)
+  quit(1)
+
+func place(node: Control) -> Rect2:
+ var transform: Transform2D=node.get_global_transform_with_canvas()
+ return Rect2(transform*Vector2.ZERO,transform*node.size-transform*Vector2.ZERO)
+
+func collect(parent: Node) -> Array[Button]:
+ var out: Array[Button]=[]
+ for node in parent.get_children():
+  if node is Control and not node.is_visible_in_tree(): continue
+  if node is Button: out.append(node)
+  out.append_array(collect(node))
+ return out
+
+func audit(screen: Node, name: String):
+ var buttons:=collect(screen)
+ screens+=1
+ for i in range(buttons.size()):
+  var a: Button=buttons[i]
+  var ra: Rect2=place(a)
+  check(ra.size.y>=45 and ra.size.x>=60,"%s: %s is too small (%s)"%[name,a.text,str(ra)])
+  check(Rect2(Vector2.ZERO,Vector2(1152,648)).grow(1).encloses(ra),"%s: %s outside the screen: %s"%[name,a.text,str(ra)])
+  for j in range(i):
+   var b: Button=buttons[j]
+   var intersection: Rect2=ra.intersection(place(b))
+   check(intersection.size.x<=1 or intersection.size.y<=1,"%s: %s overlaps %s by %s"%[name,a.text,b.text,str(intersection)])
+  if not a.disabled:
+   var hover=InputEventMouseMotion.new()
+   hover.position=ra.get_center()
+   hover.global_position=hover.position
+   root.push_input(hover,true)
+   check(root.gui_get_hovered_control()==a,"%s: %s is covered by another control"%[name,a.text])
+  checks+=1
+
+func find(parent: Node,label: String) -> Button:
+ for b in collect(parent):
+  if b.text==label: return b
+ for b in collect(parent):
+  if b.text.begins_with(label): return b
+ check(false,"Missing button "+label)
+ return null
+
+func click(at: Vector2,pressed: bool):
+ var event=InputEventMouseButton.new()
+ event.button_index=MOUSE_BUTTON_LEFT
+ event.button_mask=MOUSE_BUTTON_MASK_LEFT if pressed else 0
+ event.pressed=pressed
+ event.position=at
+ event.global_position=at
+ root.push_input(event,true)
+
+func drag_to(from: Vector2,to: Vector2):
+ var event=InputEventMouseMotion.new()
+ event.button_mask=MOUSE_BUTTON_MASK_LEFT
+ event.position=to
+ event.global_position=to
+ event.relative=to-from
+ root.push_input(event,true)
+
+func tap(b: Button):
+ if b==null: return
+ var pt: Vector2=place(b).get_center()
+ if emulate_finger:
+  for pressed in [true,false]:
+   var touch=InputEventScreenTouch.new()
+   touch.index=0
+   touch.pressed=pressed
+   touch.position=root.get_screen_transform()*pt
+   Input.parse_input_event(touch)
+   await process_frame
+ else:
+  click(pt,true)
+  click(pt,false)
+ await process_frame
+
+func run():
+ var args:=OS.get_cmdline_user_args()
+ emulate_finger="--finger" in args
+ if emulate_finger:
+  Input.emulate_mouse_from_touch=true
+  Input.use_accumulated_input=false
+ if "--wide" in args:
+  root.size=Vector2i(1440,648)
+  await process_frame
+ elif "--small" in args:
+  root.size=Vector2i(854,480)
+  await process_frame
+ var inner:=Rect2(50,10,1050,615)
+ var safe:=MOBILE.fit_rect(inner)
+ check(inner.grow(.01).encloses(safe*Rect2(Vector2.ZERO,MOBILE.DESIGN)),"inset safe area")
+ var menu=load("res://Campaign.tscn").instantiate()
+ root.add_child(menu)
+ await process_frame
+ menu.muted=true
+ for i in range(3): menu.opened[i]=100
+ menu.credits=1000
+ audit(menu.root,"HQ")
+ await tap(find(menu.root,"SETTINGS"))
+ check(find(menu.root,"STANDARD")!=null or menu.low_power,"Settings tap")
+ audit(menu.root,"Settings")
+ menu.show_difficulty()
+ audit(menu.root,"Difficulty")
+ menu.mode="campaign"
+ menu.show_stages()
+ audit(menu.root,"Stages")
+ menu.show_commanders()
+ audit(menu.root,"Commanders")
+ menu.show_shipyard()
+ audit(menu.root,"Shipyard 1")
+ menu.yard_page=1
+ menu.show_shipyard()
+ audit(menu.root,"Shipyard 2")
+ menu.yard_page=2
+ menu.show_shipyard()
+ audit(menu.root,"Shipyard 3")
+ menu.show_ship_preview(21)
+ audit(menu.root,"Dossier")
+ menu.show_research()
+ audit(menu.root,"Research")
+ menu.show_dorm()
+ audit(menu.root,"Dorm")
+ menu.show_missions()
+ audit(menu.root,"Missions")
+ menu.show_backup()
+ audit(menu.root,"Save backup")
+ menu.show_sandbox()
+ audit(menu.root,"Sandbox")
+ menu.show_boss_drills()
+ audit(menu.root,"Flagship drills")
+ menu.show_classic_drills()
+ audit(menu.root,"Classic flagships")
+ menu.launch_classic_drill(7)
+ audit(menu.root,"Briefing")
+ await tap(find(menu.root,"SHOW TEXT"))
+ check(menu.briefing_label.visible_characters==-1,"tap reveals briefing")
+ await tap(find(menu.root,"START BATTLE"))
+ var battle=menu.battle
+ if not is_instance_valid(battle):
+  check(false,"start battle hit target")
+  return
+ battle.set_process(false)
+ battle.enemy_timer=1000
+ audit(battle.ui_layer,"Battle fleet 1")
+ var count: int=battle.units.size()
+ await tap(battle.unit_buttons[0])
+ check(battle.units.size()==count+1,"fleet card deploys exactly one unit")
+ await tap(battle.fleet_page_button)
+ check(battle.fleet_page==1,"fleet page 2")
+ audit(battle.ui_layer,"Battle fleet 2")
+ await tap(battle.fleet_page_button)
+ check(battle.fleet_page==2,"fleet page 3")
+ audit(battle.ui_layer,"Battle harbor")
+ await tap(battle.defense_buttons[0])
+ check(battle.defense_counts[0]==1,"defense button once")
+ await tap(battle.aim_toggle)
+ check(battle.aim_drawer.visible,"aim toggle")
+ audit(battle.aim_drawer,"Aim drawer")
+ var original: float=battle.artillery_angle
+ await tap(find(battle.aim_drawer,"+"))
+ check(battle.artillery_angle==original+5,"angle plus tap")
+ await tap(find(battle.aim_drawer,"−"))
+ check(battle.artillery_angle==original,"angle minus tap")
+ await tap(battle.artillery_button)
+ check(not battle.artillery_on,"fire switch")
+ await tap(find(battle.aim_drawer,"Close"))
+ check(not battle.aim_drawer.visible,"aim close")
+ await tap(find(battle.ui_layer,"Fleet guide"))
+ check(battle.guide_cover.visible and battle.paused,"guide modal pauses")
+ audit(battle.guide_cover,"Guide")
+ var page: int=battle.fleet_page
+ await tap(battle.fleet_page_button)
+ check(battle.fleet_page==page,"modal blocks taps behind it")
+ await tap(find(battle.guide_cover,"BACK TO BATTLE"))
+ check(not battle.guide_cover.visible and not battle.paused,"guide restores battle")
+ var y: float=280
+ click(Vector2(540,y),true)
+ drag_to(Vector2(540,y),Vector2(390,y))
+ click(Vector2(390,y),false)
+ check(battle.camera_x>100.0,"a water drag pans")
+ await tap(find(battle.ui_layer,"Home"))
+ check(battle.camera_x==0.0,"Home tap")
+ click(Vector2(55,505),true)
+ drag_to(Vector2(55,505),Vector2(360,280))
+ click(Vector2(360,280),false)
+ check(battle.camera_x==0.0,"a drag from a fleet card does not pan")
+ await tap(find(battle.ui_layer,"Enemy"))
+ check(battle.camera_x>1000.0,"Enemy tap")
+ battle.boss_state=2
+ battle.enemy_hp=0
+ battle._process(.02)
+ check(battle.debrief.visible and battle.result_cover.visible,"debrief appears")
+ audit(battle.result_cover,"Debrief")
+ await tap(find(battle.debrief,"REPLAY"))
+ check(not battle.debrief.visible and battle.result=="","replay tap")
+ print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")
+ quit(1 if failures else 0)

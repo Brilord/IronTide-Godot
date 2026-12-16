@@ -9,6 +9,19 @@ const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
 const AUDIO = preload("res://battle_audio.gd")
 const UI = preload("res://ui_style.gd")
+const MOBILE=preload("res://mobile_fit.gd")
+var ui_layer: CanvasLayer
+var pointer_scrolling=false
+var pointer_origin=Vector2.ZERO
+var pointer_dx=0.0
+var pointer_dragged=false
+var aim_drawer: Panel
+var aim_toggle: Button
+var aim_note: Label
+var guide_cover: ColorRect
+var guide_was_paused=false
+var result_cover: ColorRect
+var low_power=false
 const RADIO = preload("res://officer_radio.gd")
 const NAV = preload("res://fleet_motion.gd")
 const ENCOUNTER=preload("res://encounters.gd")
@@ -241,10 +254,20 @@ func load_art(key: String, ext: String="png"):
 func make_ui():
  var layer = CanvasLayer.new()
  add_child(layer)
- UI.slab(layer,Rect2(0,0,W,65),UI.INK,UI.LINE,0)
- UI.slab(layer,Rect2(6,5,66,55),Color("183445"),UI.TEAL,4)
- hud=UI.label(layer,"",Rect2(83,4,660,25),18,UI.WHITE)
- message=UI.label(layer,"",Rect2(83,28,660,20),14,UI.DIM)
+ ui_layer=layer
+ get_tree().root.size_changed.connect(fit_ui)
+ fit_ui.call_deferred()
+ var field_drag=Control.new()
+ field_drag.name="BattlefieldDrag"
+ field_drag.position=Vector2(15,144)
+ field_drag.size=Vector2(W-30,259)
+ field_drag.mouse_filter=Control.MOUSE_FILTER_STOP
+ field_drag.gui_input.connect(battlefield_pointer)
+ layer.add_child(field_drag)
+ UI.slab(layer,Rect2(0,0,W,76),UI.INK,UI.LINE,0)
+ UI.slab(layer,Rect2(12,8,66,60),Color("183445"),UI.TEAL,4)
+ hud=UI.label(layer,"",Rect2(90,6,657,25),18,UI.WHITE)
+ message=UI.label(layer,"",Rect2(90,31,652,20),14,UI.DIM)
  message.clip_text=true
  home_meter=ProgressBar.new()
  enemy_meter=ProgressBar.new()
@@ -254,52 +277,59 @@ func make_ui():
   meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
   UI.progress(meter,UI.TEAL if i==0 else Color("cf786f"))
   layer.add_child(meter)
-  meter.position=Vector2(83+i*327,53)
+  meter.position=Vector2(90+i*325,60)
   meter.size=Vector2(316,5)
  portrait = TextureRect.new()
- portrait.position = Vector2(8,7)
- portrait.size = Vector2(62,51)
+ portrait.position = Vector2(14,10)
+ portrait.size = Vector2(62,55)
  portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
  portrait.texture = load("res://assets/commander_%d.webp" % commander)
  portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
  layer.add_child(portrait)
- radio_button=button(layer,Vector2(12,36),Vector2(53,22),"COMMS",toggle_radio)
+ radio_button=button(layer,Vector2(12,8),Vector2(66,60),"",toggle_radio)
+ radio_button.add_theme_stylebox_override("normal",UI.frame(Color(0,0,0,0),UI.TEAL,4))
+ radio_button.add_theme_stylebox_override("hover",UI.frame(Color(.14,.34,.40,.18),UI.TEAL,4))
+ radio_button.add_theme_stylebox_override("pressed",UI.frame(Color(.14,.34,.40,.30),UI.GOLD,4))
+ var comms=UI.label(layer,"COMMS",Rect2(18,48,56,18),10,UI.WHITE)
+ comms.add_theme_constant_override("outline_size",4)
+ comms.add_theme_color_override("font_outline_color",UI.INK)
  radio_button.add_theme_font_size_override("font_size",10)
  radio_button.tooltip_text="Show or hide commander messages"
- difficulty_button = button(layer,Vector2(756,7),Vector2(89,47),"Menu",request_menu)
- skill_button = button(layer,Vector2(8,72),Vector2(164,43),"Skill",use_skill)
+ difficulty_button = button(layer,Vector2(754,8),Vector2(92,60),"Menu",request_menu)
+ skill_button = button(layer,Vector2(12,82),Vector2(158,59),"Skill",use_skill)
  UI.action(skill_button,true,true)
- pause_button = button(layer,Vector2(850,7),Vector2(91,47),"Pause",toggle_pause)
- speed_button = button(layer,Vector2(948,7),Vector2(91,47),"1x",toggle_speed)
- next_button = button(layer,Vector2(1046,7),Vector2(98,47),"Restart",next_stage)
- var guide = button(layer,Vector2(177,72),Vector2(122,43),"Fleet guide",show_fleet_guide)
+ pause_button = button(layer,Vector2(852,8),Vector2(92,60),"Pause",toggle_pause)
+ speed_button = button(layer,Vector2(950,8),Vector2(90,60),"1x",toggle_speed)
+ next_button = button(layer,Vector2(1046,8),Vector2(94,60),"Restart",next_stage)
+ var guide = button(layer,Vector2(177,82),Vector2(120,59),"Fleet guide",show_fleet_guide)
  guide.tooltip_text = "How unit roles and base upgrades work"
- fleet_page_button = button(layer,Vector2(304,72),Vector2(152,43),"",swap_fleet_page)
+ fleet_page_button = button(layer,Vector2(304,82),Vector2(152,59),"",swap_fleet_page)
  if hacked_mode:
-  button(layer,Vector2(463,72),Vector2(146,43),"Enemy wave",sandbox_wave)
+  button(layer,Vector2(463,82),Vector2(146,59),"Enemy wave",sandbox_wave)
  for n in range(3):
-  var order_button: Button=button(layer,Vector2(620+n*132,72),Vector2(124,43),["Advance","Hold","Fall Back"][n],set_order.bind(n))
+  var order_button: Button=button(layer,Vector2(620+n*132,82),Vector2(124,59),["Advance","Hold","Fall Back"][n],set_order.bind(n))
   order_button.toggle_mode=true
   order_button.tooltip_text=["Advance friendly surface combat ships","Hold position and keep firing","Return surface ships toward the harbor and tenders"][n]
   command_buttons.append(order_button)
- auto_button=button(layer,Vector2(1020,72),Vector2(124,43),"Auto repair",toggle_auto_return)
+ auto_button=button(layer,Vector2(1020,82),Vector2(120,59),"Auto repair",toggle_auto_return)
  auto_button.toggle_mode=true
  auto_button.tooltip_text="Send critically damaged surface ships back for repairs"
  UI.slab(layer,Rect2(0,454,W,194),Color("0c1d2b"),UI.LINE,0)
  scroll_slider = HSlider.new()
- scroll_slider.position = Vector2(100,429)
- scroll_slider.size = Vector2(950,24)
+ scroll_slider.position = Vector2(121,410)
+ scroll_slider.size = Vector2(910,45)
  scroll_slider.max_value = FIELD-W
  scroll_slider.step = 1
  scroll_slider.value_changed.connect(set_camera)
+ UI.touch_slider(scroll_slider)
  layer.add_child(scroll_slider)
- button(layer,Vector2(6,423),Vector2(89,32),"Home",jump_home)
- button(layer,Vector2(1057,423),Vector2(89,32),"Enemy",jump_enemy)
+ button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home)
+ button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy)
  for index in range(ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
   var slot: int=index%FLEET_PAGE_SIZE
-  var b = button(layer,Vector2(6+slot*114,461),Vector2(110,89),"",deploy.bind(i))
+  var b = button(layer,Vector2(12+slot*113,466),Vector2(106,88),"",deploy.bind(i))
   b.tooltip_text = ROLE[i] + " • " + DATA[i].name
   b.icon = textures[DATA[i].art]
   b.expand_icon = true
@@ -310,15 +340,15 @@ func make_ui():
   b.add_theme_font_size_override("font_size",14)
   unit_buttons.append(b)
   var bar = ProgressBar.new()
-  bar.position = Vector2(8+slot*114,550)
-  bar.size = Vector2(106,6)
+  bar.position = Vector2(14+slot*113,550)
+  bar.size = Vector2(102,5)
   bar.show_percentage = false
   bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
   UI.progress(bar,UI.TEAL)
   layer.add_child(bar)
   progress_bars.append(bar)
  for k in range(DEFENSES.size()):
-  var b=button(layer,Vector2(120+k*114,461),Vector2(110,89),"",build_defense.bind(k))
+  var b=button(layer,Vector2(125+k*113,466),Vector2(106,88),"",build_defense.bind(k))
   b.icon=textures[DEFENSES[k].icon]
   b.expand_icon=true
   b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -327,19 +357,89 @@ func make_ui():
   b.add_theme_font_size_override("font_size",12)
   b.tooltip_text="Fixed harbor defense"
   defense_buttons.append(b)
- fleet_legend=UI.slab(layer,Rect2(702,465,442,91),Color("12293a"),UI.LINE,5)
+ fleet_legend=UI.slab(layer,Rect2(690,466,450,88),Color("12293a"),UI.LINE,5)
  UI.label(fleet_legend,"TACTICAL OVERVIEW",Rect2(12,5,306,20),13,UI.GOLD)
  UI.label(fleet_legend,"BLUE   Friendly fleet      RED   Enemy fleet",Rect2(12,30,306,18),13,UI.ICE)
  UI.label(fleet_legend,"CYAN   Sonar contact      GREEN   Convoy",Rect2(12,53,306,18),13,UI.DIM)
  show_fleet_page(0)
  for i in range(6):
-  upgrade_buttons.append(button(layer,Vector2(6+i*145,564),Vector2(141,78),"",upgrade.bind(i)))
- turret_button = button(layer,Vector2(876,564),Vector2(132,78),"",buy_turret)
- artillery_button = button(layer,Vector2(1012,564),Vector2(134,36),"Fire: ON",toggle_artillery)
- button(layer,Vector2(1012,604),Vector2(65,38),"Angle -",change_angle.bind(-5.0))
- button(layer,Vector2(1081,604),Vector2(65,38),"Angle +",change_angle.bind(5.0))
+  upgrade_buttons.append(button(layer,Vector2(12+i*142,562),Vector2(135,77),"",upgrade.bind(i)))
+ turret_button = button(layer,Vector2(866,562),Vector2(130,77),"",buy_turret)
+ aim_toggle=button(layer,Vector2(1004,562),Vector2(136,77),"Artillery aim",toggle_aim)
+ make_aim(layer)
  make_radio(layer)
+ make_guide(layer)
  make_debrief(layer)
+
+func _notification(what: int):
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+  pointer_scrolling=false
+  if OS.has_feature("mobile") and is_instance_valid(hud) and active():
+   paused=true
+   update_hud()
+
+func fit_ui():
+ MOBILE.apply_to(ui_layer,get_tree().root)
+
+func battlefield_pointer(event: InputEvent):
+ # Use only Godot's mouse stream: Android touches already generate that stream.
+ # A press must begin on the water, so taps and drags on controls never pan.
+ if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  pointer_scrolling=event.pressed
+  pointer_origin=event.position
+  pointer_dx=0.0
+  pointer_dragged=false
+  get_viewport().set_input_as_handled()
+ elif event is InputEventMouseMotion and pointer_scrolling:
+  if (event.button_mask&MOUSE_BUTTON_MASK_LEFT)==0:
+   pointer_scrolling=false
+   return
+  if not pointer_dragged:
+   pointer_dx+=event.relative.x
+   if absf(event.position.x-pointer_origin.x)<8.0: return
+   pointer_dragged=true
+   scroll_slider.value-=pointer_dx
+  else: scroll_slider.value-=event.relative.x
+  get_viewport().set_input_as_handled()
+
+func toggle_aim():
+ if result!="" or guide_cover.visible: return
+ aim_drawer.visible=not aim_drawer.visible
+
+func make_aim(layer: CanvasLayer):
+ aim_drawer=UI.slab(layer,Rect2(320,226,512,163),Color(.024,.065,.095,.98),UI.TEAL,9)
+ aim_drawer.mouse_filter=Control.MOUSE_FILTER_STOP
+ aim_note=UI.label(aim_drawer,"",Rect2(16,10,360,37),20,UI.GOLD)
+ button(aim_drawer,Vector2(399,8),Vector2(100,57),"Close",toggle_aim)
+ artillery_button=button(aim_drawer,Vector2(15,76),Vector2(174,73),"Fire: ON",toggle_artillery)
+ button(aim_drawer,Vector2(200,76),Vector2(142,73),"−  Angle",change_angle.bind(-5.0))
+ button(aim_drawer,Vector2(352,76),Vector2(145,73),"+  Angle",change_angle.bind(5.0))
+ aim_drawer.hide()
+
+func blocker(layer: CanvasLayer) -> ColorRect:
+ var overlay=ColorRect.new()
+ overlay.color=Color(.01,.025,.04,.66)
+ overlay.size=Vector2(W,648)
+ overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+ layer.add_child(overlay)
+ overlay.hide()
+ return overlay
+
+func make_guide(layer: CanvasLayer):
+ guide_cover=blocker(layer)
+ var card=UI.slab(guide_cover,Rect2(160,102,832,445),Color("102733"),UI.TEAL,12)
+ UI.label(card,"FLEET & TOUCH GUIDE",Rect2(27,18,778,45),28,UI.GOLD)
+ var copy: Label=UI.label(card,"",Rect2(27,79,778,260),19,UI.WHITE)
+ copy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ copy.size=Vector2(778,270)
+ copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nTap the Fleet button to cycle through both ship pages and the harbor defenses. Locked ships show their unlock stage.\n\nUse Artillery Aim for the firing switch and angle. Sonar reveals submerged contacts, AA protects against aircraft, and tenders help damaged ships rejoin the fleet. Fleet orders only move your surface ships."
+ var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide)
+ UI.action(close,true,true)
+
+func close_guide():
+ paused=guide_was_paused
+ guide_cover.hide()
+
 
 func swap_fleet_page():
  show_fleet_page((fleet_page+1)%FLEET_PAGES)
@@ -356,18 +456,17 @@ func show_fleet_page(page: int):
 
 func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
  var b = Button.new()
- b.position = p
- b.size = s
- b.text = label
  b.focus_mode = Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",15)
  UI.action(b,false,true)
  b.pressed.connect(action)
  parent.add_child(b)
+ UI.touch_box(b,p,s)
+ UI.touch_text(b,label)
  return b
 
 func make_radio(layer: CanvasLayer):
- radio_card=UI.slab(layer,Rect2(787,123,350,86),Color(.039,.107,.155,.95),UI.TEAL,7)
+ radio_card=UI.slab(layer,Rect2(787,149,350,86),Color(.039,.107,.155,.95),UI.TEAL,7)
  var face=TextureRect.new()
  face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -409,7 +508,8 @@ func toggle_radio():
  elif active(): radio("launch",true)
 
 func make_debrief(layer: CanvasLayer):
- debrief=UI.slab(layer,Rect2(294,121,564,292),Color(.025,.074,.108,.98),UI.TEAL,12)
+ result_cover=blocker(layer)
+ debrief=UI.slab(result_cover,Rect2(294,121,564,304),Color(.025,.074,.108,.98),UI.TEAL,12)
  debrief.mouse_filter=Control.MOUSE_FILTER_STOP
  UI.label(debrief,"AFTER ACTION  /  FLEET COMMAND",Rect2(24,14,510,24),14,UI.GOLD)
  debrief_header=UI.label(debrief,"",Rect2(24,37,516,55),39,UI.WHITE)
@@ -417,8 +517,8 @@ func make_debrief(layer: CanvasLayer):
  debrief_stats=UI.label(debrief,"",Rect2(24,149,516,24),18,UI.ICE)
  debrief_line=UI.label(debrief,"",Rect2(24,182,516,26),16,UI.DIM)
  debrief_line.clip_text=true
- button(debrief,Vector2(24,223),Vector2(236,49),"REPLAY",restart.bind(false))
- var exit_button: Button=button(debrief,Vector2(279,223),Vector2(261,49),"RETURN TO MENU",request_menu)
+ button(debrief,Vector2(24,223),Vector2(236,62),"REPLAY",restart.bind(false))
+ var exit_button: Button=button(debrief,Vector2(279,223),Vector2(261,62),"RETURN TO MENU",request_menu)
  UI.action(exit_button,true)
  debrief.hide()
 
@@ -433,7 +533,10 @@ func show_debrief():
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
  debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
  debrief_line.text=RADIO.line("victory" if result=="Victory" else "defeat",commander)
+ result_cover.show()
  debrief.show()
+ aim_drawer.hide()
+ guide_cover.hide()
  if result=="Victory": play_voice("victory")
 
 func max_home() -> float:
@@ -610,13 +713,10 @@ func toggle_artillery():
 func change_angle(amount: float):
  artillery_angle=clampf(artillery_angle+amount,10.0,70.0)
 func show_fleet_guide():
- var guide = AcceptDialog.new()
- guide.title="Fleet & harbor"
- guide.dialog_text="Frigates, destroyers, corvettes and helicopters reveal submerged enemies for their side. Pale cyan subs are sonar contacts; undetected enemies vanish from the map.\nCruisers, fighters and AA escorts counter aircraft.\nSubs and torpedo boats punish heavy ships.\nFleet tenders repair nearby surface ships.\nBombers make wide runs; dive bombers hit one target hard. Fighters and AA escorts intercept them.\nMonitors hit bases harder but need air cover.\n\nSupply and warehouses grow your economy.\nFactory upgrades speed ship production.\nBase upgrades add armor and battery slots.\nEach upgrade visibly builds onto the harbor.\nShips space out in formation and take time to stop. Damaged hulls move and act more slowly. Auto repair sends critical ships to port; tenders can patch them along the way.\n\nFleet orders move your surface ships. Aircraft, submarines and convoy transports stay on their assigned routes."
- guide.confirmed.connect(guide.queue_free)
- guide.canceled.connect(guide.queue_free)
- add_child(guide)
- guide.popup_centered()
+ aim_drawer.hide()
+ guide_was_paused=paused
+ paused=true
+ guide_cover.show()
 
 func request_menu():
  menu_requested.emit()
@@ -654,6 +754,10 @@ func next_stage():
 
 func restart(_unused: bool):
  debrief.hide()
+ result_cover.hide()
+ aim_drawer.hide()
+ guide_cover.hide()
+ pointer_scrolling=false
  radio_card.hide()
  radio_cool=0.0
  radio_time=0.0
@@ -1300,10 +1404,11 @@ func _process(delta: float):
     else: save_progress()
   if result!="": show_debrief()
  hud_timer+=delta
- if hud_timer>=0.10:
+ var hud_due: bool=hud_timer>=0.10
+ if hud_due:
   update_hud()
   hud_timer=0.0
- queue_redraw()
+ if active() or hud_due or not sinking.is_empty(): queue_redraw()
 
 func update_hud():
  refresh_orders()
@@ -1342,14 +1447,17 @@ func update_hud():
   for order in orders:
    if order.kind==i: n+=1
   if not orders.is_empty() and orders[0].kind==i: progress=100.0*(1.0-orders[0].left/orders[0].total)
-  unit_buttons[index].text=DATA[i].name+"\n"+("$%d  +%d"%[DATA[i].cost,n] if stage>=UNLOCK[i] else "STAGE %d"%UNLOCK[i])
-  if hacked_mode: unit_buttons[index].text=DATA[i].name+"\nFREE • INSTANT"
+  var price: String="$%d%s"%[DATA[i].cost,"  +%d"%n if n else ""]
+  if hacked_mode: price="FREE · INSTANT"
+  elif stage<UNLOCK[i]: price="STAGE %d"%UNLOCK[i]
+  elif cash<DATA[i].cost: price="NEED $%d"%DATA[i].cost
+  UI.touch_text(unit_buttons[index],DATA[i].name+"\n"+price,14)
   unit_buttons[index].disabled=not can_deploy(i)
   progress_bars[index].value=progress
  for k in range(DEFENSES.size()):
   var d: Dictionary=DEFENSES[k]
   var cost_label: String="FREE" if hacked_mode else ("STAGE %d"%d.stage if stage<d.stage else "$%d"%defense_price(k))
-  defense_buttons[k].text="%s\n%d/%d  %s"%[d.name,defense_counts[k],d.cap,cost_label]
+  UI.touch_text(defense_buttons[k],"%s\n%d/%d  %s"%[d.name,defense_counts[k],d.cap,cost_label],14)
   defense_buttons[k].disabled=not can_build_defense(k)
  for i in range(6):
   upgrade_buttons[i].text=UPGRADE_NAMES[i]+"\nLv %d  %s"%[lv[i],"MAX" if lv[i]>=5 else "$%d"%up_cost(i)]
@@ -1358,22 +1466,24 @@ func update_hud():
  turret_button.text="Artillery %d/%d\n$%d"%[turrets,1+lv[5],turret_cost()]
  if hacked_mode: turret_button.text="Artillery %d/%d\nFREE"%[turrets,1+lv[5]]
  turret_button.disabled=not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost())
- artillery_button.text=("Fire ON" if artillery_on else "Fire OFF")+" %d°"%int(artillery_angle)
+ UI.touch_text(artillery_button,"FIRE: ON" if artillery_on else "FIRE: OFF")
+ aim_note.text="ARTILLERY   %d°"%int(artillery_angle)
+ UI.touch_text(aim_toggle,"Aim %d°\n%s"%[int(artillery_angle),"FIRE ON" if artillery_on else "FIRE OFF"])
  next_button.text="Stages" if result=="Victory" and not hacked_mode else "Restart"
  pause_button.text="Resume" if paused else "Pause"
  speed_button.text="%dx"%int(speed)
  difficulty_button.text="Menu"
  var skill_names=["Full barrage","Supply drop","Emergency repair","Rapid build"]
- skill_button.text=skill_names[commander%4]+("  %ds"%ceili(skill_cd) if skill_cd>0 else "  READY")
+ UI.touch_text(skill_button,skill_names[commander%4]+("  %ds"%ceili(skill_cd) if skill_cd>0 else "  READY"))
  skill_button.disabled=not active() or skill_cd>0.0
 
 func _unhandled_input(event: InputEvent):
  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-  request_menu()
+  if guide_cover.visible: close_guide()
+  elif aim_drawer.visible: aim_drawer.hide()
+  else: request_menu()
   return
- if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0 and event.position.y>64 and event.position.y<420:
-  scroll_slider.value-=event.relative.x
- elif event is InputEventKey and event.pressed and not event.echo:
+ if event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_LEFT: scroll_slider.value-=90
   elif event.keycode==KEY_RIGHT: scroll_slider.value+=90
   elif event.keycode==KEY_UP: change_angle(5)
@@ -1522,7 +1632,7 @@ func _draw():
   draw_rect(Rect2(0,250,W,82),Color(.81,.90,.89,.15))
  if weather==3:
   draw_rect(Rect2(0,64,W,390),Color(0.14,0.17,0.21,0.36))
-  for i in range(55):
+  for i in range(26 if low_power else 55):
    var rx=fposmod(i*91.0+elapsed*85,W)
    var ry=64+fposmod(i*71.0+elapsed*180,350)
    draw_line(Vector2(rx,ry),Vector2(rx-7,ry+20),Color(0.8,0.87,1.0,0.25),1)
@@ -1665,31 +1775,31 @@ func _draw():
    draw_circle(e.p,e.size*f*0.6,Color(1.0,0.43,0.08,f))
  draw_set_transform(Vector2.ZERO)
  # Tactical overview, fixed to screen, independent of battlefield scrolling.
- draw_rect(Rect2(0,408,W,46),Color(.025,.075,.115,.90))
- draw_rect(Rect2(100,410,950,10),Color("243e4e"))
+ draw_rect(Rect2(0,400,W,60),Color(.025,.075,.115,.90))
+ draw_rect(Rect2(121,400,910,9),Color("243e4e"))
  if mission==OBJ.CONVOY:
-  draw_rect(Rect2(100+OBJ.CONVOY_EXIT/FIELD*950,410,3,10),Color("a1eda8"))
+  draw_rect(Rect2(121+OBJ.CONVOY_EXIT/FIELD*910,400,3,10),Color("a1eda8"))
  elif mission==OBJ.REPAIR:
-  draw_rect(Rect2(100,410,OBJ.REPAIR_LINE/FIELD*950,10),Color(.86,.55,.23,.42))
+  draw_rect(Rect2(121,400,OBJ.REPAIR_LINE/FIELD*910,10),Color(.86,.55,.23,.42))
  for u in units:
   if not contact_visible(u): continue
   var dot_color: Color=UI.TEAL if u.side==1 else Color("f49c85")
   if u.kind==TRANSPORT: dot_color=Color("9ee79d")
   elif u.side==1 and u.returning: dot_color=UI.GOLD
   if is_submerged(u): dot_color=Color("78ddf5") if u.side==-1 else Color("7aacc6")
-  draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,dot_color)
+  draw_circle(Vector2(121+u.x/FIELD*910,404),2.2,dot_color)
  if harbor_notice_time>0.0:
-  draw_circle(Vector2(106,415),3.0+2.0*sin(elapsed*13.0),Color("f3c066"))
- draw_rect(Rect2(100+camera_x/FIELD*950,410,W/FIELD*950,10),Color.WHITE,false,1)
+  draw_circle(Vector2(126,404),3.0+2.0*sin(elapsed*13.0),Color("f3c066"))
+ draw_rect(Rect2(121+camera_x/FIELD*910,400,W/FIELD*910,10),Color.WHITE,false,1)
 
 func draw_sea():
  # Narrow, screen-space strips keep the water motion inexpensive on phones.
  var shade: Color=Color(.035,.168,.23,.51) if weather!=1 else Color(.015,.061,.13,.66)
  draw_rect(Rect2(0,SEA,W,78),shade)
  draw_line(Vector2(0,SEA+1),Vector2(W,SEA+1),Color(.45,.69,.75,.40),1.2,true)
- for j in range(6):
+ for j in range(3 if low_power else 6):
   var band: float=SEA+8+float(j)*12
-  for i in range(16):
+  for i in range(12 if low_power else 16):
    var wobble: float=sin(i*4.2+j*2.4+elapsed*.71)
    var x: float=fposmod(i*(75+j*3.0)+wobble*21-camera_x*(.23+j*.07)+elapsed*(6+j*2.5),W+54)-48
    var y: float=band+sin(i*1.9+j+elapsed*1.23)*(1.0+j*.23)

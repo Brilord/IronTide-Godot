@@ -70,3 +70,48 @@ static func action(b: Button,featured: bool=false,tactical: bool=false):
 static func progress(node: ProgressBar,accent: Color=TEAL):
  node.add_theme_stylebox_override("background",frame(Color("0a1720"),Color("243c4a"),3))
  node.add_theme_stylebox_override("fill",frame(accent,accent,3))
+
+# Keep text and its click box inside the requested rectangle, even in two-line cards.
+static func touch_box(b: Button, place: Vector2, extent: Vector2):
+ b.clip_text=true
+ b.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ b.custom_minimum_size=extent
+ b.position=place
+ b.size=extent
+
+static func touch_text(b: Button, caption: String, default_size: int=15):
+ if b.text==caption and b.get_meta("fit_width",0)==b.size.x: return
+ b.text=caption
+ b.set_meta("fit_width",b.size.x)
+ var max_width := maxf(b.size.x-15.0,12.0)
+ var font := b.get_theme_font("font")
+ var candidate := default_size
+ while candidate>11:
+  var fits := true
+  for line in caption.split("\n"):
+   if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>max_width:
+    fits=false
+    break
+  if fits: break
+  candidate-=1
+ b.add_theme_font_size_override("font_size",candidate)
+
+static var touch_knob: Texture2D
+
+static func touch_slider(slider: HSlider):
+ var rail := frame(Color("203d50"),Color("42616e"),5)
+ rail.content_margin_top=5
+ rail.content_margin_bottom=5
+ slider.add_theme_stylebox_override("slider",rail)
+ slider.add_theme_stylebox_override("grabber_area",frame(Color("4c95a3"),Color("4c95a3"),5))
+ slider.add_theme_stylebox_override("grabber_area_highlight",frame(Color("72c6ce"),Color("72c6ce"),5))
+ if touch_knob==null:
+  var image := Image.create(24,24,false,Image.FORMAT_RGBA8)
+  for y in range(24):
+   for x in range(24):
+    var radius := Vector2(x-11.5,y-11.5).length()
+    if radius<11.8:
+     image.set_pixel(x,y,Color(.73,.92,.94,clampf(11.8-radius,0,1)))
+  touch_knob=ImageTexture.create_from_image(image)
+ slider.add_theme_icon_override("grabber",touch_knob)
+ slider.add_theme_icon_override("grabber_highlight",touch_knob)
