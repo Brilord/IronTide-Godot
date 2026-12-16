@@ -213,59 +213,73 @@ func _process(delta: float):
 func show_main():
  screen()
  mode="campaign"
- # Artwork remains visible above and between the pinned interface panels.
- var overlay: ColorRect=root.get_child(1) as ColorRect
- overlay.color=Color(.018,.045,.07,.40)
- UI.slab(root,Rect2(34,32,614,582),Color(.035,.093,.137,.94),UI.LINE,11)
- UI.slab(root,Rect2(674,32,444,582),Color(.032,.086,.125,.94),UI.LINE,11)
- UI.slab(root,Rect2(50,48,34,29),Color("264f5d"),UI.TEAL,4)
- label_at("IT",59,44,26,16,UI.WHITE)
- label_at("FLEET COMMAND  /  OPERATIONS DECK",98,45,520,14,UI.GOLD)
- var title_card=label_at("IRON TIDE",49,68,595,67,UI.WHITE)
- title_card.add_theme_constant_override("outline_size",3)
- title_card.add_theme_color_override("font_outline_color",UI.INK)
- label_at("NAVAL STRATEGY  /  CAMPAIGN & FLEET OPERATIONS",54,144,576,14,UI.DIM)
- UI.slab(root,Rect2(49,186,582,54),Color("102837"),Color("2c4b5c"),5)
- label_at("CREDITS",64,188,100,11,UI.DIM)
- label_at(str(credits),64,206,160,20)
- label_at("CAMPAIGN RECORD",253,188,150,11,UI.DIM)
- label_at("STAGE %02d / 100"%highest_unlock(),253,206,168,17,UI.ICE)
- label_at("BEST SURVIVAL",469,188,160,11,UI.DIM)
- label_at("WAVE %02d"%survival_best,469,206,150,17,UI.ICE)
- btn("CAMPAIGN",49,257,283,66,show_difficulty,true)
- btn("ENDLESS SURVIVAL",348,257,283,66,launch_survival)
- btn("COMMANDERS",49,335,184,62,show_commanders)
- btn("SHIPYARD",249,335,184,62,show_shipyard)
- btn("RESEARCH LAB",449,335,182,62,show_research)
- btn("DORMITORY",49,409,184,62,show_dorm)
- btn("MISSIONS",249,409,184,62,show_missions)
- btn("HOW TO PLAY",449,409,182,62,show_help)
- btn("SETTINGS",49,483,184,58,show_audio)
- btn("SAVE BACKUP",249,483,184,58,show_backup)
- btn("EXIT",449,483,182,58,quit_game)
- label_at("v1.4  •  MOBILE CONTROLS",54,560,574,15,UI.DIM)
- label_at("ACTIVE OFFICER",694,44,300,16,UI.GOLD)
- var frame: Panel=UI.slab(root,Rect2(691,85,410,391),UI.INK,UI.LINE,8)
+ var scrim: ColorRect=root.get_child(1) as ColorRect
+ scrim.color=Color(.014,.035,.06,.53)
+ UI.slab(root,Rect2(32,28,662,592),Color(.029,.070,.102,.90),Color("304754"),10)
+ label_at("F L E E T   C O M M A N D",61,67,575,16,UI.GOLD)
+ label_at("IRON TIDE",55,96,599,86,UI.WHITE)
+ label_at("NAVAL OPERATIONS",62,202,575,18,UI.DIM)
+ label_at("Build your fleet. Hold the line.",62,238,575,23,UI.ICE)
+ btn("PLAY",60,318,604,92,show_play,true)
+ btn("FLEET",60,425,296,75,show_fleet_hub)
+ btn("MORE",368,425,296,75,show_system_hub)
+ label_at("STAGE %02d    /    %d CREDITS    /    BEST WAVE %02d"%[highest_unlock(),credits,survival_best],63,537,581,17,UI.DIM)
+ label_at("VERSION 1.5   ·   COMMAND INTERFACE",63,571,581,13,UI.DIM)
+ var frame: Panel=UI.slab(root,Rect2(719,28,401,592),UI.INK,Color("304754"),10)
  var crop=Control.new()
  crop.position=Vector2(1,1)
- crop.size=Vector2(408,389)
+ crop.size=Vector2(399,590)
  crop.clip_contents=true
  crop.mouse_filter=Control.MOUSE_FILTER_IGNORE
  frame.add_child(crop)
  officer_card=crop
  lobby_portrait=TextureRect.new()
  lobby_portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE
- lobby_portrait.position=Vector2(-2,-5)
- lobby_portrait.size=Vector2(412,401)
  lobby_portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  lobby_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
  lobby_portrait.texture=officer_portrait(commander)
  crop.add_child(lobby_portrait)
- var band=UI.slab(root,Rect2(691,426,410,107),Color(.035,.091,.133,.96),UI.LINE,5)
- UI.label(band,EXP.OFFICERS[commander],Rect2(15,8,380,28),27,UI.WHITE)
- UI.label(band,ROLES[commander%4].to_upper(),Rect2(16,48,376,19),14,UI.GOLD)
- UI.label(band,ABILITIES[commander%4],Rect2(16,74,376,19),14,UI.DIM)
- btn("HACKED MODE  /  SANDBOX",691,544,410,58,show_sandbox)
+ lobby_portrait.position=Vector2(-2,-5)
+ lobby_portrait.size=Vector2(403,600)
+ var band=UI.slab(frame,Rect2(15,466,371,110),Color(.027,.067,.095,.97),UI.LINE,6)
+ UI.label(band,"ACTIVE OFFICER",Rect2(14,8,339,20),12,UI.GOLD)
+ UI.label(band,EXP.OFFICERS[commander],Rect2(14,28,339,34),28,UI.WHITE)
+ UI.label(band,ROLES[commander%4].to_upper(),Rect2(14,75,339,19),14,UI.DIM)
+
+func hub(title: String,subtitle: String):
+ screen()
+ label_at("IRON TIDE   /   COMMAND",49,32,1045,15,UI.GOLD)
+ label_at(title,46,58,1050,47,UI.WHITE)
+ label_at(subtitle,49,121,1045,21,UI.DIM)
+ btn("COMMAND DECK",48,561,229,60,show_main)
+
+func show_play():
+ hub("OPERATIONS","Choose how you want to play.")
+ btn("CAMPAIGN",48,199,337,242,show_difficulty,true)
+ btn("ENDLESS SURVIVAL",407,199,337,242,launch_survival)
+ btn("PRACTICE  /  HACKED MODE",766,199,337,242,show_sandbox)
+ var preview_art: Array=[preload("res://assets/battleship.png"),preload("res://assets/fighter.png"),preload("res://assets/deep_submarine.png")]
+ for i in range(preview_art.size()):
+  var mark: TextureRect=picture(preview_art[i],130+i*359,218,172,69)
+  mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ label_at("STORY & PROGRESSION",55,455,330,14,UI.DIM)
+ label_at("HOLD AGAINST WAVES",414,455,330,14,UI.DIM)
+ label_at("FREE DEPLOYMENT & DRILLS",773,455,330,14,UI.DIM)
+
+func show_fleet_hub():
+ hub("FLEET","Inspect your ships, choose an officer, or improve your fleet.")
+ btn("SHIPYARD",48,194,516,133,show_shipyard,true)
+ btn("COMMANDERS",588,194,516,133,show_commanders)
+ btn("RESEARCH",48,350,516,133,show_research)
+ btn("DORMITORY",588,350,516,133,show_dorm)
+
+func show_system_hub():
+ hub("MORE","Manage your save, game settings, and mission rewards.")
+ btn("SETTINGS",48,202,335,123,show_audio,true)
+ btn("SAVE BACKUP",408,202,335,123,show_backup)
+ btn("HOW TO PLAY",768,202,335,123,show_help)
+ btn("MISSIONS",48,351,335,123,show_missions)
+ btn("EXIT GAME",408,351,335,123,quit_game)
 
 func toggle_sound():
  muted=not muted
@@ -321,7 +335,7 @@ func set_mix_level(value: float,index: int,label: Label):
 
 func save_audio_back():
  write_save()
- show_main()
+ show_system_hub()
 
 func toggle_audio_here():
  muted=not muted
@@ -383,7 +397,7 @@ func show_backup():
  edit.placeholder_text="Paste an Iron Tide save code here."
  root.add_child(edit)
  var status: Label=label_at("",51,489,1043,17,UI.GOLD)
- btn("BACK",50,565,173,53,show_main)
+ btn("BACK",50,565,173,53,show_system_hub)
  btn("COPY MY SAVE",250,565,240,53,copy_backup.bind(edit,status))
  btn("PASTE",516,565,221,53,paste_backup.bind(edit))
  btn("IMPORT SAVE",761,565,339,53,confirm_backup.bind(edit,status),true)
@@ -428,7 +442,7 @@ func show_difficulty():
   var x: float=48.0+i*355.0
   btn(DIFFICULTIES[i].to_upper()+"\n"+descriptions[i]+"\nStage %02d unlocked"%opened[i],x,170,340,185,choose_difficulty.bind(i),i==difficulty)
  label_at("Each difficulty tracks its own unlocked stages and star ratings.",48,402,1030,22,Color("aab9c8"))
- btn("BACK",48,558,200,58,show_main)
+ btn("BACK",48,558,200,58,show_play)
 
 func choose_difficulty(i: int):
  mode="campaign"
@@ -489,7 +503,7 @@ func commander_screen(from_stages: bool):
   btn(("Unlock at %d"%EXP.unlocked_at(i)) if locked else ("SELECTED" if i==commander else "SELECT"),x,473,250,55,choose_commander.bind(i,from_stages),i==commander).disabled=locked
  btn("PREV",250,558,160,58,roster_page.bind(-1,from_stages)).disabled=officer_page==0
  btn("NEXT",430,558,160,58,roster_page.bind(1,from_stages)).disabled=officer_page==4
- var back: Callable=show_stages if from_stages else show_main
+ var back: Callable=show_stages if from_stages else show_fleet_hub
  btn("BACK",38,558,175,58,back)
 
 func roster_page(d: int, from_stages: bool):
@@ -517,7 +531,7 @@ func show_research():
   var y: float=115+floori(float(i)/3)*135
   var text: String="%s  Lv %d/5\n%s"%[EXP.RESEARCH[i],research[i],"Requires "+EXP.RESEARCH[pre]+" Lv 3" if not allowed else ("MAX" if research[i]>=5 else "%d credits"%cost)]
   btn(text,x,y,344,116,buy_research.bind(i)).disabled=not allowed or research[i]>=5 or credits<cost
- btn("BACK",38,558,175,58,show_main)
+ btn("BACK",38,558,175,58,show_fleet_hub)
 
 func buy_research(i: int):
  var cost: int=100+research[i]*80+i*10
@@ -541,7 +555,7 @@ func show_shipyard():
   var y: float=115+floori(float(slot)/5)*170
   var unlocked_ship: bool=highest_unlock()>=EXP.SHIP_UNLOCK[i]
   btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"Preview · unlock at %d"%EXP.SHIP_UNLOCK[i] if not unlocked_ship else ("Preview · MAX" if ship_levels[i]>=5 else "Preview · %d credits"%cost)],x,y,204,150,show_ship_preview.bind(i))
- btn("BACK",38,558,175,58,show_main)
+ btn("BACK",38,558,175,58,show_fleet_hub)
  btn("FLEET %d/3   ▶"%(yard_page+1),915,558,198,58,toggle_yard_page)
 
 func show_ship_preview(index: int):
@@ -599,7 +613,7 @@ func show_dorm():
  btn("TRAIN  /  60 credits",788,340,300,58,train).disabled=credits<60 or officer_level(commander)>=30
  btn("EQUIP  /  100 credits",474,413,300,58,equip).disabled=credits<100 or int(equipment.get(key,0))>=5
  btn("PERSONAL STORY",788,413,300,58,personal_story).disabled=int(bonds.get(key,0))<10
- btn("BACK",38,558,175,58,show_main)
+ btn("BACK",38,558,175,58,show_fleet_hub)
 
 func gift():
  var k=str(commander)
@@ -642,7 +656,7 @@ func show_missions():
   var received: bool=bool(claimed.get(key,false))
   label_at("Clear %d operations  (%d/%d)  •  Reward %d"%[n,mini(completed,n),n,100+n*5],38,102+i*72,810,22)
   btn("CLAIMED" if received else "CLAIM",850,97+i*72,230,53,claim.bind(n)).disabled=received or completed<n
- btn("BACK",38,558,175,58,show_main)
+ btn("BACK",38,558,175,58,show_system_hub)
 
 func claim(n: int):
  var key: String="wins_"+str(n)
@@ -654,22 +668,31 @@ func claim(n: int):
 
 func show_sandbox():
  screen()
- label_at("HACKED MODE",48,38,1050,48,Color("c8ab6d"))
- var summary=label_at("",50,117,1030,26)
- summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- summary.size=Vector2(1030,95)
- summary.text="All ships unlocked, free and instant to launch. Free upgrades, ready skills, and an invulnerable home base. Wins here never grant campaign rewards."
- label_at("Choose a practice battle:",50,234,1020,24)
- btn("HARBOR  /  01",50,287,325,72,launch_sandbox.bind(1),true)
- btn("AIR & SUB RAID  /  12",400,287,325,72,launch_sandbox.bind(12))
- btn("LATE FLEET  /  40",750,287,325,72,launch_sandbox.bind(40))
- label_at("Practice the new objectives:",50,382,1020,21)
- btn("CONVOY ESCORT",50,416,325,65,launch_drill.bind(2,OBJ.CONVOY))
- btn("NIGHT RAID",400,416,325,65,launch_drill.bind(6,OBJ.NIGHT))
- btn("HARBOR REPAIR",750,416,325,65,launch_drill.bind(7,OBJ.REPAIR))
- btn("BACK",50,530,170,58,show_main)
- btn("FLEET HANDLING DRILL",250,522,403,64,launch_fleet_drill,true)
- btn("FLAGSHIP DRILLS",676,522,399,64,show_boss_drills,true)
+ label_at("PRACTICE",48,38,1050,48,UI.GOLD)
+ label_at("All ships unlocked. No practice battle changes your campaign.",50,119,1030,24,UI.DIM)
+ btn("OPEN BATTLE",50,220,325,218,show_skirmishes,true)
+ btn("OBJECTIVE DRILLS",400,220,325,218,show_objective_drills)
+ btn("FLAGSHIP DRILLS",750,220,325,218,show_boss_drills)
+ btn("BACK",50,548,178,61,show_play)
+
+func show_skirmishes():
+ screen()
+ label_at("OPEN BATTLE",48,38,1050,48,UI.GOLD)
+ label_at("Free builds, instant deployments, and an invulnerable harbor.",50,119,1030,23,UI.DIM)
+ btn("HARBOR",50,239,325,166,launch_sandbox.bind(1),true)
+ btn("AIR & SUB RAID",400,239,325,166,launch_sandbox.bind(12))
+ btn("LATE FLEET",750,239,325,166,launch_sandbox.bind(40))
+ btn("BACK",50,548,178,61,show_sandbox)
+
+func show_objective_drills():
+ screen()
+ label_at("OBJECTIVE DRILLS",48,38,1050,48,UI.GOLD)
+ label_at("Practice a mission or watch a damaged ship return for repairs.",50,119,1030,23,UI.DIM)
+ btn("CONVOY ESCORT",50,201,510,135,launch_drill.bind(2,OBJ.CONVOY),true)
+ btn("NIGHT RAID",586,201,510,135,launch_drill.bind(6,OBJ.NIGHT))
+ btn("HARBOR REPAIR",50,357,510,135,launch_drill.bind(7,OBJ.REPAIR))
+ btn("FLEET HANDLING",586,357,510,135,launch_fleet_drill)
+ btn("BACK",50,548,178,61,show_sandbox)
 
 func show_boss_drills():
  screen()
@@ -895,7 +918,7 @@ func finish_leave():
   else: show_sandbox()
   return
  if mode=="survival":
-  show_main()
+  show_play()
   return
  if mode=="story":
   mode="campaign"
@@ -911,4 +934,4 @@ func show_help():
  var instructions=label_at("1. Select a difficulty and an unlocked operation.\n2. Tap ship buttons to spend resources and queue units.\n3. Upgrade income, production, storage, repairs and base defenses.\n4. Counter surface ships, submarines and aircraft with suitable units.\n5. Use your commander's skill when ready (45-second cooldown).\n6. Follow the briefing: sink the flagship, escort transports, or defend the harbor.\n7. Win to unlock the next stage. Preserve base HP to earn up to three stars.\n\nDrag the battlefield or use the slider to scroll. Pause and 2x speed are available.",38,107,1060,24)
  instructions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  instructions.size=Vector2(1060,420)
- btn("BACK",38,558,175,58,show_main)
+ btn("BACK",38,558,175,58,show_system_hub)

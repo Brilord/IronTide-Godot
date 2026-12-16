@@ -54,7 +54,17 @@ var auto_button: Button
 var repaired_ships=0
 var fleet_drill=false
 var radio_card: Panel
-var fleet_legend: Panel
+var order_cover: ColorRect
+var more_cover: ColorRect
+var order_toggle: Button
+var more_toggle: Button
+var fleet_tab: Button
+var harbor_tab: Button
+var harbor_page_button: Button
+var dock_caption: Label
+var wave_button: Button
+var dock_harbor=false
+var harbor_defenses=false
 var radio_text: Label
 var radio_time=0.0
 var radio_cool=0.0
@@ -136,7 +146,7 @@ const DEFENSES=[
  {"name":"Sub-fortress","stage":10,"cost":420,"cap":1,"mask":0,"reach":0.0,"dmg":0.0,"rate":0.0,"style":0,"icon":"sub_fortress"}]
 const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
 const UNLOCK = EXP.SHIP_UNLOCK
-const FLEET_PAGE_SIZE = 10
+const FLEET_PAGE_SIZE = 6
 const FX_SHELL = 0
 const FX_TORPEDO = 1
 const FX_BOMB = 2
@@ -160,7 +170,7 @@ const DIVE_BOMBER = 15
 const MONITOR = 16
 const TRANSPORT = 17
 const ROSTER_SIZE = 21
-const FLEET_PAGES=3
+const FLEET_PAGES=4
 const ADVANCE=0
 const HOLD=1
 const FALL_BACK=2
@@ -259,14 +269,15 @@ func make_ui():
  fit_ui.call_deferred()
  var field_drag=Control.new()
  field_drag.name="BattlefieldDrag"
- field_drag.position=Vector2(15,144)
- field_drag.size=Vector2(W-30,259)
+ field_drag.position=Vector2(13,78)
+ field_drag.size=Vector2(W-26,325)
  field_drag.mouse_filter=Control.MOUSE_FILTER_STOP
  field_drag.gui_input.connect(battlefield_pointer)
  layer.add_child(field_drag)
  UI.slab(layer,Rect2(0,0,W,76),UI.INK,UI.LINE,0)
  UI.slab(layer,Rect2(12,8,66,60),Color("183445"),UI.TEAL,4)
- hud=UI.label(layer,"",Rect2(90,6,657,25),18,UI.WHITE)
+ hud=UI.label(layer,"",Rect2(90,6,637,25),18,UI.WHITE)
+ hud.clip_text=true
  message=UI.label(layer,"",Rect2(90,31,652,20),14,UI.DIM)
  message.clip_text=true
  home_meter=ProgressBar.new()
@@ -296,26 +307,18 @@ func make_ui():
  comms.add_theme_color_override("font_outline_color",UI.INK)
  radio_button.add_theme_font_size_override("font_size",10)
  radio_button.tooltip_text="Show or hide commander messages"
- difficulty_button = button(layer,Vector2(754,8),Vector2(92,60),"Menu",request_menu)
- skill_button = button(layer,Vector2(12,82),Vector2(158,59),"Skill",use_skill)
+ skill_button=button(layer,Vector2(745,8),Vector2(125,60),"Skill",use_skill)
  UI.action(skill_button,true,true)
- pause_button = button(layer,Vector2(852,8),Vector2(92,60),"Pause",toggle_pause)
- speed_button = button(layer,Vector2(950,8),Vector2(90,60),"1x",toggle_speed)
- next_button = button(layer,Vector2(1046,8),Vector2(94,60),"Restart",next_stage)
- var guide = button(layer,Vector2(177,82),Vector2(120,59),"Fleet guide",show_fleet_guide)
- guide.tooltip_text = "How unit roles and base upgrades work"
- fleet_page_button = button(layer,Vector2(304,82),Vector2(152,59),"",swap_fleet_page)
- if hacked_mode:
-  button(layer,Vector2(463,82),Vector2(146,59),"Enemy wave",sandbox_wave)
- for n in range(3):
-  var order_button: Button=button(layer,Vector2(620+n*132,82),Vector2(124,59),["Advance","Hold","Fall Back"][n],set_order.bind(n))
-  order_button.toggle_mode=true
-  order_button.tooltip_text=["Advance friendly surface combat ships","Hold position and keep firing","Return surface ships toward the harbor and tenders"][n]
-  command_buttons.append(order_button)
- auto_button=button(layer,Vector2(1020,82),Vector2(120,59),"Auto repair",toggle_auto_return)
- auto_button.toggle_mode=true
- auto_button.tooltip_text="Send critically damaged surface ships back for repairs"
- UI.slab(layer,Rect2(0,454,W,194),Color("0c1d2b"),UI.LINE,0)
+ order_toggle=button(layer,Vector2(878,8),Vector2(94,60),"Orders",open_orders)
+ pause_button=button(layer,Vector2(980,8),Vector2(77,60),"Pause",toggle_pause)
+ more_toggle=button(layer,Vector2(1065,8),Vector2(75,60),"More",open_more)
+ UI.slab(layer,Rect2(0,462,W,186),Color("0c1d2b"),UI.LINE,0)
+ fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),"Fleet",set_dock.bind(false))
+ harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true))
+ for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
+ dock_caption=UI.label(layer,"",Rect2(339,480,448,29),15,UI.DIM)
+ fleet_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Next",swap_fleet_page)
+ harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
  scroll_slider.size = Vector2(910,45)
@@ -329,47 +332,106 @@ func make_ui():
  for index in range(ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
   var slot: int=index%FLEET_PAGE_SIZE
-  var b = button(layer,Vector2(12+slot*113,466),Vector2(106,88),"",deploy.bind(i))
+  var b = button(layer,Vector2(12+slot*189,528),Vector2(181,110),"",deploy.bind(i))
   b.tooltip_text = ROLE[i] + " • " + DATA[i].name
   b.icon = textures[DATA[i].art]
   b.expand_icon = true
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
   b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
   b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-  b.add_theme_constant_override("icon_max_width",78)
+  b.add_theme_constant_override("icon_max_width",108)
   b.add_theme_font_size_override("font_size",14)
   unit_buttons.append(b)
   var bar = ProgressBar.new()
-  bar.position = Vector2(14+slot*113,550)
-  bar.size = Vector2(102,5)
+  bar.position = Vector2(16+slot*189,623)
+  bar.size = Vector2(173,4)
   bar.show_percentage = false
   bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
   UI.progress(bar,UI.TEAL)
   layer.add_child(bar)
   progress_bars.append(bar)
  for k in range(DEFENSES.size()):
-  var b=button(layer,Vector2(125+k*113,466),Vector2(106,88),"",build_defense.bind(k))
+  var b=button(layer,Vector2(12+k*189,528),Vector2(181,110),"",build_defense.bind(k))
   b.icon=textures[DEFENSES[k].icon]
   b.expand_icon=true
   b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
   b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
-  b.add_theme_constant_override("icon_max_width",60)
+  b.add_theme_constant_override("icon_max_width",94)
   b.add_theme_font_size_override("font_size",12)
   b.tooltip_text="Fixed harbor defense"
   defense_buttons.append(b)
- fleet_legend=UI.slab(layer,Rect2(690,466,450,88),Color("12293a"),UI.LINE,5)
- UI.label(fleet_legend,"TACTICAL OVERVIEW",Rect2(12,5,306,20),13,UI.GOLD)
- UI.label(fleet_legend,"BLUE   Friendly fleet      RED   Enemy fleet",Rect2(12,30,306,18),13,UI.ICE)
- UI.label(fleet_legend,"CYAN   Sonar contact      GREEN   Convoy",Rect2(12,53,306,18),13,UI.DIM)
- show_fleet_page(0)
  for i in range(6):
-  upgrade_buttons.append(button(layer,Vector2(12+i*142,562),Vector2(135,77),"",upgrade.bind(i)))
- turret_button = button(layer,Vector2(866,562),Vector2(130,77),"",buy_turret)
- aim_toggle=button(layer,Vector2(1004,562),Vector2(136,77),"Artillery aim",toggle_aim)
+  upgrade_buttons.append(button(layer,Vector2(12+i*189,528),Vector2(181,110),"",upgrade.bind(i)))
+ turret_button=button(layer,Vector2(957,528),Vector2(181,110),"",buy_turret)
+ turret_button.icon=textures.turret
+ turret_button.expand_icon=true
+ turret_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ turret_button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+ turret_button.add_theme_constant_override("icon_max_width",91)
+ aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),"Artillery aim",toggle_aim)
  make_aim(layer)
  make_radio(layer)
+ make_orders(layer)
+ make_more(layer)
  make_guide(layer)
  make_debrief(layer)
+ set_dock(false)
+
+func set_dock(show_harbor: bool):
+ dock_harbor=show_harbor
+ if not show_harbor: aim_drawer.hide()
+ refresh_dock()
+
+func swap_harbor_page():
+ harbor_defenses=not harbor_defenses
+ refresh_dock()
+
+func open_orders():
+ if result!="": return
+ aim_drawer.hide()
+ more_cover.hide()
+ order_cover.show()
+
+func open_more():
+ if result!="": return
+ aim_drawer.hide()
+ order_cover.hide()
+ more_cover.show()
+
+func make_orders(layer: CanvasLayer):
+ order_cover=blocker(layer)
+ var card=UI.slab(order_cover,Rect2(146,151,860,350),Color("102733"),UI.TEAL,11)
+ UI.label(card,"FLEET ORDERS",Rect2(26,21,808,45),33,UI.WHITE)
+ UI.label(card,"Set the movement of your surface ships.",Rect2(27,77,808,31),19,UI.DIM)
+ var names=["ADVANCE","HOLD","FALL BACK"]
+ var notes=["Push forward","Stop and keep firing","Return toward port"]
+ for i in range(3):
+  var b=button(card,Vector2(25+i*274,134),Vector2(260,106),names[i],set_order.bind(i))
+  b.toggle_mode=true
+  b.add_theme_font_size_override("font_size",19)
+  command_buttons.append(b)
+  UI.label(card,notes[i],Rect2(27+i*274,248,260,27),16,UI.DIM)
+ button(card,Vector2(611,280),Vector2(222,55),"Close",order_cover.hide)
+
+func make_more(layer: CanvasLayer):
+ more_cover=blocker(layer)
+ var card=UI.slab(more_cover,Rect2(146,114,860,420),Color("102733"),UI.TEAL,11)
+ UI.label(card,"BATTLE MENU",Rect2(26,20,808,44),33,UI.WHITE)
+ UI.label(card,"Battle settings and navigation.",Rect2(28,74,808,28),19,UI.DIM)
+ speed_button=button(card,Vector2(25,123),Vector2(260,87),"Speed 1x",toggle_speed)
+ auto_button=button(card,Vector2(299,123),Vector2(260,87),"Auto repair",toggle_auto_return)
+ auto_button.toggle_mode=true
+ button(card,Vector2(573,123),Vector2(260,87),"Fleet guide",show_fleet_guide)
+ next_button=button(card,Vector2(25,226),Vector2(260,87),"Restart battle",next_stage)
+ difficulty_button=button(card,Vector2(299,226),Vector2(260,87),"Leave battle",request_menu)
+ if hacked_mode:
+  wave_button=button(card,Vector2(573,226),Vector2(260,87),"Enemy wave",practice_wave)
+ button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide)
+
+func practice_wave():
+ if not active(): return
+ sandbox_wave()
+ more_cover.hide()
 
 func _notification(what: int):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -432,7 +494,7 @@ func make_guide(layer: CanvasLayer):
  var copy: Label=UI.label(card,"",Rect2(27,79,778,260),19,UI.WHITE)
  copy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  copy.size=Vector2(778,270)
- copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nTap the Fleet button to cycle through both ship pages and the harbor defenses. Locked ships show their unlock stage.\n\nUse Artillery Aim for the firing switch and angle. Sonar reveals submerged contacts, AA protects against aircraft, and tenders help damaged ships rejoin the fleet. Fleet orders only move your surface ships."
+ copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nFleet is for deploying ships. Tap Next to see more. Harbor holds upgrades, defenses, and artillery aim. Locked units show their unlock stage.\n\nUse Artillery Aim for the firing switch and angle. Sonar reveals submerged contacts, AA protects against aircraft, and tenders help damaged ships rejoin the fleet. Fleet orders only move your surface ships."
  var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide)
  UI.action(close,true,true)
 
@@ -442,17 +504,32 @@ func close_guide():
 
 
 func swap_fleet_page():
+ if dock_harbor:
+  swap_harbor_page()
+  return
  show_fleet_page((fleet_page+1)%FLEET_PAGES)
 
 func show_fleet_page(page: int):
  fleet_page=clampi(page,0,FLEET_PAGES-1)
- fleet_legend.visible=fleet_page==2
- fleet_page_button.text=["Fleet 1/3   ▶","Fleet 2/3   ▶","Harbor 3/3   ▶"][fleet_page]
- for b in defense_buttons: b.visible=fleet_page==2
+ dock_harbor=false
+ refresh_dock()
+
+func refresh_dock():
+ fleet_tab.set_pressed_no_signal(not dock_harbor)
+ harbor_tab.set_pressed_no_signal(dock_harbor)
+ fleet_page_button.visible=not dock_harbor
+ harbor_page_button.visible=dock_harbor
+ aim_toggle.visible=dock_harbor
+ UI.touch_text(fleet_page_button,"%d / %d   Next ▶"%[fleet_page+1,FLEET_PAGES])
+ UI.touch_text(harbor_page_button,("Upgrades" if harbor_defenses else "Defenses")+"  ▶")
+ dock_caption.text=("HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES") if dock_harbor else "DEPLOY FLEET"
+ for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
+ for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
+ turret_button.visible=dock_harbor and harbor_defenses
  for i in range(unit_buttons.size()):
-  var on_page: bool=floori(float(i)/FLEET_PAGE_SIZE)==fleet_page
+  var on_page: bool=not dock_harbor and floori(float(i)/FLEET_PAGE_SIZE)==fleet_page
   unit_buttons[i].visible=on_page
-  progress_bars[i].visible=on_page
+  progress_bars[i].visible=on_page and progress_bars[i].value>0
 
 func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
  var b = Button.new()
@@ -537,6 +614,8 @@ func show_debrief():
  debrief.show()
  aim_drawer.hide()
  guide_cover.hide()
+ order_cover.hide()
+ more_cover.hide()
  if result=="Victory": play_voice("victory")
 
 func max_home() -> float:
@@ -613,10 +692,11 @@ func tick_defenses(dt: float):
   defense_cool[k]=d.rate
 
 func set_order(value: int):
- if not active():
+ if result!="":
   refresh_orders()
   return
  command=clampi(value,ADVANCE,FALL_BACK)
+ order_cover.hide()
  refresh_orders()
  harbor_notice=["Fleet advancing","Fleet holding position","Fleet falling back to the harbor"][command]
  harbor_notice_time=1.6
@@ -624,14 +704,15 @@ func set_order(value: int):
 func refresh_orders():
  for i in range(command_buttons.size()):
   command_buttons[i].set_pressed_no_signal(i==command)
-  command_buttons[i].disabled=not active()
+  command_buttons[i].disabled=result!=""
  auto_button.set_pressed_no_signal(auto_return)
- auto_button.disabled=not active()
- auto_button.text="Auto repair: ON" if auto_return else "Auto repair: OFF"
+ auto_button.disabled=result!=""
+ UI.touch_text(auto_button,"Auto repair: ON" if auto_return else "Auto repair: OFF",17)
+ UI.touch_text(order_toggle,["Orders","Orders\nHold","Orders\nFall back"][command],14)
  auto_button.add_theme_font_size_override("font_size",13)
 
 func toggle_auto_return():
- if not active():
+ if result!="":
   refresh_orders()
   return
  auto_return=not auto_return
@@ -714,6 +795,8 @@ func change_angle(amount: float):
  artillery_angle=clampf(artillery_angle+amount,10.0,70.0)
 func show_fleet_guide():
  aim_drawer.hide()
+ more_cover.hide()
+ order_cover.hide()
  guide_was_paused=paused
  paused=true
  guide_cover.show()
@@ -753,6 +836,10 @@ func next_stage():
   restart(false)
 
 func restart(_unused: bool):
+ order_cover.hide()
+ more_cover.hide()
+ harbor_defenses=false
+ show_fleet_page(0)
  debrief.hide()
  result_cover.hide()
  aim_drawer.hide()
@@ -1454,6 +1541,7 @@ func update_hud():
   UI.touch_text(unit_buttons[index],DATA[i].name+"\n"+price,14)
   unit_buttons[index].disabled=not can_deploy(i)
   progress_bars[index].value=progress
+  progress_bars[index].visible=unit_buttons[index].visible and progress>0
  for k in range(DEFENSES.size()):
   var d: Dictionary=DEFENSES[k]
   var cost_label: String="FREE" if hacked_mode else ("STAGE %d"%d.stage if stage<d.stage else "$%d"%defense_price(k))
@@ -1469,18 +1557,22 @@ func update_hud():
  UI.touch_text(artillery_button,"FIRE: ON" if artillery_on else "FIRE: OFF")
  aim_note.text="ARTILLERY   %d°"%int(artillery_angle)
  UI.touch_text(aim_toggle,"Aim %d°\n%s"%[int(artillery_angle),"FIRE ON" if artillery_on else "FIRE OFF"])
- next_button.text="Stages" if result=="Victory" and not hacked_mode else "Restart"
- pause_button.text="Resume" if paused else "Pause"
- speed_button.text="%dx"%int(speed)
- difficulty_button.text="Menu"
+ UI.touch_text(next_button,"Stages" if result=="Victory" and not hacked_mode else "Restart battle",17)
+ UI.touch_text(pause_button,"Resume" if paused else "Pause")
+ UI.touch_text(speed_button,"Speed %dx"%int(speed),17)
+ if is_instance_valid(wave_button): wave_button.disabled=not active()
  var skill_names=["Full barrage","Supply drop","Emergency repair","Rapid build"]
- UI.touch_text(skill_button,skill_names[commander%4]+("  %ds"%ceili(skill_cd) if skill_cd>0 else "  READY"))
+ skill_button.tooltip_text=skill_names[commander%4]
+ UI.touch_text(skill_button,("Skill  %ds"%ceili(skill_cd)) if skill_cd>0 else "Skill ready")
  skill_button.disabled=not active() or skill_cd>0.0
 
 func _unhandled_input(event: InputEvent):
  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
   if guide_cover.visible: close_guide()
   elif aim_drawer.visible: aim_drawer.hide()
+  elif order_cover.visible: order_cover.hide()
+  elif more_cover.visible: more_cover.hide()
+  elif result=="": open_more()
   else: request_menu()
   return
  if event is InputEventKey and event.pressed and not event.echo:
@@ -1490,11 +1582,14 @@ func _unhandled_input(event: InputEvent):
   elif event.keycode==KEY_DOWN: change_angle(-5)
   elif event.keycode==KEY_SPACE: toggle_artillery()
   elif event.keycode==KEY_TAB: swap_fleet_page()
-  elif event.keycode>=KEY_1 and event.keycode<=KEY_9:
-   var slot: int=event.keycode-KEY_1 + fleet_page*FLEET_PAGE_SIZE
-   if slot<ROSTER_SIZE: deploy(DEPLOY_IDS[slot])
-   elif fleet_page==2 and slot-21 in range(DEFENSES.size()): build_defense(slot-21)
-  elif event.keycode==KEY_0 and fleet_page!=2: deploy(DEPLOY_IDS[9+fleet_page*FLEET_PAGE_SIZE])
+  elif event.keycode>=KEY_1 and event.keycode<=KEY_6:
+   var ordinal: int=event.keycode-KEY_1
+   if not dock_harbor:
+    var index: int=ordinal+fleet_page*FLEET_PAGE_SIZE
+    if index<ROSTER_SIZE: deploy(DEPLOY_IDS[index])
+   elif not harbor_defenses: upgrade(ordinal)
+   elif ordinal<DEFENSES.size(): build_defense(ordinal)
+   else: buy_turret()
 
 func init_audio():
  AUDIO.set_mix(mix)
