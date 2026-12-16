@@ -18,11 +18,19 @@ func place(node: Control) -> Rect2:
  var transform: Transform2D=node.get_global_transform_with_canvas()
  return Rect2(transform*Vector2.ZERO,transform*node.size-transform*Vector2.ZERO)
 
+func visible_place(node: Control) -> Rect2:
+ var bounds: Rect2=place(node)
+ var parent: Node=node.get_parent()
+ while parent is Control:
+  if parent.clip_contents: bounds=bounds.intersection(place(parent))
+  parent=parent.get_parent()
+ return bounds
+
 func collect(parent: Node) -> Array[Button]:
  var out: Array[Button]=[]
  for node in parent.get_children():
   if node is Control and not node.is_visible_in_tree(): continue
-  if node is Button: out.append(node)
+  if node is Button and visible_place(node).size.x>=60: out.append(node)
   out.append_array(collect(node))
  return out
 
@@ -31,19 +39,20 @@ func audit(screen: Node, name: String):
  screens+=1
  for i in range(buttons.size()):
   var a: Button=buttons[i]
-  var ra: Rect2=place(a)
+  var ra: Rect2=visible_place(a)
   check(ra.size.y>=45 and ra.size.x>=60,"%s: %s is too small (%s)"%[name,a.text,str(ra)])
   check(Rect2(Vector2.ZERO,Vector2(1152,648)).grow(1).encloses(ra),"%s: %s outside the screen: %s"%[name,a.text,str(ra)])
   for j in range(i):
    var b: Button=buttons[j]
-   var intersection: Rect2=ra.intersection(place(b))
+   var intersection: Rect2=ra.intersection(visible_place(b))
    check(intersection.size.x<=1 or intersection.size.y<=1,"%s: %s overlaps %s by %s"%[name,a.text,b.text,str(intersection)])
   if not a.disabled:
    var hover=InputEventMouseMotion.new()
    hover.position=ra.get_center()
    hover.global_position=hover.position
    root.push_input(hover,true)
-   check(root.gui_get_hovered_control()==a,"%s: %s is covered by another control"%[name,a.text])
+   var hit: Control=a if a.mouse_filter!=Control.MOUSE_FILTER_IGNORE else a.get_parent().get_parent()
+   check(root.gui_get_hovered_control()==hit,"%s: %s is covered by another control"%[name,a.text])
   checks+=1
 
 func find(parent: Node,label: String) -> Button:
@@ -71,20 +80,44 @@ func drag_to(from: Vector2,to: Vector2):
  event.relative=to-from
  root.push_input(event,true)
 
+func finger(point: Vector2,pressed: bool):
+ var touch=InputEventScreenTouch.new()
+ touch.index=0
+ touch.pressed=pressed
+ touch.position=root.get_screen_transform()*point
+ Input.parse_input_event(touch)
+ await process_frame
+
 func tap(b: Button):
  if b==null: return
- var pt: Vector2=place(b).get_center()
+ var pt: Vector2=visible_place(b).get_center()
  if emulate_finger:
-  for pressed in [true,false]:
-   var touch=InputEventScreenTouch.new()
-   touch.index=0
-   touch.pressed=pressed
-   touch.position=root.get_screen_transform()*pt
-   Input.parse_input_event(touch)
-   await process_frame
+  await finger(pt,true)
+  await finger(pt,false)
  else:
   click(pt,true)
   click(pt,false)
+ await process_frame
+
+func swipe(from: Vector2,to: Vector2):
+ if emulate_finger:
+  await finger(from,true)
+  var origin:=from
+  var transform:=root.get_screen_transform()
+  for step in range(1,5):
+   var point:=from.lerp(to,step/4.0)
+   var drag=InputEventScreenDrag.new()
+   drag.index=0
+   drag.position=transform*point
+   drag.relative=drag.position-transform*origin
+   Input.parse_input_event(drag)
+   await process_frame
+   origin=point
+  await finger(to,false)
+ else:
+  click(from,true)
+  drag_to(from,to)
+  click(to,false)
  await process_frame
 
 func run():
@@ -124,7 +157,7 @@ func run():
  check(is_instance_valid(learn) and learn.training,"Learn to Play launches")
  learn.set_process(false)
  audit(learn.ui_layer,"Learn patrol")
- check(not learn.unit_buttons[2].visible and learn.unit_buttons[0].visible and not learn.fleet_page_button.visible,"lesson starts with one ship card")
+ check(not learn.unit_buttons[2].visible and learn.unit_buttons[0].visible and not learn.fleet_rail.visible,"lesson starts with one ship card")
  await tap(learn.unit_buttons[0])
  check(learn.training_step==1 and learn.orders[0].kind==0,"lesson Patrol tap")
  await tap(learn.harbor_tab)
@@ -194,20 +227,27 @@ func run():
  var count: int=battle.units.size()
  await tap(battle.unit_buttons[0])
  check(battle.units.size()==count+1,"fleet card deploys exactly one unit")
- await tap(battle.fleet_page_button)
- check(battle.group_cover.visible,"ship-group picker")
- audit(battle.group_cover,"Ship groups")
- await tap(find(battle.group_cover,"Scouts & air cover"))
- check(battle.fleet_page==1 and not battle.group_cover.visible,"fleet group 2")
- audit(battle.ui_layer,"Battle fleet 2")
- await tap(battle.fleet_page_button)
- await tap(find(battle.group_cover,"Support & bombers"))
- check(battle.fleet_page==2,"fleet group 3")
- audit(battle.ui_layer,"Battle fleet 3")
- await tap(battle.fleet_page_button)
- await tap(find(battle.group_cover,"Fast strike"))
- check(battle.fleet_page==3 and battle.unit_buttons[-1].visible,"fleet group 4")
- audit(battle.ui_layer,"Battle fleet 4")
+ var starting_count: int=battle.units.size()
+ var start_queue: int=battle.orders.size()
+ for k in range(4):
+  var last_offset: float=battle.fleet_offset
+  await swipe(Vector2(1070,575),Vector2(110,575))
+  check(battle.fleet_offset>last_offset,"swipe %d reveals more ships"%k)
+  check(battle.units.size()==starting_count and battle.orders.size()==start_queue,"swiping does not deploy")
+  check(battle.camera_x==0.0,"fleet swipe does not pan the battle")
+  audit(battle.ui_layer,"Fleet scrolled %d"%k)
+ check(is_equal_approx(battle.fleet_offset,battle.fleet_max_offset()),"swipes reach the end")
+ await tap(battle.unit_buttons[-1])
+ check(battle.units.size()==starting_count+1 and battle.units[-1].kind==battle.TORPEDO_BOMBER,"tap deploys the last ship")
+ var edge_offset: float=battle.fleet_offset
+ await swipe(Vector2(220,575),Vector2(645,575))
+ check(battle.fleet_offset<edge_offset and battle.units.size()==starting_count+1,"reverse swipe scrolls back without deploying")
+ var prior_offset: float=battle.fleet_offset
+ await tap(battle.harbor_tab)
+ await tap(battle.fleet_tab)
+ check(is_equal_approx(prior_offset,battle.fleet_offset),"returning from Harbor retains position")
+ await swipe(Vector2(780,585),Vector2(780,420))
+ check(battle.units.size()==starting_count+1 and battle.camera_x==0.0,"vertical drag cannot deploy or pan")
  await tap(battle.harbor_tab)
  audit(battle.ui_layer,"Harbor upgrades")
  check(battle.upgrade_buttons[0].visible and not battle.unit_buttons[-1].visible,"Harbor takes over the same deck")
@@ -240,9 +280,9 @@ func run():
  await tap(find(battle.more_cover,"Fleet guide"))
  check(battle.guide_cover.visible and battle.paused,"guide modal pauses")
  audit(battle.guide_cover,"Guide")
- var page: int=battle.fleet_page
+ var page: float=battle.fleet_offset
  await tap(battle.fleet_tab)
- check(battle.fleet_page==page and battle.dock_harbor,"modal blocks taps behind it")
+ check(battle.fleet_offset==page and battle.dock_harbor,"modal blocks taps behind it")
  await tap(find(battle.guide_cover,"BACK TO BATTLE"))
  check(not battle.guide_cover.visible and not battle.paused,"guide restores battle")
  var y: float=280
@@ -264,6 +304,6 @@ func run():
  check(battle.debrief.visible and battle.result_cover.visible,"debrief appears")
  audit(battle.result_cover,"Debrief")
  await tap(find(battle.debrief,"REPLAY"))
- check(not battle.debrief.visible and battle.result=="","replay tap")
+ check(not battle.debrief.visible and battle.result=="" and battle.fleet_offset==0.0,"replay resets the fleet row")
  print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")
  quit(1 if failures else 0)

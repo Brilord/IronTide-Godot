@@ -56,7 +56,6 @@ var fleet_drill=false
 var radio_card: Panel
 var order_cover: ColorRect
 var more_cover: ColorRect
-var group_cover: ColorRect
 var training=false
 var training_step=0
 var training_last_style=-1
@@ -64,7 +63,6 @@ var next_unit_id=0
 var training_banner: Panel
 var training_title: Label
 var training_hint: Label
-const FLEET_GROUPS=["Surface ships","Scouts & air cover","Support & bombers","Fast strike"]
 var order_toggle: Button
 var more_toggle: Button
 var fleet_tab: Button
@@ -155,7 +153,6 @@ const DEFENSES=[
  {"name":"Sub-fortress","stage":10,"cost":420,"cap":1,"mask":0,"reach":0.0,"dmg":0.0,"rate":0.0,"style":0,"icon":"sub_fortress"}]
 const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
 const UNLOCK = EXP.SHIP_UNLOCK
-const FLEET_PAGE_SIZE = 6
 const FX_SHELL = 0
 const FX_TORPEDO = 1
 const FX_BOMB = 2
@@ -179,7 +176,6 @@ const DIVE_BOMBER = 15
 const MONITOR = 16
 const TRANSPORT = 17
 const ROSTER_SIZE = 21
-const FLEET_PAGES=4
 const ADVANCE=0
 const HOLD=1
 const FALL_BACK=2
@@ -205,8 +201,20 @@ const MAX_PROJECTILES = 520
 const MAX_DRAW_IMPACTS = 140
 const SHOT_SPEED = [610.0,420.0,520.0,1180.0,960.0,470.0,1760.0,1.0,1.0,385.0,660.0]
 const SUPPORT_KIND = 12
-var fleet_page = 0
-var fleet_page_button: Button
+const FLEET_WINDOW := Rect2(12,528,1128,100)
+const SHIP_CARD := Vector2(184,100)
+const SHIP_PITCH := 194.0
+const FLEET_RAIL := Rect2(12,635,1128,5)
+var fleet_window: Control
+var fleet_strip: Control
+var fleet_thumb: Panel
+var fleet_rail: Panel
+var fleet_offset := 0.0
+var fleet_press := false
+var fleet_drag := false
+var fleet_origin := Vector2.ZERO
+var fleet_start := 0.0
+var fleet_pressed_card := -1
 var textures: Dictionary = {}
 var units: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
@@ -325,8 +333,7 @@ func make_ui():
  fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),"Fleet",set_dock.bind(false))
  harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true))
  for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
- dock_caption=UI.label(layer,"",Rect2(339,480,448,29),15,UI.DIM)
- fleet_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Ship groups",open_groups)
+ dock_caption=UI.label(layer,"",Rect2(339,480,630,29),15,UI.DIM)
  harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
@@ -342,11 +349,23 @@ func make_ui():
   home_button.hide()
   enemy_button.hide()
   scroll_slider.hide()
+ fleet_window=Control.new()
+ fleet_window.position=FLEET_WINDOW.position
+ fleet_window.size=FLEET_WINDOW.size
+ fleet_window.clip_contents=true
+ fleet_window.mouse_filter=Control.MOUSE_FILTER_STOP
+ layer.add_child(fleet_window)
+ fleet_strip=Control.new()
+ fleet_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ fleet_window.add_child(fleet_strip)
+ fleet_rail=UI.slab(layer,FLEET_RAIL,Color("182f3f"),UI.LINE,2)
+ fleet_thumb=UI.slab(fleet_rail,Rect2(0,0,190,FLEET_RAIL.size.y),UI.TEAL,UI.TEAL,2)
  for index in range(ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
-  var slot: int=index%FLEET_PAGE_SIZE
-  var b = button(layer,Vector2(12+slot*189,528),Vector2(181,110),"",deploy.bind(i))
-  b.tooltip_text = ROLE[i] + " • " + DATA[i].name
+  var x: float=0.0 if training else index*SHIP_PITCH
+  var b = button(fleet_strip,Vector2(x,0),SHIP_CARD,"",deploy.bind(i))
+  # The strip resolves taps after the gesture, not the button under the finger.
+  b.mouse_filter=Control.MOUSE_FILTER_IGNORE
   b.icon = textures[DATA[i].art]
   b.expand_icon = true
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -356,12 +375,12 @@ func make_ui():
   b.add_theme_font_size_override("font_size",14)
   unit_buttons.append(b)
   var bar = ProgressBar.new()
-  bar.position = Vector2(16+slot*189,623)
-  bar.size = Vector2(173,4)
+  bar.position = Vector2(x+5,92)
+  bar.size = Vector2(SHIP_CARD.x-10,4)
   bar.show_percentage = false
   bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
   UI.progress(bar,UI.TEAL)
-  layer.add_child(bar)
+  fleet_strip.add_child(bar)
   progress_bars.append(bar)
  for k in range(DEFENSES.size()):
   var b=button(layer,Vector2(12+k*189,528),Vector2(181,110),"",build_defense.bind(k))
@@ -386,7 +405,6 @@ func make_ui():
  make_radio(layer)
  make_orders(layer)
  make_more(layer)
- make_groups(layer)
  if training: make_training_hints(layer)
  make_guide(layer)
  make_debrief(layer)
@@ -401,25 +419,6 @@ func set_dock(show_harbor: bool):
 func swap_harbor_page():
  harbor_defenses=not harbor_defenses
  refresh_dock()
-
-func open_groups():
- if training or dock_harbor or result!="": return
- aim_drawer.hide()
- group_cover.show()
-
-func make_groups(layer: CanvasLayer):
- group_cover=blocker(layer)
- var card=UI.slab(group_cover,Rect2(143,111,866,426),Color("102733"),UI.TEAL,11)
- UI.label(card,"CHOOSE SHIPS",Rect2(27,18,800,48),33,UI.WHITE)
- UI.label(card,"Jump to a group, then tap a ship to send it out.",Rect2(29,74,805,32),18,UI.DIM)
- for i in range(FLEET_GROUPS.size()):
-  var b: Button=button(card,Vector2(26+(i%2)*414,128+floori(float(i)/2)*103),Vector2(398,86),FLEET_GROUPS[i],choose_group.bind(i))
-  b.add_theme_font_size_override("font_size",19)
- button(card,Vector2(614,355),Vector2(222,57),"Close",group_cover.hide)
-
-func choose_group(index: int):
- group_cover.hide()
- show_fleet_page(index)
 
 func make_training_hints(layer: CanvasLayer):
  training_banner=UI.slab(layer,Rect2(14,88,1125,101),Color(.025,.084,.114,.95),UI.GOLD,8)
@@ -528,6 +527,7 @@ func practice_wave():
 func _notification(what: int):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
   pointer_scrolling=false
+  fleet_press=false
   if OS.has_feature("mobile") and is_instance_valid(hud) and active():
    paused=true
    update_hud()
@@ -596,33 +596,79 @@ func close_guide():
  guide_cover.hide()
 
 
-func swap_fleet_page():
- if training: return
- if dock_harbor:
-  swap_harbor_page()
-  return
- show_fleet_page((fleet_page+1)%FLEET_PAGES)
+func fleet_extent() -> float:
+ return (ROSTER_SIZE-1)*SHIP_PITCH+SHIP_CARD.x
 
-func show_fleet_page(page: int):
- fleet_page=clampi(page,0,FLEET_PAGES-1)
- dock_harbor=false
- refresh_dock()
+func fleet_max_offset() -> float:
+ return 0.0 if training else maxf(0.0,fleet_extent()-FLEET_WINDOW.size.x)
+
+func scroll_fleet(offset: float):
+ fleet_offset=clampf(offset,0.0,fleet_max_offset())
+ fleet_strip.position.x=-fleet_offset
+ var ratio: float=FLEET_WINDOW.size.x/fleet_extent()
+ fleet_thumb.size.x=maxf(80.0,FLEET_RAIL.size.x*ratio)
+ fleet_thumb.position.x=(FLEET_RAIL.size.x-fleet_thumb.size.x)*fleet_offset/maxf(1.0,fleet_max_offset())
+
+func fleet_card_at(local: Vector2) -> int:
+ if not Rect2(Vector2.ZERO,FLEET_WINDOW.size).has_point(local): return -1
+ for i in range(unit_buttons.size()):
+  var b: Button=unit_buttons[i]
+  if b.visible and b.get_rect().has_point(local-fleet_strip.position): return i
+ return -1
+
+func fleet_accepts_pointer() -> bool:
+ return fleet_window.visible and result=="" and not guide_cover.visible and not more_cover.visible and not order_cover.visible and not aim_drawer.visible
+
+func _input(event: InputEvent):
+ if not is_instance_valid(fleet_window): return
+ # Android's emulated mouse stream uses the same safe-area mapping as desktop.
+ if event is InputEventMouseButton:
+  var local: Vector2=fleet_window.get_global_transform_with_canvas().affine_inverse()*event.position
+  if event.button_index==MOUSE_BUTTON_LEFT:
+   if event.pressed and fleet_accepts_pointer() and Rect2(Vector2.ZERO,FLEET_WINDOW.size).has_point(local):
+    fleet_press=true
+    fleet_drag=false
+    fleet_origin=local
+    fleet_start=fleet_offset
+    fleet_pressed_card=fleet_card_at(local)
+    get_viewport().set_input_as_handled()
+   elif not event.pressed and fleet_press:
+    fleet_press=false
+    get_viewport().set_input_as_handled()
+    if not fleet_drag and local.distance_to(fleet_origin)<12.0 and fleet_accepts_pointer():
+     var card: int=fleet_card_at(local)
+     if card>=0 and card==fleet_pressed_card and not unit_buttons[card].disabled:
+      unit_buttons[card].pressed.emit()
+  elif event.pressed and not training and event.button_index in [MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+   if fleet_accepts_pointer() and Rect2(Vector2.ZERO,FLEET_WINDOW.size).has_point(local):
+    var direction: float=-1.0 if event.button_index in [MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_UP] else 1.0
+    scroll_fleet(fleet_offset+direction*SHIP_PITCH)
+    get_viewport().set_input_as_handled()
+ elif event is InputEventMouseMotion and fleet_press:
+  if (event.button_mask&MOUSE_BUTTON_MASK_LEFT)==0:
+   fleet_press=false
+   return
+  var local: Vector2=fleet_window.get_global_transform_with_canvas().affine_inverse()*event.position
+  var delta: Vector2=local-fleet_origin
+  if delta.length()>=12.0: fleet_drag=true
+  if fleet_drag and fleet_accepts_pointer(): scroll_fleet(fleet_start-delta.x)
+  get_viewport().set_input_as_handled()
 
 func refresh_dock():
  fleet_tab.set_pressed_no_signal(not dock_harbor)
  harbor_tab.set_pressed_no_signal(dock_harbor)
- fleet_page_button.visible=not dock_harbor and not training
+ fleet_window.visible=not dock_harbor
+ fleet_rail.visible=not dock_harbor and not training
  harbor_page_button.visible=dock_harbor and not training
  aim_toggle.visible=dock_harbor and not training
- UI.touch_text(fleet_page_button,"Ship groups  ▾")
  UI.touch_text(harbor_page_button,("Upgrades" if harbor_defenses else "Defenses")+"  ▶")
- dock_caption.text=("HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES") if dock_harbor else FLEET_GROUPS[fleet_page].to_upper()
+ dock_caption.text=("HARBOR DEFENSES" if harbor_defenses else "HARBOR UPGRADES") if dock_harbor else "SWIPE SHIPS LEFT OR RIGHT   ·   TAP TO DEPLOY"
  if training: dock_caption.text="PRACTICE ONLY  ·  YOUR SAVE IS SAFE"
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
  for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
  turret_button.visible=dock_harbor and harbor_defenses
  for i in range(unit_buttons.size()):
-  var on_page: bool=not dock_harbor and floori(float(i)/FLEET_PAGE_SIZE)==fleet_page
+  var on_page: bool=not dock_harbor
   unit_buttons[i].visible=on_page
   if training:
    on_page=not dock_harbor and ((i==0 and training_step<=1) or (i==2 and training_step>=2))
@@ -719,7 +765,6 @@ func show_debrief():
  guide_cover.hide()
  order_cover.hide()
  more_cover.hide()
- group_cover.hide()
  if training: training_banner.hide()
  if result=="Victory": play_voice("victory")
 
@@ -953,11 +998,12 @@ func next_stage():
 func restart(_unused: bool):
  training_step=0
  training_last_style=-1
- group_cover.hide()
  order_cover.hide()
  more_cover.hide()
  harbor_defenses=false
- show_fleet_page(0)
+ fleet_press=false
+ scroll_fleet(0.0)
+ set_dock(false)
  debrief.hide()
  result_cover.hide()
  aim_drawer.hide()
@@ -1717,24 +1763,33 @@ func _unhandled_input(event: InputEvent):
  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
   if guide_cover.visible: close_guide()
   elif aim_drawer.visible: aim_drawer.hide()
-  elif group_cover.visible: group_cover.hide()
   elif order_cover.visible: order_cover.hide()
   elif more_cover.visible: more_cover.hide()
   elif result=="": open_more()
   else: request_menu()
   return
  if event is InputEventKey and event.pressed and not event.echo:
+  if guide_cover.visible or more_cover.visible or order_cover.visible or result_cover.visible: return
   if event.keycode==KEY_LEFT: scroll_slider.value-=90
   elif event.keycode==KEY_RIGHT: scroll_slider.value+=90
   elif event.keycode==KEY_UP: change_angle(5)
   elif event.keycode==KEY_DOWN: change_angle(-5)
   elif event.keycode==KEY_SPACE: toggle_artillery()
-  elif event.keycode==KEY_TAB: swap_fleet_page()
+  elif event.keycode==KEY_TAB and not training:
+   if dock_harbor: swap_harbor_page()
+   else:
+    var end: float=fleet_max_offset()
+    scroll_fleet(0.0 if is_equal_approx(fleet_offset,end) else fleet_offset+SHIP_PITCH*5.0)
   elif event.keycode>=KEY_1 and event.keycode<=KEY_6:
    var ordinal: int=event.keycode-KEY_1
    if not dock_harbor:
-    var index: int=ordinal+fleet_page*FLEET_PAGE_SIZE
-    if index<ROSTER_SIZE: deploy(DEPLOY_IDS[index])
+    if training:
+     if ordinal==0: deploy(0 if training_step<2 else 2)
+    else:
+     var first: int=maxi(0,ceili((fleet_offset-SHIP_CARD.x*.5)/SHIP_PITCH))
+     var index: int=first+ordinal
+     if index<ROSTER_SIZE and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x:
+      deploy(DEPLOY_IDS[index])
    elif not harbor_defenses: upgrade(ordinal)
    elif ordinal<DEFENSES.size(): build_defense(ordinal)
    else: buy_turret()

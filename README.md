@@ -32,3 +32,7 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Tap **New units** in battle or the Shipyard; the core fleet keeps its original-sized buttons. Use Tab on desktop.
 - New ships unlock at stages 1–4. Existing save/refit indexes are preserved.
 - Six projectile styles distinguish shell volleys, tracers, torpedoes, air drops, flak, and depth bursts. Mobile-friendly effect culling and caps prevent effects from piling up.
+
+### v1.7: Swipeable fleet
+- In battle, the **Fleet** tray is a single row. Drag left or right through all 21 ship cards, then tap a card to deploy. The bar below the cards shows how far you've scrolled; Harbor keeps its own upgrades.
+- On a mouse, drag or use the wheel over the ship row. A drag never deploys a ship or moves the battlefield camera.
