@@ -19,7 +19,8 @@ func run():
  var menu=load("res://Campaign.tscn").instantiate()
  root.add_child(menu)
  await process_frame
- assert(is_instance_valid(menu.root))
+ assert(is_instance_valid(menu.root) and is_instance_valid(menu.officer_card))
+ assert(ResourceLoader.exists("res://assets/bridge_v10.webp") and ResourceLoader.exists("res://assets/sea_v10.webp"))
  # Preserve Array[int] type on the dynamically instantiated campaign node.
  for i in range(3):
   menu.opened[i]=100
@@ -37,6 +38,11 @@ func run():
  await process_frame
  var battle=menu.battle
  assert(battle.stage==100)
+ assert(battle.radio_card.visible and not battle.debrief.visible)
+ battle.toggle_radio()
+ assert(not battle.radio_card.visible)
+ battle.toggle_radio()
+ assert(battle.radio_card.visible and battle.radio_text.text.length()>0)
  assert(battle.commander==19)
  battle.set_process(false)
  assert(EXP.SHIP_CLASSES.size()==17 and EXP.SHIP_UNLOCK.size()==17)
@@ -58,7 +64,7 @@ func run():
  assert(heavy.x>pulled_back)
  battle.units.clear()
  battle.fleet_page_button.pressed.emit()
- assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible)
+ assert(not battle.unit_buttons[0].visible and battle.unit_buttons[13].visible and battle.fleet_legend.visible)
  battle.cash=1000
  battle.update_hud()
  battle.unit_buttons[13].pressed.emit()
@@ -237,7 +243,8 @@ func run():
  sandbox.boss_state=2
  sandbox.enemy_hp=0
  sandbox._process(0.01)
- assert(sandbox.result=="Victory")
+ assert(sandbox.result=="Victory" and sandbox.debrief.visible)
+ assert(sandbox.debrief_medal.text=="PRACTICE COMPLETE")
  assert(menu.credits==balance and menu.opened==unlock_snapshot)
  menu.finish_leave()
  await process_frame

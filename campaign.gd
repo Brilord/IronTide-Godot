@@ -4,6 +4,10 @@ const BATTLE = preload("res://Main.tscn")
 const SAVE = "user://campaign_v04.cfg"
 const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
+const UI = preload("res://ui_style.gd")
+var bridge: TextureRect
+var bridge_tex: Texture2D
+var officer_card: Control
 var briefing_label: Label
 var skip_button: Button
 var typing_clock=0.0
@@ -109,6 +113,8 @@ func highest_unlock() -> int:
 
 func screen():
  lobby_portrait=null
+ bridge=null
+ officer_card=null
  briefing_label=null
  skip_button=null
  typing_clock=0.0
@@ -119,15 +125,18 @@ func screen():
  root.size = Vector2(1152,648)
  layer.add_child(root)
  var backdrop = TextureRect.new()
- backdrop.texture=bg
- backdrop.size=root.size
+ if bridge_tex==null:
+  bridge_tex=load("res://assets/bridge_v10.webp") if ResourceLoader.exists("res://assets/bridge_v10.webp") else bg
  backdrop.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- backdrop.stretch_mode=TextureRect.STRETCH_SCALE
+ backdrop.texture=bridge_tex
+ bridge=backdrop
+ backdrop.size=root.size
+ backdrop.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
  backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.add_child(backdrop)
  var shade=ColorRect.new()
  shade.size=root.size
- shade.color=Color(0.035,0.05,0.075,0.94)
+ shade.color=Color(0.025,0.06,0.095,0.83)
  shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.add_child(shade)
 
@@ -150,60 +159,88 @@ func btn(txt: String, x: float, y: float, w: float, h: float, cb: Callable, sele
  b.size=Vector2(w,h)
  b.focus_mode=Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",19)
- b.add_theme_color_override("font_color",Color("e5e9ed"))
- b.add_theme_color_override("font_disabled_color",Color("707981"))
- for state in ["normal","hover","pressed","disabled"]:
-  var style=StyleBoxFlat.new()
-  style.bg_color=Color("354c60") if selected else Color("202e3c")
-  if state=="hover": style.bg_color=Color("476078")
-  if state=="pressed": style.bg_color=Color("526c82")
-  if state=="disabled": style.bg_color=Color("151e27")
-  style.border_color=Color("c8ab6d") if selected else Color("607283")
-  style.set_border_width_all(2 if selected else 1)
-  style.set_corner_radius_all(3)
-  b.add_theme_stylebox_override(state,style)
+ UI.action(b,selected)
  b.pressed.connect(cb)
  root.add_child(b)
  return b
 
-func picture(tex: Texture2D,x: float,y: float,w: float,h: float):
+func picture(tex: Texture2D,x: float,y: float,w: float,h: float) -> TextureRect:
  var t=TextureRect.new()
- t.texture=tex
- t.position=Vector2(x,y)
- t.size=Vector2(w,h)
  t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
  t.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ t.texture=tex
  root.add_child(t)
+ t.position=Vector2(x,y)
+ t.size=Vector2(w,h)
+ return t
 
 func _process(delta: float):
  type_briefing(delta)
  portrait_clock+=delta
  if is_instance_valid(lobby_portrait):
-  lobby_portrait.position.y=85.0+sin(portrait_clock*1.5)*3.0
+  lobby_portrait.position.y=-5.0+sin(portrait_clock*1.45)*4.0
+ if is_instance_valid(bridge):
+  var target: Vector2=Vector2(-15.0+sin(portrait_clock*.27)*8.0,-12.0+cos(portrait_clock*.30)*4.0)
+  if is_instance_valid(officer_card):
+   bridge.position=target
+   bridge.size=root.size+Vector2(34,28)
 
 func show_main():
  screen()
  mode="campaign"
- label_at("F L E E T   C O M M A N D",48,30,650,17,Color("c8ab6d"))
- label_at("IRON TIDE",48,58,650,65)
- label_at("HEADQUARTERS  /  v0.9 DEVELOPMENT BUILD",50,138,660,20,Color("aab9c8"))
- label_at("Credits %d  |  Best survival wave %d"%[credits,survival_best],50,178,650,20)
- btn("CAMPAIGN",50,223,270,62,show_difficulty,true)
- btn("ENDLESS SURVIVAL",330,223,270,62,launch_survival)
- btn("COMMANDERS",50,295,270,62,show_commanders)
- btn("RESEARCH LAB",330,295,270,62,show_research)
- btn("SHIPYARD / FLEET",50,367,270,62,show_shipyard)
- btn("DORMITORY",330,367,270,62,show_dorm)
- btn("MISSIONS",50,439,270,62,show_missions)
- btn("HOW TO PLAY",330,439,270,62,show_help)
- btn("SOUND: OFF" if muted else "SOUND: ON",50,511,270,62,toggle_sound)
- btn("EXIT",330,511,270,62,quit_game)
- picture(faces[commander],668,85,420,420)
- lobby_portrait=root.get_child(root.get_child_count()-1) as TextureRect
- label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],668,514,475,23,Color("c8ab6d"))
- btn("HACKED MODE  /  SANDBOX",668,553,420,56,show_sandbox)
- label_at("100 stages  •  10 chapters  •  20 officer slots",50,600,900,19,Color("aab9c8"))
+ # Artwork remains visible above and between the pinned interface panels.
+ var overlay: ColorRect=root.get_child(1) as ColorRect
+ overlay.color=Color(.018,.045,.07,.40)
+ UI.slab(root,Rect2(34,32,614,582),Color(.035,.093,.137,.94),UI.LINE,11)
+ UI.slab(root,Rect2(674,32,444,582),Color(.032,.086,.125,.94),UI.LINE,11)
+ UI.slab(root,Rect2(50,48,34,29),Color("264f5d"),UI.TEAL,4)
+ label_at("IT",59,44,26,16,UI.WHITE)
+ label_at("FLEET COMMAND  /  OPERATIONS DECK",98,45,520,14,UI.GOLD)
+ var title_card=label_at("IRON TIDE",49,68,595,67,UI.WHITE)
+ title_card.add_theme_constant_override("outline_size",3)
+ title_card.add_theme_color_override("font_outline_color",UI.INK)
+ label_at("NAVAL STRATEGY  /  CAMPAIGN & FLEET OPERATIONS",54,144,576,14,UI.DIM)
+ UI.slab(root,Rect2(49,186,582,54),Color("102837"),Color("2c4b5c"),5)
+ label_at("CREDITS",64,188,100,11,UI.DIM)
+ label_at(str(credits),64,206,160,20)
+ label_at("CAMPAIGN RECORD",253,188,150,11,UI.DIM)
+ label_at("STAGE %02d / 100"%highest_unlock(),253,206,168,17,UI.ICE)
+ label_at("BEST SURVIVAL",469,188,160,11,UI.DIM)
+ label_at("WAVE %02d"%survival_best,469,206,150,17,UI.ICE)
+ btn("CAMPAIGN",49,257,283,66,show_difficulty,true)
+ btn("ENDLESS SURVIVAL",348,257,283,66,launch_survival)
+ btn("COMMANDERS",49,335,184,62,show_commanders)
+ btn("SHIPYARD",249,335,184,62,show_shipyard)
+ btn("RESEARCH LAB",449,335,182,62,show_research)
+ btn("DORMITORY",49,409,184,62,show_dorm)
+ btn("MISSIONS",249,409,184,62,show_missions)
+ btn("HOW TO PLAY",449,409,182,62,show_help)
+ btn("SOUND  OFF" if muted else "SOUND  ON",49,483,184,49,toggle_sound)
+ btn("EXIT",249,483,184,49,quit_game)
+ label_at("v1.0  •  COMMAND DECK UPDATE",54,560,574,15,UI.DIM)
+ label_at("ACTIVE OFFICER",694,44,300,16,UI.GOLD)
+ var frame: Panel=UI.slab(root,Rect2(691,85,410,391),UI.INK,UI.LINE,8)
+ var crop=Control.new()
+ crop.position=Vector2(1,1)
+ crop.size=Vector2(408,389)
+ crop.clip_contents=true
+ crop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ frame.add_child(crop)
+ officer_card=crop
+ lobby_portrait=TextureRect.new()
+ lobby_portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ lobby_portrait.position=Vector2(-2,-5)
+ lobby_portrait.size=Vector2(412,401)
+ lobby_portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ lobby_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ lobby_portrait.texture=faces[commander]
+ crop.add_child(lobby_portrait)
+ var band=UI.slab(root,Rect2(691,426,410,107),Color(.035,.091,.133,.96),UI.LINE,5)
+ UI.label(band,EXP.OFFICERS[commander],Rect2(15,8,380,28),27,UI.WHITE)
+ UI.label(band,ROLES[commander%4].to_upper(),Rect2(16,48,376,19),14,UI.GOLD)
+ UI.label(band,ABILITIES[commander%4],Rect2(16,74,376,19),14,UI.DIM)
+ btn("HACKED MODE  /  SANDBOX",691,550,410,47,show_sandbox)
 
 func toggle_sound():
  muted=not muted
@@ -476,17 +513,20 @@ func show_briefing():
  var st=selected_stage
  var objective: int=selected_mission()
  label_at("OPERATION %02d  /  %s"%[st,EXP.operation(st)],38,30,1080,38)
+ UI.slab(root,Rect2(34,102,359,359),UI.PANEL,UI.LINE,7)
  picture(faces[commander],38,106,350,350)
- label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,370,22,Color("c8ab6d"))
+ UI.slab(root,Rect2(410,103,704,416),Color(.035,.09,.13,.95),UI.LINE,8)
+ label_at(EXP.OFFICERS[commander]+"  /  "+ROLES[commander%4],38,467,367,17,UI.GOLD).clip_text=true
  label_at("TARGET FLAGSHIP" if objective==OBJ.SIEGE else "MISSION OBJECTIVE",430,113,680,18,Color("aab9c8"))
  label_at(EXP.flagship(st) if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
  label_at("Difficulty: "+DIFFICULTIES[difficulty]+("  /  Practice" if mode=="hacked" else ""),430,210,680,24)
  label_at("INCOMING BRIEFING",430,264,650,17,Color("aab9c8"))
  var briefing_text: String=OBJ.briefing(objective)+"\n\n"+ABILITIES[commander%4]
- briefing_label=label_at(briefing_text,430,303,670,22)
+ briefing_label=label_at("",430,303,670,22)
  briefing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  briefing_label.visible_characters_behavior=TextServer.VC_CHARS_AFTER_SHAPING
  briefing_label.size=Vector2(670,190)
+ briefing_label.text=briefing_text
  briefing_label.visible_characters=0
  typing_clock=0.13
  briefing_label.mouse_filter=Control.MOUSE_FILTER_STOP

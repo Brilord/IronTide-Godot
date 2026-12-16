@@ -8,6 +8,27 @@ const MAX_STAGE = 100
 const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
 const AUDIO = preload("res://battle_audio.gd")
+const UI = preload("res://ui_style.gd")
+const RADIO = preload("res://officer_radio.gd")
+var radio_card: Panel
+var fleet_legend: Panel
+var radio_text: Label
+var radio_time=0.0
+var radio_cool=0.0
+var radio_enabled=true
+var radio_button: Button
+var debrief: Panel
+var debrief_header: Label
+var debrief_stats: Label
+var debrief_line: Label
+var debrief_medal: Label
+var battle_ships=0
+var battle_sinks=0
+var home_meter: ProgressBar
+var enemy_meter: ProgressBar
+var warn_base=false
+var warn_air=false
+var air_seen_at=-99.0
 const HARBOR = preload("res://harbor.gd")
 const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET","K","PT","AT","AA","LB","DB","BM","CT"]
 const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor","Fast sub screen","Heavy raider","Fleet repair","Air screen","Wide bombing run","Precision dive","Harbor siege"]
@@ -158,7 +179,8 @@ func _ready():
   load_art(d.art, "svg" if DATA.find(d)>=10 else "png")
  load_art("base")
  load_art("turret")
- textures["background"] = load("res://assets/battlefield.png")
+ var sea_asset: String="res://assets/sea_v10.webp"
+ textures["background"] = load(sea_asset if ResourceLoader.exists(sea_asset) else "res://assets/battlefield.png")
  if not muted:
   for cue in ["ping","engine","splash","impact"]: AUDIO.get_cue(cue)
  if not configured: load_save()
@@ -172,30 +194,35 @@ func load_art(key: String, ext: String="png"):
 func make_ui():
  var layer = CanvasLayer.new()
  add_child(layer)
- var top = ColorRect.new()
- top.position = Vector2.ZERO
- top.size = Vector2(W,64)
- top.color = Color("262626")
- top.mouse_filter = Control.MOUSE_FILTER_IGNORE
- layer.add_child(top)
- hud = Label.new()
- hud.position = Vector2(76,3)
- hud.add_theme_font_size_override("font_size",18)
- layer.add_child(hud)
- message = Label.new()
- message.position = Vector2(76,32)
- message.add_theme_font_size_override("font_size",14)
- layer.add_child(message)
+ UI.slab(layer,Rect2(0,0,W,65),UI.INK,UI.LINE,0)
+ UI.slab(layer,Rect2(6,5,66,55),Color("183445"),UI.TEAL,4)
+ hud=UI.label(layer,"",Rect2(83,4,660,25),18,UI.WHITE)
+ message=UI.label(layer,"",Rect2(83,28,660,20),14,UI.DIM)
+ message.clip_text=true
+ home_meter=ProgressBar.new()
+ enemy_meter=ProgressBar.new()
+ for i in range(2):
+  var meter: ProgressBar=home_meter if i==0 else enemy_meter
+  meter.show_percentage=false
+  meter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  UI.progress(meter,UI.TEAL if i==0 else Color("cf786f"))
+  layer.add_child(meter)
+  meter.position=Vector2(83+i*327,53)
+  meter.size=Vector2(316,5)
  portrait = TextureRect.new()
- portrait.position = Vector2(5,4)
- portrait.size = Vector2(62,56)
+ portrait.position = Vector2(8,7)
+ portrait.size = Vector2(62,51)
  portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
  portrait.texture = load("res://assets/commander_%d.webp" % commander)
  portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
  layer.add_child(portrait)
+ radio_button=button(layer,Vector2(12,36),Vector2(53,22),"COMMS",toggle_radio)
+ radio_button.add_theme_font_size_override("font_size",10)
+ radio_button.tooltip_text="Show or hide commander messages"
  difficulty_button = button(layer,Vector2(756,7),Vector2(89,47),"Menu",request_menu)
  skill_button = button(layer,Vector2(8,72),Vector2(164,43),"Skill",use_skill)
+ UI.action(skill_button,true,true)
  pause_button = button(layer,Vector2(850,7),Vector2(91,47),"Pause",toggle_pause)
  speed_button = button(layer,Vector2(948,7),Vector2(91,47),"1x",toggle_speed)
  next_button = button(layer,Vector2(1046,7),Vector2(98,47),"Restart",next_stage)
@@ -209,12 +236,7 @@ func make_ui():
   order_button.toggle_mode=true
   order_button.tooltip_text=["Advance friendly surface combat ships","Hold position and keep firing","Return surface ships toward the harbor and tenders"][n]
   command_buttons.append(order_button)
- var panel = ColorRect.new()
- panel.position = Vector2(0,454)
- panel.size = Vector2(W,194)
- panel.color = Color("303030")
- panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
- layer.add_child(panel)
+ UI.slab(layer,Rect2(0,454,W,194),Color("0c1d2b"),UI.LINE,0)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(100,429)
  scroll_slider.size = Vector2(950,24)
@@ -233,15 +255,21 @@ func make_ui():
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
   b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
   b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-  b.add_theme_constant_override("icon_max_width",76)
+  b.add_theme_constant_override("icon_max_width",78)
+  b.add_theme_font_size_override("font_size",14)
   unit_buttons.append(b)
   var bar = ProgressBar.new()
   bar.position = Vector2(8+slot*114,550)
   bar.size = Vector2(106,6)
   bar.show_percentage = false
   bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+  UI.progress(bar,UI.TEAL)
   layer.add_child(bar)
   progress_bars.append(bar)
+ fleet_legend=UI.slab(layer,Rect2(816,465,328,91),Color("12293a"),UI.LINE,5)
+ UI.label(fleet_legend,"TACTICAL OVERVIEW",Rect2(12,5,306,20),13,UI.GOLD)
+ UI.label(fleet_legend,"BLUE   Friendly fleet      RED   Enemy fleet",Rect2(12,30,306,18),13,UI.ICE)
+ UI.label(fleet_legend,"CYAN   Sonar contact      GREEN   Convoy",Rect2(12,53,306,18),13,UI.DIM)
  show_fleet_page(0)
  for i in range(6):
   upgrade_buttons.append(button(layer,Vector2(6+i*145,564),Vector2(141,78),"",upgrade.bind(i)))
@@ -249,12 +277,15 @@ func make_ui():
  artillery_button = button(layer,Vector2(1012,564),Vector2(134,36),"Fire: ON",toggle_artillery)
  button(layer,Vector2(1012,604),Vector2(65,38),"Angle -",change_angle.bind(-5.0))
  button(layer,Vector2(1081,604),Vector2(65,38),"Angle +",change_angle.bind(5.0))
+ make_radio(layer)
+ make_debrief(layer)
 
 func swap_fleet_page():
  show_fleet_page(1-fleet_page)
 
 func show_fleet_page(page: int):
  fleet_page=clampi(page,0,1)
+ fleet_legend.visible=fleet_page==1
  fleet_page_button.text="New units  ▶" if fleet_page==0 else "◀  Core fleet"
  for i in range(unit_buttons.size()):
   var on_page: bool = (i<FLEET_PAGE_SIZE) == (fleet_page==0)
@@ -268,19 +299,78 @@ func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callabl
  b.text = label
  b.focus_mode = Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",15)
- b.add_theme_color_override("font_color",Color("171717"))
- b.add_theme_color_override("font_hover_color",Color.BLACK)
- b.add_theme_color_override("font_pressed_color",Color.BLACK)
- b.add_theme_color_override("font_disabled_color",Color("777777"))
- for state in ["normal","hover","pressed","disabled"]:
-  var style = StyleBoxFlat.new()
-  style.bg_color = Color("c3c3c3") if state == "normal" else (Color("eeeeee") if state == "hover" else (Color("9ca9a1") if state == "pressed" else Color("929292")))
-  style.border_color = Color("555555")
-  style.set_border_width_all(1)
-  b.add_theme_stylebox_override(state,style)
+ UI.action(b,false,true)
  b.pressed.connect(action)
  parent.add_child(b)
  return b
+
+func make_radio(layer: CanvasLayer):
+ radio_card=UI.slab(layer,Rect2(787,123,350,86),Color(.039,.107,.155,.95),UI.TEAL,7)
+ var face=TextureRect.new()
+ face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ face.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ face.texture=portrait.texture
+ radio_card.add_child(face)
+ face.position=Vector2(7,7)
+ face.size=Vector2(72,72)
+ UI.label(radio_card,EXP.OFFICERS[commander].to_upper()+"  ·  FLEET COMMS",Rect2(88,6,248,22),12,UI.GOLD)
+ radio_text=UI.label(radio_card,"",Rect2(88,28,250,44),15,UI.WHITE)
+ radio_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ radio_card.hide()
+
+func radio(event: String,priority: bool=false):
+ if not radio_enabled or not is_instance_valid(radio_card): return
+ if radio_cool>0.0 and not priority: return
+ radio_text.text=RADIO.line(event,commander)
+ radio_time=3.6
+ radio_cool=4.6
+ radio_card.position.x=787.0
+ radio_card.modulate.a=1.0
+ radio_card.show()
+
+func tick_radio(delta: float):
+ if radio_cool>0.0: radio_cool=maxf(0.0,radio_cool-delta)
+ if not radio_card.visible: return
+ radio_time=maxf(0.0,radio_time-delta)
+ var enter: float=clampf((3.6-radio_time)/.20,0,1)
+ var opacity: float=minf(enter,radio_time*2.8)
+ radio_card.modulate.a=opacity
+ radio_card.position.x=787.0+14.0*(1.0-enter)
+ if radio_time<=0.0: radio_card.hide()
+
+func toggle_radio():
+ radio_enabled=not radio_enabled
+ radio_button.modulate=Color.WHITE if radio_enabled else Color(.65,.68,.70)
+ if not radio_enabled: radio_card.hide()
+ elif active(): radio("launch",true)
+
+func make_debrief(layer: CanvasLayer):
+ debrief=UI.slab(layer,Rect2(294,121,564,292),Color(.025,.074,.108,.98),UI.TEAL,12)
+ debrief.mouse_filter=Control.MOUSE_FILTER_STOP
+ UI.label(debrief,"AFTER ACTION  /  FLEET COMMAND",Rect2(24,14,510,24),14,UI.GOLD)
+ debrief_header=UI.label(debrief,"",Rect2(24,37,516,55),39,UI.WHITE)
+ debrief_medal=UI.label(debrief,"",Rect2(24,99,516,30),24,UI.GOLD)
+ debrief_stats=UI.label(debrief,"",Rect2(24,149,516,24),18,UI.ICE)
+ debrief_line=UI.label(debrief,"",Rect2(24,182,516,26),16,UI.DIM)
+ debrief_line.clip_text=true
+ button(debrief,Vector2(24,223),Vector2(236,49),"REPLAY",restart.bind(false))
+ var exit_button: Button=button(debrief,Vector2(279,223),Vector2(261,49),"RETURN TO MENU",request_menu)
+ UI.action(exit_button,true)
+ debrief.hide()
+
+func show_debrief():
+ if not is_instance_valid(debrief) or debrief.visible: return
+ radio_card.hide()
+ debrief_header.text="OPERATION CLEAR" if result=="Victory" else "MISSION LOST"
+ debrief_header.modulate=UI.WHITE if result=="Victory" else Color("efa39a")
+ var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
+ debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else ("PRACTICE COMPLETE" if hacked_mode and result=="Victory" else "FLEET STATUS")
+ if survival: debrief_medal.text="WAVE %02d"%wave_number
+ var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
+ debrief_stats.text="TIME %s   ·   DEPLOYED %d   ·   SANK %d"%[clock,battle_ships,battle_sinks]
+ debrief_line.text=RADIO.line("victory" if result=="Victory" else "defeat",commander)
+ debrief.show()
 
 func max_home() -> float:
  return 3000.0+lv[5]*600.0+research[1]*120.0
@@ -371,6 +461,7 @@ func use_skill():
  if not active() or skill_cd>0.0: return
  skill_cd=0.0 if hacked_mode else 45.0
  play_sound("skill")
+ radio("skill",true)
  match commander%4:
   0: skill_timer=12.0
   1: cash=minf(capacity(),cash+350.0+stage*12.0)
@@ -394,6 +485,15 @@ func next_stage():
   restart(false)
 
 func restart(_unused: bool):
+ debrief.hide()
+ radio_card.hide()
+ radio_cool=0.0
+ radio_time=0.0
+ battle_ships=0
+ battle_sinks=0
+ warn_base=false
+ warn_air=false
+ air_seen_at=-99.0
  units.clear()
  wrecks.clear()
  flights.clear()
@@ -443,6 +543,7 @@ func restart(_unused: bool):
  speed=1.0
  jump_home()
  update_hud()
+ radio("launch",true)
 
 func save_progress():
  var cfg=ConfigFile.new()
@@ -458,6 +559,7 @@ func refit_level(i: int) -> int:
  return int(ship_levels[i]) if i>=0 and i<ship_levels.size() else 0
 
 func spawn(i: int, side: int, boss: bool=false):
+ if side==1 and i!=TRANSPORT: battle_ships+=1
  var d: Dictionary=DATA[i]
  var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
  if boss: scale_hp*=5.5+float(stage)/15.0
@@ -488,6 +590,7 @@ func update_contacts():
     break
  if ping and elapsed-last_ping>1.25:
   play_sound("ping",1.0,-2.0)
+  radio("sonar")
   last_ping=elapsed
 
 func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
@@ -552,6 +655,7 @@ func damage_base(side: int, amount: float):
    enemy_hp=threshold
    boss_state=1
    spawn(boss_kind,-1,true)
+   radio("flag",true)
   elif boss_state==1:
    enemy_hp=maxf(threshold,enemy_hp-amount)
   else: enemy_hp-=amount
@@ -671,7 +775,9 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  if absf(t.x-camera_x-W*0.5)<W*0.62:
   play_sound("explosion",0.84 if t.boss else 1.0)
  if t.kind==TRANSPORT: convoy_lost+=1
- if t.side==-1: cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
+ if t.side==-1:
+  battle_sinks+=1
+  cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
  if t.boss: boss_state=2
  add_impact(Vector2(t.x,t.y-12),FX_DECK_BLAST,26.0 if not t.boss else 58.0,0.95 if not t.boss else 1.25)
 
@@ -725,6 +831,7 @@ func tick_objective(dt: float) -> String:
  return ""
 
 func _process(delta: float):
+ tick_radio(delta)
  if active():
   var dt=minf(delta,0.05)*speed
   elapsed+=dt
@@ -841,6 +948,16 @@ func _process(delta: float):
     # Advance to the base's perimeter; the boss can sortie even under heavy fire.
     var stop: float=FIELD-115 if u.side==1 else 115.0
     u.x=move_toward(u.x,stop,d.speed*dt*(0.65 if u.boss else 1.0))
+  if engine_distance<W*0.82:
+   air_seen_at=elapsed
+   if not warn_air and radio_cool<=0.0:
+    radio("air")
+    warn_air=true
+  elif elapsed-air_seen_at>9.0: warn_air=false
+  if home_hp<max_home()*.30 and not warn_base:
+   radio("danger",true)
+   warn_base=true
+  elif home_hp>max_home()*.48: warn_base=false
   if engine_distance<W*0.82 and elapsed-last_engine>3.0:
    if play_sound("engine",1.0,-minf(8.0,engine_distance/W*10.0)): last_engine=elapsed
   turret_timer-=dt
@@ -892,6 +1009,7 @@ func _process(delta: float):
     var stars: int=1+int(home_hp>=max_home()*0.50)+int(home_hp>=max_home()*0.80)
     if configured: battle_won.emit(stage,difficulty,stars)
     else: save_progress()
+  if result!="": show_debrief()
  hud_timer+=delta
  if hud_timer>=0.10:
   update_hud()
@@ -900,6 +1018,12 @@ func _process(delta: float):
 
 func update_hud():
  refresh_orders()
+ home_meter.value=maxf(0.0,home_hp)/max_home()*100.0
+ enemy_meter.visible=not survival
+ if mission==OBJ.CONVOY: enemy_meter.value=float(convoy_arrived)/OBJ.CONVOY_GOAL*100.0
+ elif mission==OBJ.NIGHT: enemy_meter.value=clampf(elapsed/OBJ.NIGHT_TIME,0.0,1.0)*100.0
+ elif mission==OBJ.REPAIR: enemy_meter.value=clampf(repair_work/OBJ.REPAIR_TIME,0.0,1.0)*100.0
+ else: enemy_meter.value=maxf(0.0,enemy_hp)/max_enemy()*100.0
  hud.text="STAGE %02d  |  RESOURCE %d/%d  |  BASE %d%%  |  ENEMY %d%%" % [stage,int(cash),int(capacity()),int(maxf(0,home_hp)/max_home()*100),int(maxf(0,enemy_hp)/max_enemy()*100)]
  if hacked_mode: hud.text="HACKED MODE  |  FREE FLEET  |  ENEMY %d%%"%int(maxf(0,enemy_hp)/max_enemy()*100)
  if survival: hud.text="SURVIVAL WAVE %d  |  RESOURCE %d  |  BASE %d%%"%[wave_number,int(cash),int(maxf(0,home_hp)/max_home()*100)]
@@ -1001,13 +1125,13 @@ func sprite(key: String,side: int,x: float,y: float,width: float,tint: Color=Col
   draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false,tint)
 
 func hp_bar(x: float,y: float,w: float,ratio: float,side: int):
- draw_rect(Rect2(x-w/2,y,w,4),Color("555555"))
- draw_rect(Rect2(x-w/2,y,w*clampf(ratio,0,1),4),Color("222222") if side==1 else Color("a71b20"))
+ draw_rect(Rect2(x-w/2-1,y-1,w+2,5),Color(.035,.09,.125,.87))
+ draw_rect(Rect2(x-w/2,y,w*clampf(ratio,0,1),3),UI.TEAL if side==1 else Color("db8d7b"))
 
 func _draw():
  if not textures.has("background"): return
- draw_rect(Rect2(0,0,W,648),Color("303030"))
- draw_texture_rect(textures.background,Rect2(0,64,W,390),false)
+ draw_rect(Rect2(0,0,W,648),UI.INK)
+ draw_texture_rect(textures.background,Rect2(-5-camera_x*.037,64,W+66,390),false)
  if weather==1: draw_rect(Rect2(0,64,W,390),Color(0.04,0.10,0.20,0.34))
  if weather==2: draw_rect(Rect2(0,64,W,390),Color(0.70,0.84,0.95,0.28))
  if weather==3:
@@ -1016,11 +1140,7 @@ func _draw():
    var rx=fposmod(i*91.0+elapsed*85,W)
    var ry=64+fposmod(i*71.0+elapsed*180,350)
    draw_line(Vector2(rx,ry),Vector2(rx-7,ry+20),Color(0.8,0.87,1.0,0.25),1)
- draw_line(Vector2(0,SEA),Vector2(W,SEA),Color("555555"),2)
- for j in range(5):
-  for i in range(18):
-   var x=fposmod(i*73.0-camera_x*0.65+elapsed*(3+j),W)
-   draw_line(Vector2(x,SEA+10+j*16),Vector2(x+30,SEA+10+j*16),Color(0.25,0.25,0.25,0.12),1)
+ draw_sea()
  draw_set_transform(Vector2(-camera_x,0))
  # Battlefield tracers sit behind opaque hull pixels, never over their artwork.
  draw_projectiles()
@@ -1033,7 +1153,7 @@ func _draw():
   draw_string(ThemeDB.fallback_font,Vector2(OBJ.REPAIR_LINE-75,SEA-26),"REPAIR ZONE",HORIZONTAL_ALIGNMENT_CENTER,150,13,Color("f8ce83"))
  for side in [1,-1]:
   var x: float=90.0 if side==1 else FIELD-90.0
-  draw_rect(Rect2(x-90,SEA-6,180,34),Color("393939") if side==1 else Color("8c3333"))
+  draw_rect(Rect2(x-90,SEA-6,180,34),Color("263f4b") if side==1 else Color("5e424a"))
   sprite("base",side,x,SEA-5,175)
   if side==1: HARBOR.draw(self,SEA,harbor_progress,1.0-home_hp/max_home(),elapsed)
   hp_bar(x,SEA-122,145,home_hp/max_home() if side==1 else enemy_hp/max_enemy(),side)
@@ -1143,23 +1263,38 @@ func _draw():
    draw_circle(e.p,e.size*f*0.6,Color(1.0,0.43,0.08,f))
  draw_set_transform(Vector2.ZERO)
  # Tactical overview, fixed to screen, independent of battlefield scrolling.
- draw_rect(Rect2(100,410,950,10),Color("555555"))
+ draw_rect(Rect2(0,408,W,46),Color(.025,.075,.115,.90))
+ draw_rect(Rect2(100,410,950,10),Color("243e4e"))
  if mission==OBJ.CONVOY:
   draw_rect(Rect2(100+OBJ.CONVOY_EXIT/FIELD*950,410,3,10),Color("a1eda8"))
  elif mission==OBJ.REPAIR:
   draw_rect(Rect2(100,410,OBJ.REPAIR_LINE/FIELD*950,10),Color(.86,.55,.23,.42))
  for u in units:
   if not contact_visible(u): continue
-  var dot_color: Color=Color.BLACK if u.side==1 else Color("e22a2a")
+  var dot_color: Color=UI.TEAL if u.side==1 else Color("f49c85")
   if u.kind==TRANSPORT: dot_color=Color("9ee79d")
   if is_submerged(u): dot_color=Color("78ddf5") if u.side==-1 else Color("7aacc6")
   draw_circle(Vector2(100+u.x/FIELD*950,415),2.2,dot_color)
  if harbor_notice_time>0.0:
   draw_circle(Vector2(106,415),3.0+2.0*sin(elapsed*13.0),Color("f3c066"))
  draw_rect(Rect2(100+camera_x/FIELD*950,410,W/FIELD*950,10),Color.WHITE,false,1)
- if result!="":
-  draw_rect(Rect2(396,162,360,92),Color(0.1,0.1,0.1,0.85))
-  draw_string(ThemeDB.fallback_font,Vector2(396,218),result.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,360,38,Color.WHITE)
+
+func draw_sea():
+ # Narrow, screen-space strips keep the water motion inexpensive on phones.
+ var shade: Color=Color(.035,.168,.23,.51) if weather!=1 else Color(.015,.061,.13,.66)
+ draw_rect(Rect2(0,SEA,W,78),shade)
+ draw_line(Vector2(0,SEA+1),Vector2(W,SEA+1),Color(.45,.69,.75,.40),1.2,true)
+ for j in range(6):
+  var band: float=SEA+8+float(j)*12
+  for i in range(16):
+   var wobble: float=sin(i*4.2+j*2.4+elapsed*.71)
+   var x: float=fposmod(i*(75+j*3.0)+wobble*21-camera_x*(.23+j*.07)+elapsed*(6+j*2.5),W+54)-48
+   var y: float=band+sin(i*1.9+j+elapsed*1.23)*(1.0+j*.23)
+   var lum: float=0.095+0.052*wobble
+   var span: float=18+float(j)*3+wobble*8
+   draw_line(Vector2(x,y),Vector2(x+span,y-.85*wobble),Color(.67,.86,.89,lum),1.4,true)
+   if j>=3 and (i+j)%3==0:
+    draw_line(Vector2(x-13,y+2),Vector2(x+10,y+2),Color(.035,.08,.14,.21),1.2,true)
 
 func draw_projectiles():
  for p in projectiles:
