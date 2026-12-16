@@ -55,3 +55,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Original storm and moonlit landscape plates replace the simple color tints. Both align the horizon to the live waterline and pan with the camera.
 - Night Raid brightens in the last 12 seconds as dawn approaches. Weather, mission timing and control positions are unchanged.
 - New built-in image generation assets: `assets/sea_storm_v21.webp` (slate storm clouds with warm openings over empty water), `assets/sea_night_v21.webp` (an indigo moonlit ocean with a gentle soft reflection). Both prompts specify an unobstructed side-on horizon and no ships, text, or UI.
+
+### v2.2: Underwater projectile visuals
+- Depth charges show a short arc, one entry splash, sinking bubbles, and a rippling pulse below the surface.
+- Air-dropped torpedoes make a separate splash before leaving a horizontal bubble wake. Bombs that miss can sink out of view without a second hit.
+- Try **Play → Practice → Open Battle → Projectile Drill**. It starts with a sonar ship, a sub, and two aircraft. These effects do not change damage, targeting, or campaign progress.

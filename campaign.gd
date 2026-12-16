@@ -24,6 +24,7 @@ var skip_button: Button
 var typing_clock=0.0
 var drill=OBJ.SIEGE
 var drill_fleet=false
+var pending_projectile_drill=false
 var credits: int = 300
 var research: Array[int] = [0,0,0,0,0,0,0,0,0]
 var ship_levels: Array[int] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
@@ -680,9 +681,10 @@ func show_skirmishes():
  screen()
  label_at("OPEN BATTLE",48,38,1050,48,UI.GOLD)
  label_at("Free builds, instant deployments, and an invulnerable harbor.",50,119,1030,23,UI.DIM)
- btn("HARBOR",50,239,325,166,launch_sandbox.bind(1),true)
- btn("AIR & SUB RAID",400,239,325,166,launch_sandbox.bind(12))
- btn("LATE FLEET",750,239,325,166,launch_sandbox.bind(40))
+ btn("HARBOR",50,194,510,112,launch_sandbox.bind(1),true)
+ btn("AIR & SUB RAID",586,194,510,112,launch_sandbox.bind(12))
+ btn("LATE FLEET",50,336,510,112,launch_sandbox.bind(40))
+ btn("PROJECTILE DRILL",586,336,510,112,launch_sandbox.bind(9,true))
  btn("BACK",50,548,178,61,show_sandbox)
 
 func show_objective_drills():
@@ -755,7 +757,8 @@ func launch_drill(st: int,new_mission: int):
  selected_stage=st
  show_briefing()
 
-func launch_sandbox(st: int):
+func launch_sandbox(st: int, projectile_preview: bool=false):
+ pending_projectile_drill=projectile_preview
  mode="hacked"
  classic_selection=-1
  encounter_drill=ENCOUNTER.STOCK
@@ -878,6 +881,8 @@ func start_battle():
  battle.set("training",mode=="training")
  battle.set("hacked_mode",mode=="hacked")
  battle.set("fleet_drill",mode=="hacked" and drill_fleet)
+ battle.set("projectile_drill",mode=="hacked" and pending_projectile_drill)
+ pending_projectile_drill=false
  battle.set("mission",selected_mission())
  battle.set("muted",muted)
  battle.set("low_power",low_power)

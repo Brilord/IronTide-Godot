@@ -10,6 +10,8 @@ const NIGHT_HORIZON := 555.0/724.0
 const STORM_SEA = preload("res://assets/sea_storm_v21.webp")
 const NIGHT_SEA = preload("res://assets/sea_night_v21.webp")
 const ATMOSPHERE = preload("res://battle_atmosphere.gd")
+const SHOT_ART = preload("res://ordnance_art.gd")
+var shot_art = SHOT_ART.new()
 const SHIP_ART = preload("res://ship_art.gd")
 var surface_skins: Dictionary = {}
 var atmosphere = ATMOSPHERE.new()
@@ -62,6 +64,7 @@ var auto_return=true
 var auto_button: Button
 var repaired_ships=0
 var fleet_drill=false
+var projectile_drill=false
 var radio_card: Panel
 var order_cover: ColorRect
 var more_cover: ColorRect
@@ -1117,6 +1120,7 @@ func restart(_unused: bool):
  enemy_hp=max_enemy()
  if mission==OBJ.NIGHT: weather=1
  atmosphere.reset(SEA,weather,stage,low_power)
+ shot_art.reset(SEA,low_power)
  if mission==OBJ.CONVOY:
   for i in range(OBJ.CONVOY_TOTAL):
    spawn(TRANSPORT,1)
@@ -1136,6 +1140,7 @@ func restart(_unused: bool):
  speed=1.0
  jump_home()
  if fleet_drill: seed_fleet_drill()
+ if projectile_drill: seed_projectile_drill()
  if boss_drill or classic_drill:
   damage_base(1,enemy_hp)
   var flag: Dictionary=units.front()
@@ -1164,6 +1169,19 @@ func seed_fleet_drill():
  harbor_notice="Watch the damaged battleship return to the tender."
  harbor_notice_time=7.0
  enemy_timer=13.0
+
+func seed_projectile_drill():
+ for entry in [[2,1,480.0],[6,-1,675.0],[MONITOR,-1,870.0],[TORPEDO_BOMBER,1,748.0],[LEVEL_BOMBER,1,698.0]]:
+  spawn(entry[0],entry[1])
+  var u: Dictionary=units.back()
+  u.x=entry[2]
+  u.last_x=entry[2]
+  if u.kind==6:
+   u.depth=.87
+   u.age=2.0
+ harbor_notice="Watch the destroyer reveal the sub. Follow the bubbles."
+ harbor_notice_time=8.0
+ enemy_timer=16.0
 
 func save_progress():
  var cfg=ConfigFile.new()
@@ -1522,7 +1540,25 @@ func resolve_bomb(p: Dictionary):
   damage_base(p.side,p.damage*0.82)
   hit=true
  add_impact(p.b,FX_DECK_BLAST if hit else FX_SPLASH,19.0 if hit else 15.0,0.64 if hit else 0.72)
+ if not hit and shot_in_view(p.b.x): shot_art.missed_bomb(p.b.x,p.side)
  play_effect("impact" if hit else "splash",p.b.x,2 if hit else 1)
+
+func shot_in_view(x: float) -> bool:
+ return x>=camera_x-170.0 and x<=camera_x+W+170.0
+
+func shot_entry(p: Dictionary) -> Vector2:
+ # The splash is tied to the fixed opening path, not the ship being tracked.
+ if p.kind==FX_DEPTH: return SHOT_ART.dive_entry(p.a,p.b,SEA)
+ return Vector2(lerpf(p.a.x,p.b.x,.24),SEA+1.8)
+
+func tick_shot_entry(p: Dictionary,before: float):
+ if p.kind not in [FX_DEPTH,FX_AIR_TORP]: return
+ var threshold: float=(SHOT_ART.DROP_ENTRY if p.kind==FX_DEPTH else SHOT_ART.AIR_ENTRY)*p.flight
+ if not SHOT_ART.splash_crossed(before,p.time,threshold): return
+ var entry: Vector2=shot_entry(p)
+ if shot_in_view(entry.x):
+  atmosphere.waterburst(entry.x,.60 if p.kind==FX_DEPTH else .76)
+  cue_at("splash",entry.x)
 
 func cue_at(key: String,x: float):
  play_effect(key,x,2 if key=="impact" else 1)
@@ -1559,6 +1595,7 @@ func _process(delta: float):
  if visual_dt>0.0:
   var steps: int=ceili(visual_dt/.033)
   for i in range(steps): atmosphere.step(visual_dt/steps)
+  shot_art.step(visual_dt)
  tick_sinking(visual_dt)
  update_audio(delta)
  if result!="":
@@ -1673,7 +1710,7 @@ func _process(delta: float):
      var style: int=projectile_style(u.kind,target_lane)
      var arc: float=[40.0,0.0,0.0,1.0,12.0,22.0,0.0][style]
      var pivot: Vector2=weapon_mount(u)
-     if style==FX_DEPTH: pivot=Vector2(u.x-u.side*d.width*0.30,u.y-3)
+     if style==FX_DEPTH: pivot=Vector2(u.x-u.side*d.width*0.30,(SEA-6.0 if d.lane==0 else u.visual_y-3.0))
      var direction: Vector2=pivot.direction_to(dest)
      if direction.is_zero_approx(): direction=Vector2(u.side,0)
      u.aim=direction.angle()
@@ -1734,7 +1771,9 @@ func _process(delta: float):
     play_effect("drop",dest.x,1)
   flights=flights.filter(func(f):return f.time<3.0)
   for p in projectiles:
+   var before: float=p.time
    p.time+=dt
+   tick_shot_entry(p,before)
    if p.time>=p.flight:
     if p.blast>0.0:
      resolve_bomb(p)
@@ -1745,10 +1784,16 @@ func _process(delta: float):
     if t.is_empty(): damage_base(p.side,p.damage)
     elif hit:
      hit_unit(t,p.damage,p.kind)
-    var wet: bool=(p.kind in [FX_TORPEDO,FX_DEPTH,FX_AIR_TORP] or (not hit and p.kind==FX_SHELL))
+    var wet: bool=(p.kind in [FX_TORPEDO,FX_DEPTH,FX_AIR_TORP] or (not hit and p.kind in [FX_SHELL,FX_BOMB]))
     if p.kind in [FX_BOMB,FX_TORPEDO,FX_DEPTH,FX_AIR_TORP,FX_SHELL,FX_ROCKET]:
      cue_at("splash" if wet else "impact",center.x)
-    add_impact(center,FX_SPLASH if wet else p.kind,5.0 if p.kind==FX_MACHINE_GUN else 11.0,0.18 if p.kind==FX_MACHINE_GUN else 0.39)
+    if p.kind in [FX_DEPTH,FX_TORPEDO,FX_AIR_TORP]:
+     if shot_in_view(center.x):
+      shot_art.water_pulse(center,p.kind==FX_DEPTH)
+      atmosphere.ring(Vector2(center.x,SEA),.82 if p.kind==FX_DEPTH else .55)
+    else:
+     add_impact(center,FX_SPLASH if wet else p.kind,5.0 if p.kind==FX_MACHINE_GUN else 11.0,0.18 if p.kind==FX_MACHINE_GUN else 0.39)
+     if not hit and p.kind==FX_BOMB and shot_in_view(center.x): shot_art.missed_bomb(center.x,p.side)
   projectiles=projectiles.filter(func(p):return p.time<p.flight)
   units=units.filter(func(u):return u.hp>0)
   for glow in muzzle_glows: glow.life-=dt
@@ -1772,7 +1817,7 @@ func _process(delta: float):
  if hud_due:
   update_hud()
   hud_timer=0.0
- if active() or hud_due or not sinking.is_empty() or atmosphere.busy(): queue_redraw()
+ if active() or hud_due or not sinking.is_empty() or atmosphere.busy() or shot_art.busy(): queue_redraw()
 
 func update_hud():
  refresh_orders()
@@ -1798,6 +1843,7 @@ func update_hud():
  elif weather==3: hud.text+="  •  STORM"
  if boss_state==1 and (encounter!=ENCOUNTER.STOCK or classic_index>=0): hud.text+="  /  P%d"%flagship_phase
  var msg="Goal: Sink the flagship, then defeat the enemy base."
+ if projectile_drill: msg="Projectile drill: watch the splash, bubbles and underwater burst."
  if survival: msg="Goal: Survive as many waves as you can."
  elif boss_state==1: msg="Goal: Sink the flagship (%s)."%boss_name
  elif boss_state==2: msg="Goal: Defeat the enemy base."
@@ -2067,6 +2113,7 @@ func _draw():
  draw_set_transform(Vector2(-camera_x,0))
  atmosphere.draw_water(self,camera_x-120.0,camera_x+W+120.0)
  # Battlefield tracers sit behind opaque hull pixels, never over their artwork.
+ shot_art.draw(self,camera_x-105.0,camera_x+W+105.0)
  draw_projectiles()
  for k in range(3):
   for j in range(defense_counts[k]):
@@ -2222,28 +2269,35 @@ func draw_projectiles():
   if p.time<0.0: continue
   var f: float=clampf(p.time/p.flight,0,1)
   var end: Vector2=projectile_endpoint(p,f)
+  var previous: float=maxf(0.0,f-.085)
   var pos: Vector2=p.a.lerp(end,f)-Vector2(0,sin(f*PI)*p.arc)
-  if p.kind==FX_AIR_TORP:
-   var water: Vector2=Vector2(lerpf(p.a.x,end.x,.24),SEA+5)
-   pos=p.a.lerp(water,f/.44) if f<.44 else water.lerp(end,(f-.44)/.56)
-  if pos.x<camera_x-80 or pos.x>camera_x+W+80: continue
-  var previous=maxf(0.0,f-0.085)
   var tail: Vector2=p.a.lerp(end,previous)-Vector2(0,sin(previous*PI)*p.arc)
+  if p.kind==FX_DEPTH:
+   var entry: Vector2=shot_entry(p)
+   pos=SHOT_ART.charge_point(p.a,entry,end,f,SEA)
+   tail=SHOT_ART.charge_point(p.a,entry,end,previous,SEA)
+  elif p.kind==FX_AIR_TORP:
+   var entry: Vector2=shot_entry(p)
+   pos=SHOT_ART.aerial_point(p.a,entry,end,f,SEA)
+   tail=SHOT_ART.aerial_point(p.a,entry,end,previous,SEA)
+  if not shot_in_view(pos.x): continue
   match p.kind:
    FX_ROCKET:
     draw_line(tail,pos,Color("e8bde4"),2,true)
     draw_circle(pos,2.7,Color("fff0db"))
    FX_AIR_TORP:
-    if f<.44: draw_circle(pos,2.7,Color("6c8b9b"))
-    else:
-     draw_line(pos-Vector2(p.side*11,0),pos,Color("93dceb"),1.8,true)
-     draw_circle(pos,2.6,Color("244855"))
+    if f<SHOT_ART.AIR_ENTRY: SHOT_ART.capsule(self,pos,pos-tail,4.0,false)
+    else: SHOT_ART.torpedo(self,pos,tail,p.side,elapsed,low_power,SEA)
    FX_TORPEDO:
-    draw_line(tail-Vector2(9*p.side,0),pos,Color("abdfec"),2)
-    draw_circle(pos,2.8,Color("244855"))
+    SHOT_ART.torpedo(self,pos,tail,p.side,elapsed,low_power,SEA)
    FX_DEPTH:
-    draw_circle(pos,3.4,Color("89c4d8"))
-    draw_circle(tail,2.0,Color(0.67,0.87,0.95,0.46))
+    var submerged: bool=f>=SHOT_ART.DROP_ENTRY
+    if submerged:
+     for i in range(1 if low_power else 3):
+      var back: float=maxf(SHOT_ART.DROP_ENTRY,f-.068*(i+1))
+      var drift: Vector2=SHOT_ART.charge_point(p.a,shot_entry(p),end,back,SEA)
+      SHOT_ART.bubble(self,drift+Vector2(sin(f*9.0+i)*2.4,0.0),1.05+i*.24,.60-i*.11)
+    SHOT_ART.capsule(self,pos,pos-tail,4.1,submerged)
    FX_MACHINE_GUN:
     var spark: Vector2=pos-(pos-tail).limit_length(13)
     draw_line(spark,pos,Color("fec85d"),1.35,true)
@@ -2253,7 +2307,7 @@ func draw_projectiles():
     draw_circle(pos,1.6,Color.WHITE)
    FX_BOMB:
     draw_line(tail,pos,Color("c79870"),1.5)
-    draw_circle(pos,3.9,Color("2d353e"))
+    SHOT_ART.capsule(self,pos,pos-tail,4.6,false)
    _:
     draw_line(tail,pos,Color("efb067"),2)
     draw_circle(pos,3.0,Color("fff2cc"))
