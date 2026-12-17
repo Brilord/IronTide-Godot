@@ -204,6 +204,9 @@ static func advance_projectiles(battle,dt: float):
   p.time+=dt
   battle.tick_shot_entry(p,before)
   if p.time>=p.flight:
+   if p.has("range_miss"):
+    present_impact(battle,p,p.b,not p.range_miss)
+    continue
    if p.blast>0.0:
     battle.resolve_bomb(p)
     continue
@@ -213,17 +216,23 @@ static func advance_projectiles(battle,dt: float):
    if t.is_empty(): battle.damage_base(p.side,p.damage)
    elif hit:
     battle.hit_unit(t,p.damage,p.kind)
-   var wet: bool=(p.kind in [battle.FX_TORPEDO,battle.FX_DEPTH,battle.FX_AIR_TORP] or (not hit and p.kind in [battle.FX_SHELL,battle.FX_BOMB]))
-   if p.kind in [battle.FX_BOMB,battle.FX_TORPEDO,battle.FX_DEPTH,battle.FX_AIR_TORP,battle.FX_SHELL,battle.FX_ROCKET]:
-    battle.cue_at("splash" if wet else "impact",center.x)
-   if p.kind in [battle.FX_DEPTH,battle.FX_TORPEDO,battle.FX_AIR_TORP]:
-    if battle.shot_in_view(center.x):
-     battle.shot_art.water_pulse(center,p.kind==battle.FX_DEPTH)
-     battle.atmosphere.ring(Vector2(center.x,battle.SEA),.82 if p.kind==battle.FX_DEPTH else .55)
-   else:
-    battle.add_impact(center,battle.FX_SPLASH if wet else p.kind,5.0 if p.kind==battle.FX_MACHINE_GUN else 11.0,0.18 if p.kind==battle.FX_MACHINE_GUN else 0.39)
-    if not hit and p.kind==battle.FX_BOMB and battle.shot_in_view(center.x): battle.shot_art.missed_bomb(center.x,p.side)
+   present_impact(battle,p,center,hit)
  battle.projectiles=battle.projectiles.filter(func(p):return p.time<p.flight)
+
+static func present_impact(battle,p: Dictionary,center: Vector2,hit: bool):
+ var style: int=p.kind
+ if style in [battle.FX_DEPTH,battle.FX_TORPEDO,battle.FX_AIR_TORP]:
+  battle.cue_at("deep_burst",center.x)
+  if battle.shot_in_view(center.x):
+   battle.shot_art.water_pulse(center,style==battle.FX_DEPTH)
+   battle.atmosphere.ring(Vector2(center.x,battle.SEA),.82 if style==battle.FX_DEPTH else .55)
+  return
+ var wet: bool=not hit and style in [battle.FX_SHELL,battle.FX_BOMB]
+ if style in [battle.FX_BOMB,battle.FX_SHELL,battle.FX_ROCKET]:
+  battle.cue_at("water_miss" if wet else "deck_hit",center.x)
+ if p.has("range_miss") and style==battle.FX_FLAK: battle.play_effect("flak",center.x,2,.85)
+ battle.add_impact(center,battle.FX_SPLASH if wet else style,5.0 if style==battle.FX_MACHINE_GUN else 11.0,0.18 if style==battle.FX_MACHINE_GUN else 0.39)
+ if wet and style==battle.FX_BOMB and battle.shot_in_view(center.x): battle.shot_art.missed_bomb(center.x,p.side)
 
 static func remove_spent_objects(battle,dt: float):
  battle.units=battle.units.filter(func(u):return u.hp>0)

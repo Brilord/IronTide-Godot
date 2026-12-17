@@ -1,8 +1,8 @@
 extends RefCounted
 # Original arcade sound design synthesized from noise, filters, and musical oscillators.
 const SAMPLE_RATE=22050
-const DURATIONS={"ping":.64,"engine":1.70,"splash":.69,"impact":.48,"heavy":1.02,"cannon":.50,"rapid":.27,"torpedo":.49,"flak":.38,"drop":.48,"sink":2.25,"sea":6.0,"storm":6.0}
-const VARIED=["splash","impact","heavy","cannon","rapid","torpedo","drop","flak"]
+const DURATIONS={"ping":.64,"engine":1.70,"deck_hit":.54,"water_miss":.74,"deep_burst":.88,"splash":.69,"impact":.48,"heavy":1.02,"cannon":.50,"rapid":.27,"torpedo":.49,"flak":.38,"drop":.48,"sink":2.25,"sea":6.0,"storm":6.0}
+const VARIED=["deck_hit","water_miss","deep_burst","splash","impact","heavy","cannon","rapid","torpedo","drop","flak"]
 const MIX_NAMES=["IronMusic","IronEffects","IronComms"]
 const LOOPS=["sea","storm","engine"]
 static var samples: Dictionary={}
@@ -76,6 +76,17 @@ static func get_cue(key: String,variant: int=0) -> AudioStreamWAV:
    "impact":
     var ring: float=sin(t*TAU*574*pitch)+sin(t*TAU*906*pitch)*.43
     wave=ring*.20*exp(-t*10)+(low*.59+snap*.47)*exp(-t*27)+sin(t*TAU*118)*.27*exp(-t*13)
+   "deck_hit":
+    var steel: float=sin(TAU*pitch*714*t)+.56*sin(TAU*pitch*1143*t)+.23*sin(TAU*pitch*1778*t)
+    wave=steel*.23*exp(-t*13)+(snap*.49+low*.28)*exp(-t*43)+sin(TAU*pitch*157*t)*.30*exp(-t*16)
+   "water_miss":
+    var spray: float=sin(PI*pow(phase,.52))
+    wave=.49*sin(TAU*pitch*(149*t-64*t*t))*exp(-t*25)+(low*.84+snap*.31)*spray*exp(-t*2)
+   "deep_burst":
+    var rumble: float=sin(TAU*pitch*(97*t-34*t*t))+.48*sin(TAU*pitch*(171*t-48*t*t))
+    var swell: float=minf(1.0,t*42)*exp(-t*6)
+    wave=(rumble*.38+slow*.79)*swell
+    wave+=.25*low*exp(-t*4)*pow(absf(sin(TAU*6*t)),4)
    "sink":
     for mark in [0.0,.41,.99]:
      var d: float=t-mark

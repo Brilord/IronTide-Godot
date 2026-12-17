@@ -32,12 +32,32 @@ func test():
  var saw_charge:=false
  var saw_aerial:=false
  var saw_burst:=false
- for i in range(235):
-  b._process(.04)
-  saw_charge=saw_charge or b.projectiles.any(func(p): return p.kind==b.FX_DEPTH and p.time>p.flight*ART.DROP_ENTRY)
-  saw_aerial=saw_aerial or b.projectiles.any(func(p): return p.kind==b.FX_AIR_TORP and p.time>p.flight*ART.AIR_ENTRY)
-  saw_burst=saw_burst or not b.shot_art.bursts.is_empty()
- assert(saw_charge and saw_aerial and saw_burst,"the in-game drill demonstrates each underwater phase")
+ var before_hp: Array=b.units.map(func(u):return u.hp)
+ var before_cash: float=b.cash
+ var kinds: Array=[b.FX_SHELL,b.FX_SHELL,b.FX_MACHINE_GUN,b.FX_FLAK,b.FX_ROCKET,b.FX_BOMB,b.FX_BOMB,b.FX_TORPEDO,b.FX_AIR_TORP,b.FX_DEPTH,b.FX_TRACER]
+ var saw_miss:=false
+ for j in range(kinds.size()):
+  b.unit_buttons[j].pressed.emit()
+  assert(b.range_selected==j and b.projectiles.size()>0 and b.projectiles[0].kind==kinds[j])
+  var shot_count: int=b.projectiles.size()
+  b.unit_buttons[(j+1)%kinds.size()].pressed.emit()
+  assert(b.projectiles.size()==shot_count and b.range_selected==j)
+  for i in range(48):
+   b._process(.04)
+   saw_charge=saw_charge or b.projectiles.any(func(p): return p.kind==b.FX_DEPTH and p.time>p.flight*ART.DROP_ENTRY)
+   saw_aerial=saw_aerial or b.projectiles.any(func(p): return p.kind==b.FX_AIR_TORP and p.time>p.flight*ART.AIR_ENTRY)
+   saw_burst=saw_burst or not b.shot_art.bursts.is_empty()
+   saw_miss=saw_miss or not b.shot_art.sinks.is_empty()
+  assert(b.projectiles.is_empty())
+ assert(saw_charge and saw_aerial and saw_burst and saw_miss)
+ assert(b.units.map(func(u):return u.hp)==before_hp and b.cash==before_cash and b.enemy_hp==b.max_enemy() and b.orders.is_empty())
+ var lengths: Array[int]=[]
+ for key in ["deck_hit","water_miss","deep_burst"]:
+  var cue: AudioStreamWAV=b.AUDIO.get_cue(key)
+  assert(cue.data.size()>0 and cue.data!=b.AUDIO.get_cue(key,1).data)
+  assert(not cue.data.is_empty() and cue.data.count(0)<cue.data.size())
+  lengths.append(cue.data.size())
+ assert(lengths[0]<lengths[1] and lengths[1]<lengths[2])
  b.shot_art.reset(water,false)
  var hp: float=b.enemy_hp
  b.resolve_bomb({"b":Vector2(340,water),"side":1,"blast":20.0,"damage":77.0})

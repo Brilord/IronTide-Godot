@@ -69,6 +69,8 @@ var auto_button: Button
 var repaired_ships=0
 var fleet_drill=false
 var projectile_drill=false
+var range_selected: int=-1
+const SHOT_RANGE=preload("res://projectile_range.gd")
 var radio_card: Panel
 var order_cover: ColorRect
 var more_cover: ColorRect
@@ -374,7 +376,7 @@ func make_ui():
  layer.add_child(scroll_slider)
  var home_button: Button=button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home)
  var enemy_button: Button=button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy)
- if training:
+ if training or projectile_drill:
   home_button.hide()
   enemy_button.hide()
   scroll_slider.hide()
@@ -389,13 +391,19 @@ func make_ui():
  fleet_window.add_child(fleet_strip)
  fleet_rail=UI.slab(layer,FLEET_RAIL,Color("182f3f"),UI.LINE,2)
  fleet_thumb=UI.slab(fleet_rail,Rect2(0,0,190,FLEET_RAIL.size.y),UI.TEAL,UI.TEAL,2)
- for index in range(ROSTER_SIZE):
+ for index in range(SHOT_RANGE.CARDS.size() if projectile_drill else ROSTER_SIZE):
   var i: int=DEPLOY_IDS[index]
   var x: float=0.0 if training else index*SHIP_PITCH
-  var b = button(fleet_strip,Vector2(x,0),SHIP_CARD,"",deploy.bind(i))
+  var action: Callable=SHOT_RANGE.fire_card.bind(self,index) if projectile_drill else deploy.bind(i)
+  var b = button(fleet_strip,Vector2(x,0),SHIP_CARD,"",action)
   # The strip resolves taps after the gesture, not the button under the finger.
   b.mouse_filter=Control.MOUSE_FILTER_IGNORE
   b.icon = textures[DATA[i].art]
+  if projectile_drill:
+   var card: Array=SHOT_RANGE.CARDS[index]
+   b.text="%s\n%s"%[card[0],card[1]]
+   b.icon=textures.get(card[2],textures.turret)
+   b.tooltip_text=card[3]
   b.expand_icon = true
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
   b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -435,6 +443,12 @@ func make_ui():
  make_orders(layer)
  make_more(layer)
  if training: make_training_hints(layer)
+ if projectile_drill:
+  for control in [skill_button,order_toggle,more_toggle,harbor_tab,home_meter,enemy_meter,radio_button,comms,field_drag]: control.hide()
+  fleet_tab.hide()
+  UI.label(layer,"TEST SHOTS",Rect2(20,478,286,30),20,UI.TEAL)
+  button(layer,Vector2(1008,8),Vector2(132,60),"Back",request_menu)
+  pause_button.position.x=913
  make_guide(layer)
  make_debrief(layer)
  set_dock(false)
@@ -626,7 +640,8 @@ func close_guide():
 
 
 func fleet_extent() -> float:
- return (ROSTER_SIZE-1)*SHIP_PITCH+SHIP_CARD.x
+ var count: int=SHOT_RANGE.CARDS.size() if projectile_drill else ROSTER_SIZE
+ return (count-1)*SHIP_PITCH+SHIP_CARD.x
 
 func fleet_max_offset() -> float:
  return 0.0 if training else maxf(0.0,fleet_extent()-FLEET_WINDOW.size.x)
@@ -667,9 +682,11 @@ func _input(event: InputEvent):
     if not fleet_drag and local.distance_to(fleet_origin)<12.0 and fleet_accepts_pointer():
      var card: int=fleet_card_at(local)
      if card>=0 and card==fleet_pressed_card:
-      var kind: int=DEPLOY_IDS[card]
-      if can_deploy(kind): unit_buttons[card].pressed.emit()
-      elif not training: show_fleet_notice(deploy_block(kind))
+      if projectile_drill: unit_buttons[card].pressed.emit()
+      else:
+       var kind: int=DEPLOY_IDS[card]
+       if can_deploy(kind): unit_buttons[card].pressed.emit()
+       elif not training: show_fleet_notice(deploy_block(kind))
       update_hud()
   elif event.pressed and not training and event.button_index in [MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    if fleet_accepts_pointer() and Rect2(Vector2.ZERO,FLEET_WINDOW.size).has_point(local):
@@ -1054,6 +1071,8 @@ func next_stage():
   restart(false)
 
 func restart(_unused: bool):
+ if range_selected>=0: UI.action(unit_buttons[range_selected],false,true)
+ range_selected=-1
  training_step=0
  training_last_style=-1
  order_cover.hide()
@@ -1134,7 +1153,7 @@ func restart(_unused: bool):
  speed=1.0
  jump_home()
  if fleet_drill: seed_fleet_drill()
- if projectile_drill: seed_projectile_drill()
+ if projectile_drill: SHOT_RANGE.seed(self)
  if boss_drill or classic_drill:
   damage_base(1,enemy_hp)
   var flag: Dictionary=units.front()
@@ -1147,7 +1166,7 @@ func restart(_unused: bool):
     u.last_x=1280.0
  start_ambience()
  update_hud()
- if not training: radio("repair" if fleet_drill else "launch",true)
+ if not training and not projectile_drill: radio("repair" if fleet_drill else "launch",true)
  if training: training_copy()
 
 func seed_fleet_drill():
@@ -1163,19 +1182,6 @@ func seed_fleet_drill():
  harbor_notice="Watch the damaged battleship return to the tender."
  harbor_notice_time=7.0
  enemy_timer=13.0
-
-func seed_projectile_drill():
- for entry in [[2,1,480.0],[6,-1,675.0],[MONITOR,-1,870.0],[TORPEDO_BOMBER,1,748.0],[LEVEL_BOMBER,1,698.0]]:
-  spawn(entry[0],entry[1])
-  var u: Dictionary=units.back()
-  u.x=entry[2]
-  u.last_x=entry[2]
-  if u.kind==6:
-   u.depth=.87
-   u.age=2.0
- harbor_notice="Watch the destroyer reveal the sub. Follow the bubbles."
- harbor_notice_time=8.0
- enemy_timer=16.0
 
 func save_progress():
  var cfg=ConfigFile.new()
@@ -1535,7 +1541,7 @@ func resolve_bomb(p: Dictionary):
   hit=true
  add_impact(p.b,FX_DECK_BLAST if hit else FX_SPLASH,19.0 if hit else 15.0,0.64 if hit else 0.72)
  if not hit and shot_in_view(p.b.x): shot_art.missed_bomb(p.b.x,p.side)
- play_effect("impact" if hit else "splash",p.b.x,2 if hit else 1)
+ cue_at("deck_hit" if hit else "water_miss",p.b.x)
 
 func shot_in_view(x: float) -> bool:
  return x>=camera_x-170.0 and x<=camera_x+W+170.0
@@ -1552,10 +1558,10 @@ func tick_shot_entry(p: Dictionary,before: float):
  var entry: Vector2=shot_entry(p)
  if shot_in_view(entry.x):
   atmosphere.waterburst(entry.x,.60 if p.kind==FX_DEPTH else .76)
-  cue_at("splash",entry.x)
+  cue_at("water_miss",entry.x)
 
 func cue_at(key: String,x: float):
- play_effect(key,x,2 if key=="impact" else 1)
+ play_effect(key,x,2 if key in ["impact","deck_hit","deep_burst"] else 1)
 
 func tick_objective(dt: float) -> String:
  if training:
@@ -1597,7 +1603,11 @@ func _process(delta: float):
   effects=effects.filter(func(e):return e.life>0.0)
  if active():
   var dt=minf(delta,0.05)*speed
-  BATTLE_SIM.advance(self,dt)
+  if projectile_drill:
+   elapsed+=dt
+   BATTLE_SIM.advance_projectiles(self,dt)
+   BATTLE_SIM.remove_spent_objects(self,dt)
+  else: BATTLE_SIM.advance(self,dt)
  hud_timer+=delta
  var hud_due: bool=hud_timer>=0.10
  if hud_due:
@@ -1609,6 +1619,15 @@ func update_hud():
  BATTLE_HUD.update_hud(self)
 
 func _unhandled_input(event: InputEvent):
+ if projectile_drill and event is InputEventKey and event.pressed and not event.echo:
+  if event.keycode==KEY_ESCAPE: request_menu()
+  if event.keycode==KEY_TAB:
+   scroll_fleet(0.0 if is_equal_approx(fleet_offset,fleet_max_offset()) else fleet_offset+SHIP_PITCH*5.0)
+  if event.keycode>=KEY_1 and event.keycode<=KEY_6:
+   var first: int=maxi(0,ceili((fleet_offset-SHIP_CARD.x*.5)/SHIP_PITCH))
+   var index: int=first+event.keycode-KEY_1
+   if index<SHOT_RANGE.CARDS.size() and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x: SHOT_RANGE.fire_card(self,index)
+  return
  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
   if guide_cover.visible: close_guide()
   elif aim_drawer.visible: aim_drawer.hide()
@@ -1688,7 +1707,7 @@ func play_effect(key: String,x: float,priority: int=1,pitch: float=1.0,gain: flo
  var pan_x: float=x-camera_x
  var distance: float=absf(pan_x-W*.50)/W
  if distance>1.50 and priority<3: return false
- var cooldown: float=.105 if key in FAST_KEYS else (.13 if key in ["impact","splash"] else .19)
+ var cooldown: float=.105 if key in FAST_KEYS else (.13 if key in ["impact","splash","deck_hit","water_miss","deep_burst"] else .19)
  if elapsed-float(last_cues.get(key,-99.0))<cooldown: return false
  var pick: int=-1
  for i in range(EFFECT_LIMIT):

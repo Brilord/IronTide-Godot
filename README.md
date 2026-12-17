@@ -65,3 +65,7 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - The battle scene coordinates the match. Simulation ticks, HUD updates, and battlefield rendering now live in separate modules.
 - Campaign setup uses typed battle properties. The save and backup formats, gameplay balance, and touch controls are unchanged.
 - See [Battle architecture](docs/battle-architecture.md) for module boundaries and a deterministic comparison recipe.
+
+### v2.4: Projectile test range
+- **Play → Practice → Open Battle → Projectile Drill** opens a standalone range. Swipe one row and tap any of eleven demonstrations, from tracers and cannon water misses to sinking depth charges and air-dropped torpedoes.
+- Steel hits, water misses and underwater bursts use distinct layered arcade cues in both the range and ordinary battles. The range cannot damage targets, spend coins, or advance campaign progress.

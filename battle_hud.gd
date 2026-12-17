@@ -2,6 +2,10 @@ extends RefCounted
 ## Format battle HUD values and refresh controls from session state.
 
 static func refresh_dock_copy(battle):
+ if battle.projectile_drill:
+  battle.dock_caption.text="Swipe for more   ·   Tap a card to fire"
+  battle.queue_caption.text="PRACTICE ONLY"
+  return
  battle.queue_caption.visible=not battle.dock_harbor and not battle.training
  battle.dock_caption.add_theme_color_override("font_color",battle.UI.GOLD if not battle.dock_harbor and not battle.training and battle.fleet_notice_time>0.0 else battle.UI.DIM)
  if battle.training: battle.dock_caption.text="PRACTICE ONLY  ·  YOUR SAVE IS SAFE"
@@ -15,6 +19,13 @@ static func refresh_dock_copy(battle):
   battle.queue_caption.text="%s: %ds%s"%[battle.DATA[next.kind].name,battle.ship_seconds(next),"  ·  +%d waiting"%(battle.orders.size()-1) if battle.orders.size()>1 else ""]
 
 static func update_hud(battle):
+ if battle.projectile_drill:
+  refresh_dock_copy(battle)
+  battle.hud.text="PROJECTILE TEST RANGE"
+  battle.message.text="Tap a card below to try a shot." if battle.range_selected<0 else battle.SHOT_RANGE.CARDS[battle.range_selected][3]
+  if battle.paused: battle.message.text="PAUSED"
+  battle.pause_button.text="Resume" if battle.paused else "Pause"
+  return
  battle.refresh_orders()
  battle.refresh_dock_copy()
  draw_objective_status(battle)
