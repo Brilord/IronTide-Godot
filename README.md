@@ -69,3 +69,7 @@ This development build is not a verified v1.0 release. No Godot executable or An
 ### v2.4: Projectile test range
 - **Play → Practice → Open Battle → Projectile Drill** opens a standalone range. Swipe one row and tap any of eleven demonstrations, from tracers and cannon water misses to sinking depth charges and air-dropped torpedoes.
 - Steel hits, water misses and underwater bursts use distinct layered arcade cues in both the range and ordinary battles. The range cannot damage targets, spend coins, or advance campaign progress.
+
+### v2.5: Icon + label buttons
+- Common menu and battle buttons now pair original vector symbols with their original text. Compact controls use smaller inline icons to keep their tap area and wording.
+- Projectile Drill has a different pictogram for every shot, including separate hit and water-miss cards. Fleet and defense buttons keep their existing unit artwork.

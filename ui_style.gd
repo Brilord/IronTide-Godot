@@ -1,5 +1,6 @@
 extends RefCounted
 # Shared bridge and combat display palette.
+const ICONS=preload("res://button_icons.gd")
 const GOLD=Color("e9ca83")
 const ICE=Color("c2e9ed")
 const TEAL=Color("78c7d5")
@@ -79,11 +80,30 @@ static func touch_box(b: Button, place: Vector2, extent: Vector2):
  b.position=place
  b.size=extent
 
+# Compact controls use smaller inline icons; tall cards can stack icon and text.
+static func pictogram(b: Button,key: String,stacked: bool=false,side: int=0):
+ if key=="": return
+ var above := stacked
+ var compact := b.size.x<112.0 and not above
+ var gap := 4 if compact else 8
+ var pixels := side if side>0 else (14 if compact else (30 if b.size.y>=90 else 22))
+ if b.get_meta("pictogram","")==key and b.get_meta("pictogram_side",0)==pixels: return
+ b.set_meta("pictogram",key)
+ b.set_meta("pictogram_side",pixels)
+ b.set_meta("pictogram_inset",0 if above else pixels+gap)
+ b.icon=ICONS.texture(key,pixels)
+ b.expand_icon=false
+ b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER if above else HORIZONTAL_ALIGNMENT_LEFT
+ b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP if above else VERTICAL_ALIGNMENT_CENTER
+ b.add_theme_constant_override("icon_max_width",pixels)
+ b.add_theme_constant_override("h_separation",gap)
+
 static func touch_text(b: Button, caption: String, default_size: int=15):
- if b.text==caption and b.get_meta("fit_width",0)==b.size.x: return
+ if b.text==caption and b.get_meta("fit_width",0)==b.size.x-int(b.get_meta("pictogram_inset",0)): return
  b.text=caption
- b.set_meta("fit_width",b.size.x)
- var max_width := maxf(b.size.x-15.0,12.0)
+ var available := b.size.x-int(b.get_meta("pictogram_inset",0))
+ b.set_meta("fit_width",available)
+ var max_width := maxf(available-15.0,12.0)
  var font := b.get_theme_font("font")
  var candidate := default_size
  while candidate>11:

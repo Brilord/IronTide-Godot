@@ -143,6 +143,9 @@ func run():
  menu.credits=1000
  audit(menu.root,"HQ")
  check(collect(menu.root).size()==3,"command deck has three primary actions")
+ for caption in ["PLAY","FLEET","MORE"]:
+  var btn: Button=find(menu.root,caption)
+  check(btn.text==caption and btn.icon!=null,"main menu keeps "+caption+" beside its icon")
  await tap(find(menu.root,"MORE"))
  audit(menu.root,"More")
  await tap(find(menu.root,"SETTINGS"))
@@ -347,12 +350,22 @@ func run():
  var drill=menu.battle
  drill.set_process(false)
  audit(drill.ui_layer,"Projectile range")
+ var art := {}
+ for i in range(drill.unit_buttons.size()):
+  var btn: Button=drill.unit_buttons[i]
+  var card: Array=drill.SHOT_RANGE.CARDS[i]
+  check(btn.text=="%s\n%s"%[card[0],card[1]] and btn.icon!=null,"drill card preserves both lines and shows an icon")
+  art[btn.icon.get_instance_id()]=true
+ check(art.size()==drill.unit_buttons.size(),"every drill card has a distinct icon")
+ var pause_icon: Texture2D=drill.pause_button.icon
+ check(pause_icon!=null and drill.pause_button.text=="Pause","compact Pause has icon and label")
  await swipe(Vector2(960,578),Vector2(116,578))
  check(drill.fleet_offset>600.0 and drill.projectiles.is_empty() and drill.camera_x==0.0,"range swipe never fires or pans")
  await tap(drill.unit_buttons[-1])
  check(drill.range_selected==drill.unit_buttons.size()-1 and drill.projectiles.size()==3,"last range card fires a single volley")
  await tap(drill.pause_button)
- check(drill.paused,"range pause")
+ drill.update_hud()
+ check(drill.paused and drill.pause_button.text=="Resume" and drill.pause_button.icon!=pause_icon,"pause changes both icon and label to Resume")
  await tap(find(drill.ui_layer,"Back"))
  check(not is_instance_valid(menu.battle),"range Back exits to menu")
  print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")

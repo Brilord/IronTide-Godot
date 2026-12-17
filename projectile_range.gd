@@ -1,17 +1,17 @@
 extends RefCounted
 ## Hand-authored arcade demonstration cards. These never affect campaign state.
 const CARDS = [
- ["Cannon", "Steel hit", "turret", "Steel hit: a sharp crack with a short metallic ring."],
- ["Cannon", "Water miss", "turret", "Water miss: a hollow slap and a falling sheet of spray."],
- ["Machine gun", "Tracer burst", "patrol", "Tracer burst: short, bright streaks in quick succession."],
- ["Flak", "Air burst", "fighter", "Air burst: a dry pop in front of the target plane."],
- ["Rocket", "Deck hit", "turret", "Rocket: a bright trail ends in a deck flash."],
- ["Bomb", "Deck hit", "bomber", "Deck hit: a flash above the hull and a metallic crack."],
- ["Bomb", "Water miss", "bomber", "Water miss: the bomb sinks without another hit."],
- ["Torpedo", "Underwater", "submarine", "Torpedo: a bubble wake followed by a muffled thump."],
- ["Air torpedo", "Splash + dive", "bomber", "Air torpedo: watch it splash in, then run under the surface."],
- ["Depth charge", "Sink + burst", "destroyer", "Depth charge: splash, sinking bubbles, then a deep pulse."],
- ["Light gun", "Tracer volley", "frigate", "Light gun volley: compare the gun flashes with the machine gun."],
+ ["Cannon", "Steel hit", "cannon_hit", "Steel hit: a sharp crack with a short metallic ring."],
+ ["Cannon", "Water miss", "cannon_miss", "Water miss: a hollow slap and a falling sheet of spray."],
+ ["Machine gun", "Tracer burst", "machine", "Tracer burst: short, bright streaks in quick succession."],
+ ["Flak", "Air burst", "flak", "Air burst: a dry pop in front of the target plane."],
+ ["Rocket", "Deck hit", "rocket", "Rocket: a bright trail ends in a deck flash."],
+ ["Bomb", "Deck hit", "bomb_hit", "Deck hit: a flash above the hull and a metallic crack."],
+ ["Bomb", "Water miss", "bomb_miss", "Water miss: the bomb sinks without another hit."],
+ ["Torpedo", "Underwater", "torpedo", "Torpedo: a bubble wake followed by a muffled thump."],
+ ["Air torpedo", "Splash + dive", "air_torpedo", "Air torpedo: watch it splash in, then run under the surface."],
+ ["Depth charge", "Sink + burst", "depth", "Depth charge: splash, sinking bubbles, then a deep pulse."],
+ ["Light gun", "Tracer volley", "tracer", "Light gun volley: compare the gun flashes with the machine gun."],
 ]
 
 static func seed(b):

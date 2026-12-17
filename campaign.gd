@@ -178,7 +178,7 @@ func label_at(txt: String, x: float, y: float, width: float, font_size: int=20, 
  root.add_child(l)
  return l
 
-func btn(txt: String, x: float, y: float, w: float, h: float, cb: Callable, selected: bool=false) -> Button:
+func btn(txt: String, x: float, y: float, w: float, h: float, cb: Callable, selected: bool=false,icon_key: String="") -> Button:
  var b=Button.new()
  b.focus_mode=Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",19)
@@ -186,6 +186,12 @@ func btn(txt: String, x: float, y: float, w: float, h: float, cb: Callable, sele
  b.pressed.connect(cb)
  root.add_child(b)
  UI.touch_box(b,Vector2(x,y),Vector2(w,h))
+ UI.pictogram(b,icon_key)
+ if icon_key!="":
+  b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+   b.get_theme_stylebox(state).content_margin_left=16
+  b.set_meta("pictogram_inset",int(b.get_meta("pictogram_inset",0))+10)
  UI.touch_text(b,txt,19)
  return b
 
@@ -221,11 +227,11 @@ func show_main():
  label_at("IRON TIDE",55,96,599,86,UI.WHITE)
  label_at("NAVAL OPERATIONS",62,202,575,18,UI.DIM)
  label_at("Build your fleet. Hold the line.",62,238,575,23,UI.ICE)
- btn("PLAY",60,318,604,92,show_play,true)
- btn("FLEET",60,425,296,75,show_fleet_hub)
- btn("MORE",368,425,296,75,show_system_hub)
+ btn("PLAY",60,318,604,92,show_play,true,"play")
+ btn("FLEET",60,425,296,75,show_fleet_hub,false,"fleet")
+ btn("MORE",368,425,296,75,show_system_hub,false,"more")
  label_at("STAGE %02d    /    %d CREDITS    /    BEST WAVE %02d"%[highest_unlock(),credits,survival_best],63,537,581,17,UI.DIM)
- label_at("VERSION 1.6   ·   FIRST BATTLE",63,571,581,13,UI.DIM)
+ label_at("VERSION %s   ·   FIRST BATTLE"%ProjectSettings.get_setting("application/config/version"),63,571,581,13,UI.DIM)
  var frame: Panel=UI.slab(root,Rect2(719,28,401,592),UI.INK,Color("304754"),10)
  var crop=Control.new()
  crop.position=Vector2(1,1)
@@ -252,16 +258,16 @@ func hub(title: String,subtitle: String):
  label_at("IRON TIDE   /   COMMAND",49,32,1045,15,UI.GOLD)
  label_at(title,46,58,1050,47,UI.WHITE)
  label_at(subtitle,49,121,1045,21,UI.DIM)
- btn("COMMAND DECK",48,561,229,60,show_main)
+ btn("COMMAND DECK",48,561,229,60,show_main,false,"back")
 
 func show_play():
  hub("OPERATIONS","New here? Start with one short practice battle.")
- btn("LEARN TO PLAY",48,203,461,269,launch_training,true)
+ btn("LEARN TO PLAY",48,203,461,269,launch_training,true,"learn")
  label_at("3 simple steps  ·  No progress at risk",58,476,445,18,UI.ICE)
  picture(preload("res://assets/patrol.png"),175,224,205,79).stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
- btn("CAMPAIGN",531,203,572,78,show_difficulty)
- btn("ENDLESS SURVIVAL",531,300,572,78,launch_survival)
- btn("PRACTICE  /  HACKED MODE",531,397,572,78,show_sandbox)
+ btn("CAMPAIGN",531,203,572,78,show_difficulty,false,"campaign")
+ btn("ENDLESS SURVIVAL",531,300,572,78,launch_survival,false,"survival")
+ btn("PRACTICE  /  HACKED MODE",531,397,572,78,show_sandbox,false,"practice")
 
 func launch_training():
  mode="training"
@@ -270,18 +276,18 @@ func launch_training():
 
 func show_fleet_hub():
  hub("FLEET","Inspect your ships, choose an officer, or improve your fleet.")
- btn("SHIPYARD",48,194,516,133,show_shipyard,true)
- btn("COMMANDERS",588,194,516,133,show_commanders)
- btn("RESEARCH",48,350,516,133,show_research)
- btn("DORMITORY",588,350,516,133,show_dorm)
+ btn("SHIPYARD",48,194,516,133,show_shipyard,true,"shipyard")
+ btn("COMMANDERS",588,194,516,133,show_commanders,false,"officer")
+ btn("RESEARCH",48,350,516,133,show_research,false,"research")
+ btn("DORMITORY",588,350,516,133,show_dorm,false,"dorm")
 
 func show_system_hub():
  hub("MORE","Manage your save, game settings, and mission rewards.")
- btn("SETTINGS",48,202,335,123,show_audio,true)
- btn("SAVE BACKUP",408,202,335,123,show_backup)
- btn("HOW TO PLAY",768,202,335,123,show_help)
- btn("MISSIONS",48,351,335,123,show_missions)
- btn("EXIT GAME",408,351,335,123,quit_game)
+ btn("SETTINGS",48,202,335,123,show_audio,true,"settings")
+ btn("SAVE BACKUP",408,202,335,123,show_backup,false,"save")
+ btn("HOW TO PLAY",768,202,335,123,show_help,false,"book")
+ btn("MISSIONS",48,351,335,123,show_missions,false,"orders")
+ btn("EXIT GAME",408,351,335,123,quit_game,false,"exit")
 
 func toggle_sound():
  muted=not muted
@@ -311,15 +317,15 @@ func show_audio():
   slider.value_changed.connect(set_mix_level.bind(i,amount))
   slider.drag_ended.connect(func(_changed: bool):write_save())
   root.add_child(slider)
- btn("MUTE ALL" if not muted else "UNMUTE",50,492,230,62,toggle_audio_here)
- btn("BATTERY SAVER: 30 FPS" if low_power else "STANDARD: 60 FPS",316,492,382,62,toggle_low_power,true)
+ btn("MUTE ALL" if not muted else "UNMUTE",50,492,230,62,toggle_audio_here,false,"audio" if not muted else "mute")
+ btn("BATTERY SAVER: 30 FPS" if low_power else "STANDARD: 60 FPS",316,492,382,62,toggle_low_power,true,"battery")
  var power_note: Label=label_at("",726,490,385,16,UI.DIM)
  power_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  power_note.size=Vector2(385,59)
  power_note.text="Tap to switch between smoother motion and lower power use."
- btn("BACK",50,573,180,52,save_audio_back)
- btn("TEST BATTLE SOUND",629,573,223,52,preview_effect.bind(false))
- btn("TEST COMMANDER",875,573,225,52,preview_effect.bind(true),true)
+ btn("BACK",50,573,180,52,save_audio_back,false,"back")
+ btn("TEST BATTLE SOUND",629,573,223,52,preview_effect.bind(false),false,"audio")
+ btn("TEST COMMANDER",875,573,225,52,preview_effect.bind(true),true,"radio")
 
 func apply_frame_limit():
  Engine.max_fps=30 if low_power else 60
@@ -399,10 +405,10 @@ func show_backup():
  edit.placeholder_text="Paste an Iron Tide save code here."
  root.add_child(edit)
  var status: Label=label_at("",51,489,1043,17,UI.GOLD)
- btn("BACK",50,565,173,53,show_system_hub)
- btn("COPY MY SAVE",250,565,240,53,copy_backup.bind(edit,status))
- btn("PASTE",516,565,221,53,paste_backup.bind(edit))
- btn("IMPORT SAVE",761,565,339,53,confirm_backup.bind(edit,status),true)
+ btn("BACK",50,565,173,53,show_system_hub,false,"back")
+ btn("COPY MY SAVE",250,565,240,53,copy_backup.bind(edit,status),false,"copy")
+ btn("PASTE",516,565,221,53,paste_backup.bind(edit),false,"paste")
+ btn("IMPORT SAVE",761,565,339,53,confirm_backup.bind(edit,status),true,"import")
 
 func copy_backup(edit: TextEdit,status: Label):
  edit.text=backup_text()
@@ -444,7 +450,7 @@ func show_difficulty():
   var x: float=48.0+i*355.0
   btn(DIFFICULTIES[i].to_upper()+"\n"+descriptions[i]+"\nStage %02d unlocked"%opened[i],x,170,340,185,choose_difficulty.bind(i),i==difficulty)
  label_at("Each difficulty tracks its own unlocked stages and star ratings.",48,402,1030,22,Color("aab9c8"))
- btn("BACK",48,558,200,58,show_play)
+ btn("BACK",48,558,200,58,show_play,false,"back")
 
 func choose_difficulty(i: int):
  mode="campaign"
@@ -467,14 +473,14 @@ func show_stages():
   var b=btn(display,38+(i%5)*216,125+floori(float(i)/5.0)*145,204,130,choose_stage.bind(st),st==selected_stage)
   b.add_theme_font_size_override("font_size",15)
   b.disabled=locked
- btn("PREV",38,467,150,50,change_page.bind(-1)).disabled=page==0
+ btn("PREV",38,467,150,50,change_page.bind(-1),false,"back").disabled=page==0
  label_at("CH %02d  %s"%[page+1,EXP.CHAPTERS[page]],205,474,260,18)
- btn("NEXT",478,467,150,50,change_page.bind(1)).disabled=page==9
+ btn("NEXT",478,467,150,50,change_page.bind(1),false,"next").disabled=page==9
  picture(officer_portrait(commander),725,461,76,76)
  label_at(EXP.OFFICERS[commander]+" / "+ROLES[commander%4],813,476,320,17,Color("c8ab6d"))
- btn("BACK",38,558,175,58,show_difficulty)
- btn("COMMANDERS",229,558,235,58,show_commanders_from_stages)
- btn("BRIEFING  %02d"%selected_stage,795,558,319,58,show_briefing,true)
+ btn("BACK",38,558,175,58,show_difficulty,false,"back")
+ btn("COMMANDERS",229,558,235,58,show_commanders_from_stages,false,"officer")
+ btn("BRIEFING  %02d"%selected_stage,795,558,319,58,show_briefing,true,"orders")
 
 func change_page(d: int):
  page=clampi(page+d,0,9)
@@ -503,10 +509,10 @@ func commander_screen(from_stages: bool):
   label_at("Lv %d  |  Bond %d"%[officer_level(i),int(bonds.get(str(i),0))],x,402,250,17)
   label_at(EXP.SKILLS[i%4],x,433,250,16)
   btn(("Unlock at %d"%EXP.unlocked_at(i)) if locked else ("SELECTED" if i==commander else "SELECT"),x,473,250,55,choose_commander.bind(i,from_stages),i==commander).disabled=locked
- btn("PREV",250,558,160,58,roster_page.bind(-1,from_stages)).disabled=officer_page==0
- btn("NEXT",430,558,160,58,roster_page.bind(1,from_stages)).disabled=officer_page==4
+ btn("PREV",250,558,160,58,roster_page.bind(-1,from_stages),false,"back").disabled=officer_page==0
+ btn("NEXT",430,558,160,58,roster_page.bind(1,from_stages),false,"next").disabled=officer_page==4
  var back: Callable=show_stages if from_stages else show_fleet_hub
- btn("BACK",38,558,175,58,back)
+ btn("BACK",38,558,175,58,back,false,"back")
 
 func roster_page(d: int, from_stages: bool):
  officer_page=clampi(officer_page+d,0,4)
@@ -533,7 +539,7 @@ func show_research():
   var y: float=115+floori(float(i)/3)*135
   var text: String="%s  Lv %d/5\n%s"%[EXP.RESEARCH[i],research[i],"Requires "+EXP.RESEARCH[pre]+" Lv 3" if not allowed else ("MAX" if research[i]>=5 else "%d credits"%cost)]
   btn(text,x,y,344,116,buy_research.bind(i)).disabled=not allowed or research[i]>=5 or credits<cost
- btn("BACK",38,558,175,58,show_fleet_hub)
+ btn("BACK",38,558,175,58,show_fleet_hub,false,"back")
 
 func buy_research(i: int):
  var cost: int=100+research[i]*80+i*10
@@ -557,8 +563,8 @@ func show_shipyard():
   var y: float=115+floori(float(slot)/5)*170
   var unlocked_ship: bool=highest_unlock()>=EXP.SHIP_UNLOCK[i]
   btn("%s\nRefit %d/5\n%s"%[EXP.SHIP_CLASSES[i],ship_levels[i],"Preview · unlock at %d"%EXP.SHIP_UNLOCK[i] if not unlocked_ship else ("Preview · MAX" if ship_levels[i]>=5 else "Preview · %d credits"%cost)],x,y,204,150,show_ship_preview.bind(i))
- btn("BACK",38,558,175,58,show_fleet_hub)
- btn("FLEET %d/3   ▶"%(yard_page+1),915,558,198,58,toggle_yard_page)
+ btn("BACK",38,558,175,58,show_fleet_hub,false,"back")
+ btn("FLEET %d/3   ▶"%(yard_page+1),915,558,198,58,toggle_yard_page,false,"fleet")
 
 func show_ship_preview(index: int):
  var i: int=index if index in GAME.DEPLOY_IDS else GAME.DEPLOY_IDS.front()
@@ -581,12 +587,12 @@ func show_ship_preview(index: int):
  UI.label(info,"HULL %d   /   BUILD %.1fs"%[int(d.hp),d.build],Rect2(20,156,411,25),18,UI.ICE)
  UI.label(info,"COST $%d   /   REFIT %d/5"%[int(d.cost),ship_levels[i]],Rect2(20,199,411,25),18,UI.DIM)
  UI.label(info,"CAMPAIGN UNLOCK: STAGE %02d"%EXP.SHIP_UNLOCK[i],Rect2(20,244,411,25),17,UI.GOLD)
- btn("SHIPYARD",38,556,182,58,show_shipyard)
+ btn("SHIPYARD",38,556,182,58,show_shipyard,false,"shipyard")
  var selection: int=GAME.DEPLOY_IDS.find(i)
- btn("PREVIOUS",253,556,176,58,show_ship_preview.bind(GAME.DEPLOY_IDS[posmod(selection-1,GAME.DEPLOY_IDS.size())]))
- btn("NEXT SHIP",452,556,176,58,show_ship_preview.bind(GAME.DEPLOY_IDS[posmod(selection+1,GAME.DEPLOY_IDS.size())]))
+ btn("PREVIOUS",253,556,176,58,show_ship_preview.bind(GAME.DEPLOY_IDS[posmod(selection-1,GAME.DEPLOY_IDS.size())]),false,"back")
+ btn("NEXT SHIP",452,556,176,58,show_ship_preview.bind(GAME.DEPLOY_IDS[posmod(selection+1,GAME.DEPLOY_IDS.size())]),false,"next")
  var price: int=90+ship_levels[i]*70+i*8
- btn("REFIT  /  %d CREDITS"%price,778,556,335,58,refit.bind(i),true).disabled=highest_unlock()<EXP.SHIP_UNLOCK[i] or ship_levels[i]>=5 or credits<price
+ btn("REFIT  /  %d CREDITS"%price,778,556,335,58,refit.bind(i),true,"refit").disabled=highest_unlock()<EXP.SHIP_UNLOCK[i] or ship_levels[i]>=5 or credits<price
 
 func toggle_yard_page():
  yard_page=(yard_page+1)%3
@@ -611,11 +617,11 @@ func show_dorm():
  var dialogue=label_at(notice if notice!="" else "Thank you for your support. Let's keep our fleet ready.",474,244,630,21)
  dialogue.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  dialogue.size=Vector2(630,75)
- btn("GIFT  /  40 credits",474,340,300,58,gift).disabled=credits<40 or int(bonds.get(key,0))>=100
- btn("TRAIN  /  60 credits",788,340,300,58,train).disabled=credits<60 or officer_level(commander)>=30
- btn("EQUIP  /  100 credits",474,413,300,58,equip).disabled=credits<100 or int(equipment.get(key,0))>=5
- btn("PERSONAL STORY",788,413,300,58,personal_story).disabled=int(bonds.get(key,0))<10
- btn("BACK",38,558,175,58,show_fleet_hub)
+ btn("GIFT  /  40 credits",474,340,300,58,gift,false,"gift").disabled=credits<40 or int(bonds.get(key,0))>=100
+ btn("TRAIN  /  60 credits",788,340,300,58,train,false,"train").disabled=credits<60 or officer_level(commander)>=30
+ btn("EQUIP  /  100 credits",474,413,300,58,equip,false,"shield").disabled=credits<100 or int(equipment.get(key,0))>=5
+ btn("PERSONAL STORY",788,413,300,58,personal_story,false,"book").disabled=int(bonds.get(key,0))<10
+ btn("BACK",38,558,175,58,show_fleet_hub,false,"back")
 
 func gift():
  var k=str(commander)
@@ -657,8 +663,8 @@ func show_missions():
   var key: String="wins_"+str(n)
   var received: bool=bool(claimed.get(key,false))
   label_at("Clear %d operations  (%d/%d)  •  Reward %d"%[n,mini(completed,n),n,100+n*5],38,102+i*72,810,22)
-  btn("CLAIMED" if received else "CLAIM",850,97+i*72,230,53,claim.bind(n)).disabled=received or completed<n
- btn("BACK",38,558,175,58,show_system_hub)
+  btn("CLAIMED" if received else "CLAIM",850,97+i*72,230,53,claim.bind(n),false,"check").disabled=received or completed<n
+ btn("BACK",38,558,175,58,show_system_hub,false,"back")
 
 func claim(n: int):
  var key: String="wins_"+str(n)
@@ -672,40 +678,40 @@ func show_sandbox():
  screen()
  label_at("PRACTICE",48,38,1050,48,UI.GOLD)
  label_at("All ships unlocked. No practice battle changes your campaign.",50,119,1030,24,UI.DIM)
- btn("OPEN BATTLE",50,220,325,218,show_skirmishes,true)
- btn("OBJECTIVE DRILLS",400,220,325,218,show_objective_drills)
- btn("FLAGSHIP DRILLS",750,220,325,218,show_boss_drills)
- btn("BACK",50,548,178,61,show_play)
+ btn("OPEN BATTLE",50,220,325,218,show_skirmishes,true,"play")
+ btn("OBJECTIVE DRILLS",400,220,325,218,show_objective_drills,false,"target")
+ btn("FLAGSHIP DRILLS",750,220,325,218,show_boss_drills,false,"fleet")
+ btn("BACK",50,548,178,61,show_play,false,"back")
 
 func show_skirmishes():
  screen()
  label_at("OPEN BATTLE",48,38,1050,48,UI.GOLD)
  label_at("Free builds, instant deployments, and an invulnerable harbor.",50,119,1030,23,UI.DIM)
- btn("HARBOR",50,194,510,112,launch_sandbox.bind(1),true)
- btn("AIR & SUB RAID",586,194,510,112,launch_sandbox.bind(12))
- btn("LATE FLEET",50,336,510,112,launch_sandbox.bind(40))
- btn("PROJECTILE DRILL",586,336,510,112,launch_sandbox.bind(9,true))
- btn("BACK",50,548,178,61,show_sandbox)
+ btn("HARBOR",50,194,510,112,launch_sandbox.bind(1),true,"harbor")
+ btn("AIR & SUB RAID",586,194,510,112,launch_sandbox.bind(12),false,"air")
+ btn("LATE FLEET",50,336,510,112,launch_sandbox.bind(40),false,"fleet")
+ btn("PROJECTILE DRILL",586,336,510,112,launch_sandbox.bind(9,true),false,"target")
+ btn("BACK",50,548,178,61,show_sandbox,false,"back")
 
 func show_objective_drills():
  screen()
  label_at("OBJECTIVE DRILLS",48,38,1050,48,UI.GOLD)
  label_at("Practice a mission or watch a damaged ship return for repairs.",50,119,1030,23,UI.DIM)
- btn("CONVOY ESCORT",50,201,510,135,launch_drill.bind(2,OBJ.CONVOY),true)
- btn("NIGHT RAID",586,201,510,135,launch_drill.bind(6,OBJ.NIGHT))
- btn("HARBOR REPAIR",50,357,510,135,launch_drill.bind(7,OBJ.REPAIR))
- btn("FLEET HANDLING",586,357,510,135,launch_fleet_drill)
- btn("BACK",50,548,178,61,show_sandbox)
+ btn("CONVOY ESCORT",50,201,510,135,launch_drill.bind(2,OBJ.CONVOY),true,"shield")
+ btn("NIGHT RAID",586,201,510,135,launch_drill.bind(6,OBJ.NIGHT),false,"moon")
+ btn("HARBOR REPAIR",50,357,510,135,launch_drill.bind(7,OBJ.REPAIR),false,"refit")
+ btn("FLEET HANDLING",586,357,510,135,launch_fleet_drill,false,"fleet")
+ btn("BACK",50,548,178,61,show_sandbox,false,"back")
 
 func show_boss_drills():
  screen()
  label_at("FLAGSHIP DRILLS",50,48,1020,41,UI.GOLD)
  label_at("Practice each bespoke encounter without changing your campaign.",50,108,1020,21,UI.DIM)
- btn("CLASSIC FLAGSHIPS  /  12 ENCOUNTERS",50,363,1025,79,show_classic_drills,true)
+ btn("CLASSIC FLAGSHIPS  /  12 ENCOUNTERS",50,363,1025,79,show_classic_drills,true,"trophy")
  for k in range(3):
   var code: int=k+1
   btn(ENCOUNTER.NAMES[code].to_upper(),50+k*350,240,325,92,launch_boss_drill.bind(code),true)
- btn("BACK",50,549,178,57,show_sandbox)
+ btn("BACK",50,549,178,57,show_sandbox,false,"back")
 
 func show_classic_drills():
  screen()
@@ -714,7 +720,7 @@ func show_classic_drills():
  for k in range(CLASSIC.BOSSES.size()):
   var title: String="%02d  %s"%[k+1,CLASSIC.BOSSES[k].name]
   btn(title,50+(k%4)*270,159+floori(float(k)/4)*113,246,90,launch_classic_drill.bind(k),k==11)
- btn("BACK",50,553,179,58,show_boss_drills)
+ btn("BACK",50,553,179,58,show_boss_drills,false,"back")
 
 func launch_classic_drill(index: int):
  mode="hacked"
@@ -826,9 +832,9 @@ func show_briefing():
  var back: Callable=show_stages
  if mode=="story": back=show_dorm
  elif mode=="hacked": back=show_classic_drills if classic>=0 else show_sandbox
- btn("BACK",38,558,175,58,back)
+ btn("BACK",38,558,175,58,back,false,"back")
  skip_button=btn("SHOW TEXT",552,558,223,58,skip_typing)
- btn("START BATTLE",795,558,319,58,start_battle,true)
+ btn("START BATTLE",795,558,319,58,start_battle,true,"play")
 
 func type_briefing(delta: float):
  if not is_instance_valid(briefing_label) or not briefing_label.is_visible_in_tree(): return
@@ -941,4 +947,4 @@ func show_help():
  var instructions=label_at("1. Select a difficulty and an unlocked operation.\n2. Tap ship buttons to spend resources and queue units.\n3. Upgrade income, production, storage, repairs and base defenses.\n4. Counter surface ships, submarines and aircraft with suitable units.\n5. Use your commander's skill when ready (45-second cooldown).\n6. Follow the briefing: sink the flagship, escort transports, or defend the harbor.\n7. Win to unlock the next stage. Preserve base HP to earn up to three stars.\n\nDrag the battlefield or use the slider to scroll. Pause and 2x speed are available.",38,107,1060,24)
  instructions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  instructions.size=Vector2(1060,420)
- btn("BACK",38,558,175,58,show_system_hub)
+ btn("BACK",38,558,175,58,show_system_hub,false,"back")

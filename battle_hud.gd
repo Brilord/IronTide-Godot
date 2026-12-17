@@ -24,7 +24,8 @@ static func update_hud(battle):
   battle.hud.text="PROJECTILE TEST RANGE"
   battle.message.text="Tap a card below to try a shot." if battle.range_selected<0 else battle.SHOT_RANGE.CARDS[battle.range_selected][3]
   if battle.paused: battle.message.text="PAUSED"
-  battle.pause_button.text="Resume" if battle.paused else "Pause"
+  battle.UI.pictogram(battle.pause_button,"play" if battle.paused else "pause")
+  battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause")
   return
  battle.refresh_orders()
  battle.refresh_dock_copy()
@@ -112,6 +113,7 @@ static func refresh_command_controls(battle):
  battle.aim_note.text="ARTILLERY   %d°"%int(battle.artillery_angle)
  battle.UI.touch_text(battle.aim_toggle,"Aim %d°\n%s"%[int(battle.artillery_angle),"FIRE ON" if battle.artillery_on else "FIRE OFF"])
  battle.UI.touch_text(battle.next_button,"Stages" if battle.result=="Victory" and not battle.hacked_mode else "Restart battle",17)
+ battle.UI.pictogram(battle.pause_button,"play" if battle.paused else "pause")
  battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause")
  battle.UI.touch_text(battle.speed_button,"Speed %dx"%int(battle.speed),17)
  if is_instance_valid(battle.wave_button): battle.wave_button.disabled=not battle.active()

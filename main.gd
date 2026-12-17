@@ -351,21 +351,21 @@ func make_ui():
  comms.add_theme_color_override("font_outline_color",UI.INK)
  radio_button.add_theme_font_size_override("font_size",10)
  radio_button.tooltip_text="Show or hide commander messages"
- skill_button=button(layer,Vector2(745,8),Vector2(125,60),"Skill",use_skill)
+ skill_button=button(layer,Vector2(745,8),Vector2(125,60),"Skill",use_skill,"skill")
  UI.action(skill_button,true,true)
- order_toggle=button(layer,Vector2(878,8),Vector2(94,60),"Orders",open_orders)
- pause_button=button(layer,Vector2(980,8),Vector2(77,60),"Pause",toggle_pause)
- more_toggle=button(layer,Vector2(1065,8),Vector2(75,60),"More",open_more)
+ order_toggle=button(layer,Vector2(878,8),Vector2(94,60),"Orders",open_orders,"orders")
+ pause_button=button(layer,Vector2(980,8),Vector2(77,60),"Pause",toggle_pause,"pause")
+ more_toggle=button(layer,Vector2(1065,8),Vector2(75,60),"More",open_more,"more")
  UI.slab(layer,Rect2(0,462,W,186),Color("0c1d2b"),UI.LINE,0)
- fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),"Fleet",set_dock.bind(false))
- harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true))
+ fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),"Fleet",set_dock.bind(false),"fleet")
+ harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true),"harbor")
  for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
  dock_caption=UI.label(layer,"",Rect2(336,480,480,29),15,UI.DIM)
  dock_caption.clip_text=true
  queue_caption=UI.label(layer,"",Rect2(824,480,316,29),15,UI.ICE)
  queue_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  queue_caption.clip_text=true
- harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page)
+ harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page,"shield")
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
  scroll_slider.size = Vector2(910,45)
@@ -374,8 +374,8 @@ func make_ui():
  scroll_slider.value_changed.connect(set_camera)
  UI.touch_slider(scroll_slider)
  layer.add_child(scroll_slider)
- var home_button: Button=button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home)
- var enemy_button: Button=button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy)
+ var home_button: Button=button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home,"harbor")
+ var enemy_button: Button=button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy,"campaign")
  if training or projectile_drill:
   home_button.hide()
   enemy_button.hide()
@@ -402,7 +402,6 @@ func make_ui():
   if projectile_drill:
    var card: Array=SHOT_RANGE.CARDS[index]
    b.text="%s\n%s"%[card[0],card[1]]
-   b.icon=textures.get(card[2],textures.turret)
    b.tooltip_text=card[3]
   b.expand_icon = true
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -410,6 +409,7 @@ func make_ui():
   b.alignment = HORIZONTAL_ALIGNMENT_CENTER
   b.add_theme_constant_override("icon_max_width",108)
   b.add_theme_font_size_override("font_size",14)
+  if projectile_drill: UI.pictogram(b,SHOT_RANGE.CARDS[index][2],true,36)
   unit_buttons.append(b)
   var bar = ProgressBar.new()
   bar.position = Vector2(x+5,92)
@@ -430,14 +430,16 @@ func make_ui():
   b.tooltip_text="Fixed harbor defense"
   defense_buttons.append(b)
  for i in range(6):
-  upgrade_buttons.append(button(layer,Vector2(12+i*189,528),Vector2(181,110),"",upgrade.bind(i)))
+  var upgrade_card: Button=button(layer,Vector2(12+i*189,528),Vector2(181,110),"",upgrade.bind(i))
+  UI.pictogram(upgrade_card,["coins","restart","shipyard","refit","shield","target"][i],true,26)
+  upgrade_buttons.append(upgrade_card)
  turret_button=button(layer,Vector2(957,528),Vector2(181,110),"",buy_turret)
  turret_button.icon=textures.turret
  turret_button.expand_icon=true
  turret_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
  turret_button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
  turret_button.add_theme_constant_override("icon_max_width",91)
- aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),"Artillery aim",toggle_aim)
+ aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),"Artillery aim",toggle_aim,"target")
  make_aim(layer)
  make_radio(layer)
  make_orders(layer)
@@ -447,7 +449,7 @@ func make_ui():
   for control in [skill_button,order_toggle,more_toggle,harbor_tab,home_meter,enemy_meter,radio_button,comms,field_drag]: control.hide()
   fleet_tab.hide()
   UI.label(layer,"TEST SHOTS",Rect2(20,478,286,30),20,UI.TEAL)
-  button(layer,Vector2(1008,8),Vector2(132,60),"Back",request_menu)
+  button(layer,Vector2(1008,8),Vector2(132,60),"Back",request_menu,"back")
   pause_button.position.x=913
  make_guide(layer)
  make_debrief(layer)
@@ -536,27 +538,27 @@ func make_orders(layer: CanvasLayer):
  var names=["ADVANCE","HOLD","FALL BACK"]
  var notes=["Push forward","Stop and keep firing","Return toward port"]
  for i in range(3):
-  var b=button(card,Vector2(25+i*274,134),Vector2(260,106),names[i],set_order.bind(i))
+  var b=button(card,Vector2(25+i*274,134),Vector2(260,106),names[i],set_order.bind(i),["advance","hold","retreat"][i])
   b.toggle_mode=true
   b.add_theme_font_size_override("font_size",19)
   command_buttons.append(b)
   UI.label(card,notes[i],Rect2(27+i*274,248,260,27),16,UI.DIM)
- button(card,Vector2(611,280),Vector2(222,55),"Close",order_cover.hide)
+ button(card,Vector2(611,280),Vector2(222,55),"Close",order_cover.hide,"close")
 
 func make_more(layer: CanvasLayer):
  more_cover=blocker(layer)
  var card=UI.slab(more_cover,Rect2(146,114,860,420),Color("102733"),UI.TEAL,11)
  UI.label(card,"BATTLE MENU",Rect2(26,20,808,44),33,UI.WHITE)
  UI.label(card,"Battle settings and navigation.",Rect2(28,74,808,28),19,UI.DIM)
- speed_button=button(card,Vector2(25,123),Vector2(260,87),"Speed 1x",toggle_speed)
- auto_button=button(card,Vector2(299,123),Vector2(260,87),"Auto repair",toggle_auto_return)
+ speed_button=button(card,Vector2(25,123),Vector2(260,87),"Speed 1x",toggle_speed,"speed")
+ auto_button=button(card,Vector2(299,123),Vector2(260,87),"Auto repair",toggle_auto_return,"refit")
  auto_button.toggle_mode=true
- button(card,Vector2(573,123),Vector2(260,87),"Fleet guide",show_fleet_guide)
- next_button=button(card,Vector2(25,226),Vector2(260,87),"Restart battle",next_stage)
- difficulty_button=button(card,Vector2(299,226),Vector2(260,87),"Leave battle",request_menu)
+ button(card,Vector2(573,123),Vector2(260,87),"Fleet guide",show_fleet_guide,"book")
+ next_button=button(card,Vector2(25,226),Vector2(260,87),"Restart battle",next_stage,"restart")
+ difficulty_button=button(card,Vector2(299,226),Vector2(260,87),"Leave battle",request_menu,"exit")
  if hacked_mode:
-  wave_button=button(card,Vector2(573,226),Vector2(260,87),"Enemy wave",practice_wave)
- button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide)
+  wave_button=button(card,Vector2(573,226),Vector2(260,87),"Enemy wave",practice_wave,"air")
+ button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide,"close")
  if training:
   speed_button.hide()
   auto_button.hide()
@@ -608,10 +610,10 @@ func make_aim(layer: CanvasLayer):
  aim_drawer=UI.slab(layer,Rect2(320,226,512,163),Color(.024,.065,.095,.98),UI.TEAL,9)
  aim_drawer.mouse_filter=Control.MOUSE_FILTER_STOP
  aim_note=UI.label(aim_drawer,"",Rect2(16,10,360,37),20,UI.GOLD)
- button(aim_drawer,Vector2(399,8),Vector2(100,57),"Close",toggle_aim)
- artillery_button=button(aim_drawer,Vector2(15,76),Vector2(174,73),"Fire: ON",toggle_artillery)
- button(aim_drawer,Vector2(200,76),Vector2(142,73),"−  Angle",change_angle.bind(-5.0))
- button(aim_drawer,Vector2(352,76),Vector2(145,73),"+  Angle",change_angle.bind(5.0))
+ button(aim_drawer,Vector2(399,8),Vector2(100,57),"Close",toggle_aim,"close")
+ artillery_button=button(aim_drawer,Vector2(15,76),Vector2(174,73),"Fire: ON",toggle_artillery,"target")
+ button(aim_drawer,Vector2(200,76),Vector2(142,73),"−  Angle",change_angle.bind(-5.0),"down")
+ button(aim_drawer,Vector2(352,76),Vector2(145,73),"+  Angle",change_angle.bind(5.0),"up")
  aim_drawer.hide()
 
 func blocker(layer: CanvasLayer) -> ColorRect:
@@ -631,7 +633,7 @@ func make_guide(layer: CanvasLayer):
  copy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  copy.size=Vector2(778,270)
  copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nFleet is for deploying ships. Tap Next to see more. Harbor holds upgrades, defenses, and artillery aim. Locked units show their unlock stage.\n\nUse Artillery Aim for the firing switch and angle. Sonar reveals submerged contacts, AA protects against aircraft, and tenders help damaged ships rejoin the fleet. Fleet orders only move your surface ships."
- var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide)
+ var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide,"back")
  UI.action(close,true,true)
 
 func close_guide():
@@ -710,6 +712,7 @@ func refresh_dock():
  fleet_rail.visible=not dock_harbor and not training
  harbor_page_button.visible=dock_harbor and not training
  aim_toggle.visible=dock_harbor and not training
+ UI.pictogram(harbor_page_button,"up" if harbor_defenses else "shield")
  UI.touch_text(harbor_page_button,("Upgrades" if harbor_defenses else "Defenses")+"  ▶")
  refresh_dock_copy()
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
@@ -752,7 +755,7 @@ func deploy_block(i: int) -> String:
  if cash<DATA[i].cost: return "Need %d more coins for %s."%[ceili(DATA[i].cost-cash),DATA[i].name]
  return ""
 
-func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable) -> Button:
+func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable, icon_key: String="") -> Button:
  var b = Button.new()
  b.focus_mode = Control.FOCUS_NONE
  b.add_theme_font_size_override("font_size",15)
@@ -760,6 +763,7 @@ func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callabl
  b.pressed.connect(action)
  parent.add_child(b)
  UI.touch_box(b,p,s)
+ UI.pictogram(b,icon_key)
  UI.touch_text(b,label)
  return b
 
@@ -815,8 +819,8 @@ func make_debrief(layer: CanvasLayer):
  debrief_stats=UI.label(debrief,"",Rect2(24,149,516,24),18,UI.ICE)
  debrief_line=UI.label(debrief,"",Rect2(24,182,516,26),16,UI.DIM)
  debrief_line.clip_text=true
- button(debrief,Vector2(24,223),Vector2(236,62),"REPLAY",restart.bind(false))
- var exit_button: Button=button(debrief,Vector2(279,223),Vector2(261,62),"RETURN TO MENU",request_menu)
+ button(debrief,Vector2(24,223),Vector2(236,62),"REPLAY",restart.bind(false),"restart")
+ var exit_button: Button=button(debrief,Vector2(279,223),Vector2(261,62),"RETURN TO MENU",request_menu,"back")
  UI.action(exit_button,true)
  debrief.hide()
 
