@@ -368,5 +368,24 @@ func run():
  check(drill.paused and drill.pause_button.text=="Resume" and drill.pause_button.icon!=pause_icon,"pause changes both icon and label to Resume")
  await tap(find(drill.ui_layer,"Back"))
  check(not is_instance_valid(menu.battle),"range Back exits to menu")
+ await tap(find(menu.root,"CLASSIC OPENINGS"))
+ audit(menu.root,"Classic Openings")
+ await tap(find(menu.root,"03  Richelieu"))
+ await tap(find(menu.root,"START BATTLE"))
+ var opening=menu.battle
+ opening.set_process(false)
+ audit(opening.ui_layer,"Classic Fleet")
+ check(opening.boss_state==0 and opening.unit_buttons.size()==7,"Classic stage 3 starts with a curated roster and no boss")
+ for i in range(24):
+  opening.spawn(0,1)
+  opening.spawn(0,-1)
+  opening.units[-2].x=375.0+i*10
+  opening.units[-1].x=699.0+i*10
+ for i in range(14): opening._process(.05)
+ check(opening.units.size()==48,"crowded battle before touch")
+ await swipe(Vector2(940,575),Vector2(560,575))
+ check(opening.fleet_offset>0.0 and opening.orders.is_empty() and opening.camera_x==0.0,"crowded battle swipe does not deploy or pan")
+ await tap(opening.unit_buttons[-1])
+ check(opening.orders.size()==1 and opening.orders[0].kind==opening.AA_BOAT,"swipe reaches AA Boat; tap queues it once")
  print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")
  quit(1 if failures else 0)

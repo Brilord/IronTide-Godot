@@ -43,6 +43,7 @@ const ENCOUNTER=preload("res://encounters.gd")
 const CLASSIC=preload("res://classic_roster.gd")
 var classic_index=-1
 var classic_drill=false
+var classic_pacing: Dictionary={}
 var defense_counts=[0,0,0,0,0]
 var defense_cool=[0.0,0.0,0.0,0.0,0.0]
 var defense_buttons: Array[Button]=[]
@@ -391,8 +392,9 @@ func make_ui():
  fleet_window.add_child(fleet_strip)
  fleet_rail=UI.slab(layer,FLEET_RAIL,Color("182f3f"),UI.LINE,2)
  fleet_thumb=UI.slab(fleet_rail,Rect2(0,0,190,FLEET_RAIL.size.y),UI.TEAL,UI.TEAL,2)
- for index in range(SHOT_RANGE.CARDS.size() if projectile_drill else ROSTER_SIZE):
-  var i: int=DEPLOY_IDS[index]
+ var ids: Array=fleet_ids()
+ for index in range(SHOT_RANGE.CARDS.size() if projectile_drill else ids.size()):
+  var i: int=ids[index]
   var x: float=0.0 if training else index*SHIP_PITCH
   var action: Callable=SHOT_RANGE.fire_card.bind(self,index) if projectile_drill else deploy.bind(i)
   var b = button(fleet_strip,Vector2(x,0),SHIP_CARD,"",action)
@@ -641,8 +643,11 @@ func close_guide():
  guide_cover.hide()
 
 
+func fleet_ids() -> Array:
+ return DEPLOY_IDS if classic_pacing.is_empty() else classic_pacing.fleet
+
 func fleet_extent() -> float:
- var count: int=SHOT_RANGE.CARDS.size() if projectile_drill else ROSTER_SIZE
+ var count: int=SHOT_RANGE.CARDS.size() if projectile_drill else fleet_ids().size()
  return (count-1)*SHIP_PITCH+SHIP_CARD.x
 
 func fleet_max_offset() -> float:
@@ -686,7 +691,7 @@ func _input(event: InputEvent):
      if card>=0 and card==fleet_pressed_card:
       if projectile_drill: unit_buttons[card].pressed.emit()
       else:
-       var kind: int=DEPLOY_IDS[card]
+       var kind: int=fleet_ids()[card]
        if can_deploy(kind): unit_buttons[card].pressed.emit()
        elif not training: show_fleet_notice(deploy_block(kind))
       update_hud()
@@ -750,7 +755,7 @@ func show_fleet_notice(hint: String):
 func deploy_block(i: int) -> String:
  if paused: return "Resume the battle to build ships."
  if hacked_mode and units.size()>=MAX_UNITS: return "The battlefield is full."
- if stage<UNLOCK[i]: return "%s unlocks at Stage %d."%[DATA[i].name,UNLOCK[i]]
+ if classic_pacing.is_empty() and stage<UNLOCK[i]: return "%s unlocks at Stage %d."%[DATA[i].name,UNLOCK[i]]
  if orders.size()>=18: return "Shipyard full. Wait for a ship to launch."
  if cash<DATA[i].cost: return "Need %d more coins for %s."%[ceili(DATA[i].cost-cash),DATA[i].name]
  return ""
@@ -864,7 +869,8 @@ func can_deploy(i: int) -> bool:
   if orders.size()>=3: return false
   return (i==0 and training_step==0) or (i==2 and training_step>=2 and cash>=DATA[i].cost)
  if hacked_mode: return units.size()<MAX_UNITS
- return stage>=UNLOCK[i] and cash>=DATA[i].cost and orders.size()<18
+ var available: bool=stage>=UNLOCK[i] if classic_pacing.is_empty() else i in classic_pacing.fleet
+ return available and cash>=DATA[i].cost and orders.size()<18
 
 func sandbox_wave():
  if not hacked_mode or not active(): return
@@ -1069,7 +1075,7 @@ func jump_home():
 func jump_enemy():
  scroll_slider.value=FIELD-W
 func next_stage():
- if result=="Victory" and not hacked_mode:
+ if result=="Victory" and not hacked_mode and classic_pacing.is_empty():
   menu_requested.emit()
  else:
   restart(false)
@@ -1131,6 +1137,7 @@ func restart(_unused: bool):
  orders.clear()
  lv=[0,0,0,0,0,0]
  cash=minf(capacity(),620.0 if training else 350.0+stage*8.0+research[5]*50.0+(125.0 if difficulty==0 and stage<=10 and not hacked_mode else 0.0))
+ if not classic_pacing.is_empty(): cash=classic_pacing.coins
  skill_cd=0.0
  skill_timer=0.0
  home_hp=max_home()*(0.56 if mission==OBJ.REPAIR else 1.0)
@@ -1145,6 +1152,7 @@ func restart(_unused: bool):
    units[-1].last_x=units[-1].x
  elapsed=0
  enemy_timer=7.5 if difficulty==0 and stage<=10 and not hacked_mode else 4.0
+ if not classic_pacing.is_empty(): enemy_timer=classic_pacing.start
  boss_state=0
  turrets=0
  defense_counts=[0,0,0,0,0]
@@ -1208,6 +1216,7 @@ func spawn(i: int, side: int, boss: bool=false):
  if boss:
   scale_hp*=5.5+float(stage)/15.0
   if classic_index>=0: scale_hp*=CLASSIC.BOSSES[classic_index].hp
+  if not classic_pacing.is_empty(): scale_hp*=float(classic_pacing.boss_hp)
  if side==1: scale_hp*=1.0+refit_level(i)*0.08+research[1]*0.06
  var hp: float=d.hp*scale_hp
  var member: int=0 if side==1 else 1
@@ -1324,13 +1333,14 @@ func damage_base(side: int, amount: float):
  if training: return
  if (survival or mission!=OBJ.SIEGE) and side==1: return
  if side==1:
-  var threshold=max_enemy()*0.2
+  var threshold: float=max_enemy()*(0.2 if classic_pacing.is_empty() else float(classic_pacing.flag))
   if boss_state==0 and enemy_hp-amount<=threshold:
    enemy_hp=threshold
    boss_state=1
    spawn(boss_kind,-1,true)
    flagship_phase=1
    spawn_boss_guards(0)
+   if not classic_pacing.is_empty(): enemy_timer=maxf(enemy_timer,20.0)
    radio("flag",true)
   elif boss_state==1:
    enemy_hp=maxf(threshold,enemy_hp-amount)
@@ -1660,8 +1670,9 @@ func _unhandled_input(event: InputEvent):
     else:
      var first: int=maxi(0,ceili((fleet_offset-SHIP_CARD.x*.5)/SHIP_PITCH))
      var index: int=first+ordinal
-     if index<ROSTER_SIZE and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x:
-      deploy(DEPLOY_IDS[index])
+     var ids: Array=fleet_ids()
+     if index<ids.size() and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x:
+      deploy(ids[index])
    elif not harbor_defenses: upgrade(ordinal)
    elif ordinal<DEFENSES.size(): build_defense(ordinal)
    else: buy_turret()

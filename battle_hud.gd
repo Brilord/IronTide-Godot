@@ -52,10 +52,12 @@ static func draw_objective_status(battle):
    battle.OBJ.NIGHT: status="DAWN IN %ds"%ceili(maxf(0.0,battle.OBJ.NIGHT_TIME-battle.elapsed))
    battle.OBJ.REPAIR: status="REPAIR %d%%  |  %s"%[int(battle.repair_work/battle.OBJ.REPAIR_TIME*100), "BLOCKED" if battle.repair_blocked else "CLEAR"]
   battle.hud.text="%s  |  %s  |  BASE %d%%  |  $%d"%[battle.OBJ.NAMES[battle.mission].to_upper(),status,int(maxf(0.0,battle.home_hp)/battle.max_home()*100),int(battle.cash)]
+ if not battle.classic_pacing.is_empty(): battle.hud.text="CLASSIC %02d  |  COINS %d  |  BASE %d%%  |  ENEMY %d%%"%[battle.stage,int(battle.cash),int(maxf(0,battle.home_hp)/battle.max_home()*100),int(maxf(0,battle.enemy_hp)/battle.max_enemy()*100)]
  if battle.weather==2: battle.hud.text+="  •  FOG"
  elif battle.weather==3: battle.hud.text+="  •  STORM"
  if battle.boss_state==1 and (battle.encounter!=battle.ENCOUNTER.STOCK or battle.classic_index>=0): battle.hud.text+="  /  P%d"%battle.flagship_phase
  var msg="Goal: Sink the flagship, then defeat the enemy base."
+ if not battle.classic_pacing.is_empty() and battle.boss_state==0: msg="Damage the enemy harbor to draw out %s."%battle.boss_name
  if battle.projectile_drill: msg="Projectile drill: watch the splash, bubbles and underwater burst."
  if battle.survival: msg="Goal: Survive as many waves as you can."
  elif battle.boss_state==1: msg="Goal: Sink the flagship (%s)."%battle.boss_name
@@ -70,15 +72,16 @@ static func refresh_ship_cards(battle):
  var counts := {}
  for order in battle.orders:
   counts[order.kind]=int(counts.get(order.kind,0))+1
- for index in range(battle.ROSTER_SIZE):
-  var i: int=battle.DEPLOY_IDS[index]
+ var ids: Array=battle.fleet_ids()
+ for index in range(ids.size()):
+  var i: int=ids[index]
   var n: int=counts.get(i,0)
   var progress=0.0
   if not battle.orders.is_empty() and battle.orders[0].kind==i: progress=100.0*(1.0-battle.orders[0].left/battle.orders[0].total)
   var price: String="$%d  ·  Ready"%battle.DATA[i].cost
   if battle.hacked_mode: price="Free · Instant"
   elif battle.training and n==0: price="%d coins"%battle.DATA[i].cost
-  elif battle.stage<battle.UNLOCK[i] and not battle.training: price="Locked · Stage %d"%battle.UNLOCK[i]
+  elif battle.stage<battle.UNLOCK[i] and not battle.training and battle.classic_pacing.is_empty(): price="Locked · Stage %d"%battle.UNLOCK[i]
   elif not battle.orders.is_empty() and battle.orders[0].kind==i:
    price="Building %ds"%battle.ship_seconds(battle.orders[0])
    if n>1: price+=" · +%d"%(n-1)
@@ -112,7 +115,7 @@ static func refresh_command_controls(battle):
  battle.UI.touch_text(battle.artillery_button,"FIRE: ON" if battle.artillery_on else "FIRE: OFF")
  battle.aim_note.text="ARTILLERY   %d°"%int(battle.artillery_angle)
  battle.UI.touch_text(battle.aim_toggle,"Aim %d°\n%s"%[int(battle.artillery_angle),"FIRE ON" if battle.artillery_on else "FIRE OFF"])
- battle.UI.touch_text(battle.next_button,"Stages" if battle.result=="Victory" and not battle.hacked_mode else "Restart battle",17)
+ battle.UI.touch_text(battle.next_button,"Stages" if battle.result=="Victory" and not battle.hacked_mode and battle.classic_pacing.is_empty() else "Restart battle",17)
  battle.UI.pictogram(battle.pause_button,"play" if battle.paused else "pause")
  battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause")
  battle.UI.touch_text(battle.speed_button,"Speed %dx"%int(battle.speed),17)

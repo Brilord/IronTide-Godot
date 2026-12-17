@@ -73,3 +73,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 ### v2.5: Icon + label buttons
 - Common menu and battle buttons now pair original vector symbols with their original text. Compact controls use smaller inline icons to keep their tap area and wording.
 - Projectile Drill has a different pictogram for every shot, including separate hit and water-miss cards. Fleet and defense buttons keep their existing unit artwork.
+
+### v2.6: Classic Openings
+- **Play → Practice → Classic Openings** gives Potemkin, Dreadnought, and Richelieu full battles, with new coin pacing, curated fleets, staged enemy waves, and a flagship that enters once its harbor has taken enough damage.
+- Fixed Normal difficulty and no saved refit bonuses. The main campaign, saves, and instant Classic Flagship Drills are unchanged.
+- The opening three names and stage-specific roster idea are based on original gameplay recordings ([Potemkin](https://www.youtube.com/watch?v=eO_k8glyqNY), [Dreadnought](https://www.youtube.com/watch?v=r5sskvCUUfs), [Richelieu](https://www.youtube.com/watch?v=cptPyVcfnPY)). Iron Tide uses its own unit mixes, economy, stats, and timing; these are adaptations, not frame-by-frame reproductions.

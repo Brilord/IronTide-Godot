@@ -1,6 +1,7 @@
 extends RefCounted
 ## Ordered simulation passes. The battle session owns mutable match state.
 ## Keep sensor updates before targeting, and resolve objectives after effects cleanup.
+const OPENINGS=preload("res://classic_openings.gd")
 
 static func advance(battle,dt: float):
  advance_economy(battle,dt)
@@ -25,7 +26,8 @@ static func advance_economy(battle,dt: float):
   if battle.wave_number>1 and int(battle.elapsed)%30==0 and battle.units.size()<100 and battle.enemy_timer>1.0: battle.enemy_timer=0.5
  battle.skill_cd=maxf(0.0,battle.skill_cd-dt)
  battle.skill_timer=maxf(0.0,battle.skill_timer-dt)
- battle.cash=minf(battle.capacity(),battle.cash+dt*(19.0+battle.stage*0.55+battle.lv[0]*9.0+battle.research[5]*2.0))
+ var income: float=19.0+battle.stage*0.55 if battle.classic_pacing.is_empty() else battle.classic_pacing.income
+ battle.cash=minf(battle.capacity(),battle.cash+dt*(income+battle.lv[0]*9.0+battle.research[5]*2.0))
  battle.home_hp=minf(battle.max_home(),battle.home_hp+dt*battle.lv[3]*3.0)
 
 static func launch_ready_ships(battle,dt: float):
@@ -36,6 +38,9 @@ static func launch_ready_ships(battle,dt: float):
    battle.orders.pop_front()
 
 static func spawn_enemy_group(battle,dt: float):
+ if not battle.classic_pacing.is_empty():
+  OPENINGS.send_wave_ship(battle,dt)
+  return
  battle.enemy_timer-=dt
  if not battle.training and battle.enemy_timer<=0 and battle.units.size()<battle.MAX_UNITS:
   if battle.squadron.is_empty(): battle.form_enemy_squadron()
@@ -248,7 +253,7 @@ static func finish_objective(battle,dt: float):
  if battle.result=="Defeat":
   if battle.survival: battle.survival_done.emit(battle.wave_number-1)
  elif battle.result=="Victory":
-  if not battle.hacked_mode and not battle.training:
+  if not battle.hacked_mode and not battle.training and battle.classic_pacing.is_empty():
    battle.unlocked=mini(battle.MAX_STAGE,maxi(battle.unlocked,battle.stage+1))
    var stars: int=1+int(battle.home_hp>=battle.max_home()*0.50)+int(battle.home_hp>=battle.max_home()*0.80)
    if battle.configured: battle.battle_won.emit(battle.stage,battle.difficulty,stars)

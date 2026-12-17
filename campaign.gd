@@ -12,6 +12,7 @@ const ENCOUNTER=preload("res://encounters.gd")
 const GAME=preload("res://main.gd")
 const PREVIEW=preload("res://fleet_preview.gd")
 const CLASSIC=preload("res://classic_roster.gd")
+const OPENINGS=preload("res://classic_openings.gd")
 const CLASSIC_STAGES=[31,33,34,35,38,39,40,41,43,44,45,48]
 var classic_selection=-1
 var audio_mix: Array=[.72,.90,.85]
@@ -678,9 +679,10 @@ func show_sandbox():
  screen()
  label_at("PRACTICE",48,38,1050,48,UI.GOLD)
  label_at("All ships unlocked. No practice battle changes your campaign.",50,119,1030,24,UI.DIM)
- btn("OPEN BATTLE",50,220,325,218,show_skirmishes,true,"play")
- btn("OBJECTIVE DRILLS",400,220,325,218,show_objective_drills,false,"target")
- btn("FLAGSHIP DRILLS",750,220,325,218,show_boss_drills,false,"fleet")
+ btn("OPEN BATTLE",50,200,325,148,show_skirmishes,true,"play")
+ btn("OBJECTIVE DRILLS",400,200,325,148,show_objective_drills,false,"target")
+ btn("FLAGSHIP DRILLS",750,200,325,148,show_boss_drills,false,"fleet")
+ btn("CLASSIC OPENINGS",50,371,1025,112,show_classic_openings,true,"trophy")
  btn("BACK",50,548,178,61,show_play,false,"back")
 
 func show_skirmishes():
@@ -713,6 +715,25 @@ func show_boss_drills():
   btn(ENCOUNTER.NAMES[code].to_upper(),50+k*350,240,325,92,launch_boss_drill.bind(code),true)
  btn("BACK",50,549,178,57,show_sandbox,false,"back")
 
+func show_classic_openings():
+ screen()
+ label_at("CLASSIC OPENINGS",50,31,1030,42,UI.GOLD)
+ label_at("Three full battles. Earn coins, build a fleet, and draw out the flagship.",50,104,1050,22,UI.DIM)
+ for index in range(OPENINGS.STAGES.size()):
+  var title: String="%02d  %s"%[index+1,CLASSIC.BOSSES[index].name]
+  btn(title,50+index*350,202,325,105,launch_classic_opening.bind(index),index==0,"fleet")
+  var note: Label=label_at(OPENINGS.STAGES[index].note,57+index*350,332,307,19,UI.ICE)
+  note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ label_at("Fixed Normal difficulty. Your campaign saves and unlocks stay separate.",50,473,1050,19,UI.DIM)
+ btn("BACK",50,553,179,58,show_sandbox,false,"back")
+
+func launch_classic_opening(index: int):
+ if OPENINGS.profile(index).is_empty(): return
+ mode="classic_opening"
+ classic_selection=index
+ selected_stage=index+1
+ show_briefing()
+
 func show_classic_drills():
  screen()
  label_at("CLASSIC FLAGSHIPS",50,31,1030,42,UI.GOLD)
@@ -732,7 +753,7 @@ func launch_classic_drill(index: int):
  show_briefing()
 
 func selected_classic() -> int:
- if mode=="hacked": return classic_selection
+ if mode in ["hacked","classic_opening"]: return classic_selection
  if mode=="campaign" and selected_mission()==OBJ.SIEGE: return CLASSIC_STAGES.find(selected_stage)
  return -1
 
@@ -808,7 +829,8 @@ func show_briefing():
  var st=selected_stage
  var objective: int=selected_mission()
  var classic: int=selected_classic()
- label_at("OPERATION %02d  /  %s"%[st,EXP.operation(st)],38,30,1080,38)
+ var headline: String="CLASSIC STAGE %02d"%st if mode=="classic_opening" else "OPERATION %02d  /  %s"%[st,EXP.operation(st)]
+ label_at(headline,38,30,1080,38)
  UI.slab(root,Rect2(34,102,359,359),UI.PANEL,UI.LINE,7)
  picture(officer_portrait(commander),38,106,350,350)
  UI.slab(root,Rect2(410,103,704,416),Color(.035,.09,.13,.95),UI.LINE,8)
@@ -816,9 +838,10 @@ func show_briefing():
  label_at("TARGET FLAGSHIP" if objective==OBJ.SIEGE else "MISSION OBJECTIVE",430,113,680,18,Color("aab9c8"))
  var target_name: String=CLASSIC.BOSSES[classic].name if classic>=0 else ENCOUNTER.title_for(selected_encounter(),EXP.flagship(st))
  label_at(target_name if objective==OBJ.SIEGE else OBJ.NAMES[objective],430,146,680,36,Color("c8ab6d"))
- label_at("Difficulty: "+DIFFICULTIES[difficulty]+("  /  Practice" if mode=="hacked" else ""),430,210,680,24)
+ label_at("Difficulty: Normal  /  Classic" if mode=="classic_opening" else "Difficulty: "+DIFFICULTIES[difficulty]+("  /  Practice" if mode=="hacked" else ""),430,210,680,24)
  label_at("INCOMING BRIEFING",430,264,650,17,Color("aab9c8"))
  var passage: String=CLASSIC.BOSSES[classic].flavor if classic>=0 else ENCOUNTER.TIPS.get(selected_encounter(),OBJ.briefing(objective))
+ if mode=="classic_opening": passage=OPENINGS.STAGES[classic].note+" Break through the harbor defenses to draw out "+target_name+"."
  var briefing_text: String=passage+"\n\n"+ABILITIES[commander%4]
  briefing_label=label_at("",430,303,670,22)
  briefing_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -831,6 +854,7 @@ func show_briefing():
  briefing_label.gui_input.connect(briefing_tap)
  var back: Callable=show_stages
  if mode=="story": back=show_dorm
+ elif mode=="classic_opening": back=show_classic_openings
  elif mode=="hacked": back=show_classic_drills if classic>=0 else show_sandbox
  btn("BACK",38,558,175,58,back,false,"back")
  skip_button=btn("SHOW TEXT",552,558,223,58,skip_typing)
@@ -873,6 +897,9 @@ func start_battle():
  var encounter: int=selected_encounter()
  var classic: int=selected_classic()
  battle.classic_index=classic
+ if mode=="classic_opening":
+  battle.classic_pacing=OPENINGS.profile(classic)
+  battle.difficulty=1
  battle.classic_drill=mode=="hacked" and classic>=0
  battle.boss_name=CLASSIC.BOSSES[classic].name if classic>=0 else ENCOUNTER.title_for(encounter,EXP.flagship(selected_stage))
  battle.boss_kind=CLASSIC.BOSSES[classic].kind if classic>=0 else ENCOUNTER.HULLS.get(encounter,boss_for(selected_stage))
@@ -883,6 +910,10 @@ func start_battle():
  battle.research=research.duplicate()
  battle.ship_levels=ship_levels.duplicate()
  battle.officer_bonus=0.02*(officer_level(commander)-1)+0.04*int(equipment.get(str(commander),0))
+ if mode=="classic_opening":
+  battle.research.fill(0)
+  battle.ship_levels.fill(0)
+  battle.officer_bonus=0.0
  battle.survival=mode=="survival"
  battle.training=mode=="training"
  battle.hacked_mode=mode=="hacked"
@@ -892,7 +923,7 @@ func start_battle():
  battle.mission=selected_mission()
  battle.muted=muted
  battle.low_power=low_power
- if mode not in ["hacked","training"]:
+ if mode not in ["hacked","training","classic_opening"]:
   battle.survival_done.connect(record_survival)
   battle.battle_won.connect(record_win)
  battle.menu_requested.connect(leave_battle)
@@ -926,6 +957,9 @@ func finish_leave():
  remove_child(battle)
  battle.queue_free()
  battle=null
+ if mode=="classic_opening":
+  show_classic_openings()
+  return
  if mode=="hacked":
   if classic_selection>=0: show_classic_drills()
   else: show_sandbox()
