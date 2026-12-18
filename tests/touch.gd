@@ -376,16 +376,25 @@ func run():
  opening.set_process(false)
  audit(opening.ui_layer,"Classic Fleet")
  check(opening.boss_state==0 and opening.unit_buttons.size()==7,"Classic stage 3 starts with a curated roster and no boss")
- for i in range(24):
+ await tap(opening.more_toggle)
+ await tap(find(opening.more_cover,"Frame check"))
+ check(opening.frame_panel.visible and not opening.more_cover.visible,"Frame check is opt-in and leaves the battle playable")
+ for i in range(36):
   opening.spawn(0,1)
-  opening.spawn(0,-1)
+  opening.spawn(14 if i%6==0 else 0,-1)
   opening.units[-2].x=375.0+i*10
   opening.units[-1].x=699.0+i*10
  for i in range(14): opening._process(.05)
- check(opening.units.size()==48,"crowded battle before touch")
+ print("Crowded Richelieu touch scene: ",opening.units.size()," units before input")
+ check(opening.units.size()>=64,"crowded battle before touch")
  await swipe(Vector2(940,575),Vector2(560,575))
  check(opening.fleet_offset>0.0 and opening.orders.is_empty() and opening.camera_x==0.0,"crowded battle swipe does not deploy or pan")
  await tap(opening.unit_buttons[-1])
  check(opening.orders.size()==1 and opening.orders[0].kind==opening.AA_BOAT,"swipe reaches AA Boat; tap queues it once")
+ check(opening.frame_check.swipes==1 and opening.frame_check.accepted==1 and opening.frame_check.blocked==0,"Frame check distinguishes swipe and accepted tap")
+ opening.damage_base(-1,opening.home_hp+1)
+ opening._process(.02)
+ check(opening.result=="Defeat" and opening.debrief_line.text.begins_with("Next try: ") and not opening.frame_panel.visible,"Defeat shows one tip and hides live metrics")
+ audit(opening.result_cover,"Classic defeat debrief")
  print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")
  quit(1 if failures else 0)

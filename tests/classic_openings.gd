@@ -11,8 +11,8 @@ func run():
  menu.research.fill(4)
  menu.ship_levels.fill(5)
  var saved: String=menu.backup_text()
- var plans: Array=[[0,1,2,1,2],[0,2,2,1,6],[0,18,2,3,18,3]]
- for n in range(3):
+ var plans: Array=[[0,1,2,1,2],[0,2,2,1,6],[0,18,2,3,18,3],[0,1,11,3,4],[0,18,2,3,18,4],[0,13,2,3,3,4,2,3,4]]
+ for n in range(plans.size()):
   menu.launch_classic_opening(n)
   menu.start_battle()
   var b=menu.battle
@@ -59,5 +59,5 @@ func run():
   menu.finish_leave()
   assert(menu.battle==null)
   await process_frame
- print("Classic Openings checks passed: three wins, wave order, flagship gates, replay, and save isolation")
+ print("Classic Openings checks passed: six wins, wave order, flagship gates, replay, and save isolation")
  quit()

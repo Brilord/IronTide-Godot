@@ -718,13 +718,15 @@ func show_boss_drills():
 func show_classic_openings():
  screen()
  label_at("CLASSIC OPENINGS",50,31,1030,42,UI.GOLD)
- label_at("Three full battles. Earn coins, build a fleet, and draw out the flagship.",50,104,1050,22,UI.DIM)
+ label_at("Six full battles. Earn coins, build a fleet, and draw out the flagship.",50,104,1050,22,UI.DIM)
  for index in range(OPENINGS.STAGES.size()):
   var title: String="%02d  %s"%[index+1,CLASSIC.BOSSES[index].name]
-  btn(title,50+index*350,202,325,105,launch_classic_opening.bind(index),index==0,"fleet")
-  var note: Label=label_at(OPENINGS.STAGES[index].note,57+index*350,332,307,19,UI.ICE)
+  var x: float=50+index%3*350
+  var y: float=160+floori(float(index)/3.0)*168
+  btn(title,x,y,325,86,launch_classic_opening.bind(index),index==0,"fleet")
+  var note: Label=label_at(OPENINGS.STAGES[index].note,x+7,y+94,307,17,UI.ICE)
   note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- label_at("Fixed Normal difficulty. Your campaign saves and unlocks stay separate.",50,473,1050,19,UI.DIM)
+ label_at("Fixed Normal difficulty. Your campaign saves and unlocks stay separate.",50,506,1050,19,UI.DIM)
  btn("BACK",50,553,179,58,show_sandbox,false,"back")
 
 func launch_classic_opening(index: int):

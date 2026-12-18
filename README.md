@@ -78,3 +78,8 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - **Play → Practice → Classic Openings** gives Potemkin, Dreadnought, and Richelieu full battles, with new coin pacing, curated fleets, staged enemy waves, and a flagship that enters once its harbor has taken enough damage.
 - Fixed Normal difficulty and no saved refit bonuses. The main campaign, saves, and instant Classic Flagship Drills are unchanged.
 - The opening three names and stage-specific roster idea are based on original gameplay recordings ([Potemkin](https://www.youtube.com/watch?v=eO_k8glyqNY), [Dreadnought](https://www.youtube.com/watch?v=r5sskvCUUfs), [Richelieu](https://www.youtube.com/watch?v=cptPyVcfnPY)). Iron Tide uses its own unit mixes, economy, stats, and timing; these are adaptations, not frame-by-frame reproductions.
+
+### v2.7: More Classic stages, defeat tips, and Frame check
+- **Play → Practice → Classic Openings** now includes full Nagato, Vanguard, and Bismarck battles. Their own economies, fleets and wave patterns are Iron Tide adaptations; earlier openings and Classic Flagship Drills remain available.
+- A defeat shows one suggestion based on that battle's ship losses, convoy outcome or idle shipyard. It respects which AA ships are available and never adds a hint during battle.
+- For phone checks, open Richelieu, then **More → Frame check**. The optional overlay shows rolling engine frame intervals and routed Fleet swipes, accepted taps, and blocked taps. Swipe the fleet row during the air wave and tap one affordable ship; only Accepted should advance on that tap. For a sustained check, play a few minutes, then compare against Battery Saver in the same scenario. This doesn't collect data or replace a physical installation test.

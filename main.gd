@@ -2,6 +2,13 @@ extends Node2D
 
 # Independent reconstruction: values are deliberately tunable, not extracted Flash data.
 const BATTLE_SIM = preload("res://battle_simulation.gd")
+const ADVICE=preload("res://battle_advice.gd")
+const FRAME_CHECK=preload("res://battle_frame_check.gd")
+var battle_advice=ADVICE.new()
+var frame_check=FRAME_CHECK.new()
+var frame_panel: Panel
+var frame_note: Label
+var frame_inputs: Label
 const BATTLE_HUD = preload("res://battle_hud.gd")
 const BATTLE_VIEW = preload("res://battle_view.gd")
 
@@ -561,10 +568,28 @@ func make_more(layer: CanvasLayer):
  if hacked_mode:
   wave_button=button(card,Vector2(573,226),Vector2(260,87),"Enemy wave",practice_wave,"air")
  button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide,"close")
+ if not hacked_mode and not training:
+  button(card,Vector2(573,226),Vector2(260,87),"Frame check",toggle_frame_check,"target")
+  frame_panel=UI.slab(layer,Rect2(752,80,388,55),Color("102733"),UI.TEAL,4)
+  frame_note=UI.label(frame_panel,"",Rect2(12,5,364,20),15,UI.WHITE)
+  frame_inputs=UI.label(frame_panel,"",Rect2(12,28,364,20),14,UI.ICE)
+  frame_panel.hide()
  if training:
   speed_button.hide()
   auto_button.hide()
   difficulty_button.text="Back to Play"
+
+func toggle_frame_check():
+ if not is_instance_valid(frame_panel): return
+ frame_check.reset()
+ frame_panel.visible=not frame_panel.visible
+ more_cover.hide()
+ update_frame_check()
+
+func update_frame_check():
+ if not is_instance_valid(frame_panel) or not frame_panel.visible: return
+ frame_note.text=frame_check.line()
+ frame_inputs.text="Fleet: %d swipes   •   %d accepted   •   %d blocked"%[frame_check.swipes,frame_check.accepted,frame_check.blocked]
 
 func practice_wave():
  if not active(): return
@@ -686,14 +711,23 @@ func _input(event: InputEvent):
    elif not event.pressed and fleet_press:
     fleet_press=false
     get_viewport().set_input_as_handled()
+    var tracking: bool=is_instance_valid(frame_panel) and frame_panel.visible
+    if tracking and fleet_drag and not is_equal_approx(fleet_offset,fleet_start):
+     frame_check.swipes+=1
+     update_frame_check()
     if not fleet_drag and local.distance_to(fleet_origin)<12.0 and fleet_accepts_pointer():
      var card: int=fleet_card_at(local)
      if card>=0 and card==fleet_pressed_card:
       if projectile_drill: unit_buttons[card].pressed.emit()
       else:
        var kind: int=fleet_ids()[card]
-       if can_deploy(kind): unit_buttons[card].pressed.emit()
-       elif not training: show_fleet_notice(deploy_block(kind))
+       if can_deploy(kind):
+        unit_buttons[card].pressed.emit()
+        if tracking: frame_check.accepted+=1
+       elif not training:
+        show_fleet_notice(deploy_block(kind))
+        if tracking: frame_check.blocked+=1
+       if tracking: update_frame_check()
       update_hud()
   elif event.pressed and not training and event.button_index in [MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    if fleet_accepts_pointer() and Rect2(Vector2.ZERO,FLEET_WINDOW.size).has_point(local):
@@ -816,16 +850,17 @@ func toggle_radio():
 
 func make_debrief(layer: CanvasLayer):
  result_cover=blocker(layer)
- debrief=UI.slab(result_cover,Rect2(294,121,564,304),Color(.025,.074,.108,.98),UI.TEAL,12)
+ debrief=UI.slab(result_cover,Rect2(294,121,564,330),Color(.025,.074,.108,.98),UI.TEAL,12)
  debrief.mouse_filter=Control.MOUSE_FILTER_STOP
  UI.label(debrief,"AFTER ACTION  /  FLEET COMMAND",Rect2(24,14,510,24),14,UI.GOLD)
  debrief_header=UI.label(debrief,"",Rect2(24,37,516,55),39,UI.WHITE)
  debrief_medal=UI.label(debrief,"",Rect2(24,99,516,30),24,UI.GOLD)
  debrief_stats=UI.label(debrief,"",Rect2(24,149,516,24),18,UI.ICE)
- debrief_line=UI.label(debrief,"",Rect2(24,182,516,26),16,UI.DIM)
+ debrief_line=UI.label(debrief,"",Rect2(24,182,516,54),16,UI.DIM)
+ debrief_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  debrief_line.clip_text=true
- button(debrief,Vector2(24,223),Vector2(236,62),"REPLAY",restart.bind(false),"restart")
- var exit_button: Button=button(debrief,Vector2(279,223),Vector2(261,62),"RETURN TO MENU",request_menu,"back")
+ button(debrief,Vector2(24,248),Vector2(236,62),"REPLAY",restart.bind(false),"restart")
+ var exit_button: Button=button(debrief,Vector2(279,248),Vector2(261,62),"RETURN TO MENU",request_menu,"back")
  UI.action(exit_button,true)
  debrief.hide()
 
@@ -840,7 +875,9 @@ func show_debrief():
  if training: debrief_medal.text="FIRST BATTLE COMPLETE"
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
  debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
- debrief_line.text="Try Campaign on Easy for your next battle." if training else RADIO.line("victory" if result=="Victory" else "defeat",commander)
+ debrief_line.text="Try Campaign on Easy for your next battle." if training else RADIO.line("victory",commander)
+ if result=="Defeat": debrief_line.text="Next try: "+defeat_tip()
+ if is_instance_valid(frame_panel): frame_panel.hide()
  result_cover.show()
  debrief.show()
  aim_drawer.hide()
@@ -850,10 +887,19 @@ func show_debrief():
  if training: training_banner.hide()
  if result=="Victory": play_voice("victory")
 
+func defeat_tip() -> String:
+ var aa: String=""
+ for kind in [13,18,9]:
+  if kind in fleet_ids() and (not classic_pacing.is_empty() or stage>=UNLOCK[kind]):
+   aa=DATA[kind].name
+   break
+ return battle_advice.tip({"aa":aa,"convoy":mission==OBJ.CONVOY and convoy_lost>OBJ.CONVOY_TOTAL-OBJ.CONVOY_GOAL,
+  "idle":not hacked_mode and cash>=200.0 and orders.is_empty()})
+
 func max_home() -> float:
  return 3000.0+lv[5]*600.0+research[1]*120.0
 func max_enemy() -> float:
- return (3000.0+(stage-1)*330.0)*[0.85,1.0,1.25][difficulty]
+ return (3000.0+(stage-1)*330.0)*[0.85,1.0,1.25][difficulty]*float(classic_pacing.get("harbor_hp",1.0))
 func capacity() -> float:
  return 1000.0+lv[4]*650.0
 func up_cost(i: int) -> int:
@@ -1081,6 +1127,9 @@ func next_stage():
   restart(false)
 
 func restart(_unused: bool):
+ battle_advice.reset()
+ frame_check.reset()
+ if is_instance_valid(frame_panel): frame_panel.hide()
  if range_selected>=0: UI.action(unit_buttons[range_selected],false,true)
  range_selected=-1
  training_step=0
@@ -1499,7 +1548,11 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  var armor: float=0.18 if t.kind in [3,4,5,MONITOR] and style in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
  if t.boss and encounter==ENCOUNTER.BREAKWATER and flagship_phase==1: armor+=.20
  var applied: float=damage*(1.0-armor)
+ var was_alive: bool=t.hp>0
  t.hp-=applied
+ if was_alive and t.hp<=0 and t.side==1 and DATA[t.kind].lane!=2 and t.kind!=TRANSPORT and not t.fixed:
+  var cause: int=ADVICE.Cause.AIR if style in [FX_BOMB,FX_AIR_TORP] else (ADVICE.Cause.TORPEDO if style==FX_TORPEDO else ADVICE.Cause.OTHER)
+  battle_advice.record(cause)
  if DATA[t.kind].lane==0 and t.kind!=TRANSPORT:
   NAV.record_damage(t,applied)
  if t.hp>0:
@@ -1603,6 +1656,9 @@ func tick_objective(dt: float) -> String:
  return ""
 
 func _process(delta: float):
+ if is_instance_valid(frame_panel) and frame_panel.visible:
+  if frame_check.tick(Time.get_ticks_usec(),active() and not more_cover.visible and not order_cover.visible and not guide_cover.visible and not aim_drawer.visible):
+   update_frame_check()
  tick_radio(delta)
  fleet_notice_time=maxf(0.0,fleet_notice_time-delta)
  var visual_dt: float=minf(delta,.05)*(1.0 if result!="" else speed) if not paused else 0.0

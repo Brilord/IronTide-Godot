@@ -37,7 +37,8 @@ jobs:
           timeout 60 godot --headless --path . --script tests/atmosphere.gd
           timeout 60 godot --headless --path . --script tests/waterline.gd
           timeout 60 godot --headless --path . --script tests/ordnance.gd
-          timeout 60 godot --headless --path . --script tests/classic_openings.gd
+          timeout 100 godot --headless --path . --script tests/classic_openings.gd
+          timeout 40 godot --headless --path . --script tests/advice_and_frames.gd
           timeout 60 godot --headless --path . --script tests/touch.gd -- --wide --finger
           timeout 60 godot --headless --path . --script tests/touch.gd -- --small --finger
       - name: Configure Android debug signing
