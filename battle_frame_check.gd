@@ -8,6 +8,10 @@ var accepted:=0
 var blocked:=0
 var until_write:=0.0
 var last_usec:=0
+var peak_units:=0
+var peak_shots:=0
+var memory_mib:=0.0
+var peak_memory_mib:=0.0
 
 func reset():
  samples.clear()
@@ -17,6 +21,10 @@ func reset():
  blocked=0
  until_write=0.0
  last_usec=0
+ peak_units=0
+ peak_shots=0
+ memory_mib=0.0
+ peak_memory_mib=0.0
 
 func tick(now_usec: int, sampling: bool) -> bool:
  if not sampling:
@@ -43,3 +51,13 @@ func line() -> String:
  for ms in ordered: total+=ms
  var index:=ceili(ordered.size()*.95)-1
  return "FPS %.0f   •   95%% of frames ≤ %.1f ms"%[1000.0*ordered.size()/total,ordered[index]]
+
+func record_load(units: int,shots: int,engine_bytes: float):
+ peak_units=maxi(peak_units,units)
+ peak_shots=maxi(peak_shots,shots)
+ memory_mib=maxf(0.0,engine_bytes/1048576.0)
+ peak_memory_mib=maxf(peak_memory_mib,memory_mib)
+
+func load_line() -> String:
+ var memory: String="%.0f MiB (peak)"%peak_memory_mib if peak_memory_mib>0.0 else "memory n/a"
+ return "Peak: %d ships / %d shots • %s"%[peak_units,peak_shots,memory]

@@ -379,19 +379,24 @@ func run():
  await tap(opening.more_toggle)
  await tap(find(opening.more_cover,"Frame check"))
  check(opening.frame_panel.visible and not opening.more_cover.visible,"Frame check is opt-in and leaves the battle playable")
- for i in range(36):
-  opening.spawn(0,1)
-  opening.spawn(14 if i%6==0 else 0,-1)
+ for i in range(60):
+  opening.spawn([0,1,2,6,9,10,18][i%7],1)
+  opening.spawn([14,9,6,0,21,3][i%6],-1)
   opening.units[-2].x=375.0+i*10
   opening.units[-1].x=699.0+i*10
  for i in range(14): opening._process(.05)
  print("Crowded Richelieu touch scene: ",opening.units.size()," units before input")
- check(opening.units.size()>=64,"crowded battle before touch")
+ check(opening.units.size()>=100,"crowded battle before touch")
  await swipe(Vector2(940,575),Vector2(560,575))
  check(opening.fleet_offset>0.0 and opening.orders.is_empty() and opening.camera_x==0.0,"crowded battle swipe does not deploy or pan")
  await tap(opening.unit_buttons[-1])
  check(opening.orders.size()==1 and opening.orders[0].kind==opening.AA_BOAT,"swipe reaches AA Boat; tap queues it once")
  check(opening.frame_check.swipes==1 and opening.frame_check.accepted==1 and opening.frame_check.blocked==0,"Frame check distinguishes swipe and accepted tap")
+ check(opening.frame_check.peak_units>=100,"device overlay samples actual fleet load")
+ await swipe(Vector2(560,575),Vector2(940,575))
+ check(opening.orders.size()==1 and opening.camera_x==0.0,"reverse swipe under load does not queue units")
+ await swipe(Vector2(940,575),Vector2(560,575))
+ check(opening.frame_check.swipes==3 and opening.frame_check.accepted==1,"repeated swipes stay separate from deployment")
  opening.damage_base(-1,opening.home_hp+1)
  opening._process(.02)
  check(opening.result=="Defeat" and opening.debrief_line.text.begins_with("Next try: ") and not opening.frame_panel.visible,"Defeat shows one tip and hides live metrics")

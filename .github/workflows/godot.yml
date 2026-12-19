@@ -34,6 +34,8 @@ jobs:
           godot --headless --editor --path . --import --quit
           timeout 60 godot --headless --path . --script tests/smoke.gd
           timeout 60 godot --headless --path . --script tests/balance.gd
+          timeout 90 godot --headless --path . --script tests/combat_matrix.gd
+          timeout 180 godot --headless --path . --script tests/fleet_stress.gd
           timeout 60 godot --headless --path . --script tests/atmosphere.gd
           timeout 60 godot --headless --path . --script tests/waterline.gd
           timeout 60 godot --headless --path . --script tests/visual_pack.gd

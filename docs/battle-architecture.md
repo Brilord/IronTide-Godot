@@ -16,3 +16,13 @@ Run the Android workflow's smoke, touch, balance, waterline, atmosphere, and pro
     godot --headless --path . --script tests/battle_trace.gd | grep '^TRACE ' > /tmp/battle-trace.txt
 
 To test a revision before the trace script existed, pass its absolute path and use --path to select the older project checkout. Use distinct Godot data directories so saved progress cannot affect the comparison.
+
+## 2.8.2 architecture review
+
+- **fleet_catalog.gd** is the single definition of the 25 unit types, roles, weapon IDs, mounts and harbor defenses. The session's constant aliases keep existing callers compatible.
+- **combat_rules.gd** owns stateless contact visibility, legal target selection (including fog, submerged units, team, range and priority), projectile choice, volley size and arcade damage counters. It accepts unit data and weather explicitly, never reads the scene tree or owns UI.
+- **main.gd** still serves several responsibilities (scene/UI construction, input, match state, spawning, damage, audio routing and lifecycle). It and **campaign.gd** remain comparatively large. Most records are mutable dictionaries, and simulation/HUD/view still share a session reference. This is partial modularization, not a fully decoupled architecture.
+- Next safe extraction: separate the battle UI/input controller, then separate the damage/ordnance resolver and typed unit state behind a session interface. Use the combat matrix and seeded traces before/after each step. Avoid rewriting the entire game at once.
+- Regular spawns all reserve one slot for a mandatory siege flagship until it appears; afterward the normal 140-unit limit applies.
+
+The 2.8.2 refactor was compared against the 2.8.1 seeded trace before changing the unit-cap policy. All six traces were identical.

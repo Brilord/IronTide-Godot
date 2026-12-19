@@ -1,6 +1,8 @@
 extends Node2D
 
 # Independent reconstruction: values are deliberately tunable, not extracted Flash data.
+const FLEET_CATALOG = preload("res://fleet_catalog.gd")
+const COMBAT_RULES = preload("res://combat_rules.gd")
 const BATTLE_SIM = preload("res://battle_simulation.gd")
 const ADVICE=preload("res://battle_advice.gd")
 const FRAME_CHECK=preload("res://battle_frame_check.gd")
@@ -10,6 +12,7 @@ var debrief_badge: TextureRect
 var frame_panel: Panel
 var frame_note: Label
 var frame_inputs: Label
+var frame_load: Label
 const BATTLE_HUD = preload("res://battle_hud.gd")
 const BATTLE_VIEW = preload("res://battle_view.gd")
 const VISUAL = preload("res://visual_pack.gd")
@@ -124,8 +127,8 @@ var warn_base=false
 var warn_air=false
 var air_seen_at=-99.0
 const HARBOR = preload("res://harbor.gd")
-const HULL_CODE = ["PC","FF","DD","CG","BB","CV","SS","SS","HELO","JET","K","PT","AT","AA","LB","DB","BM","CT","AA","HV","AH","TB","FT","AS","SF"]
-const ROLE = ["Screen","Escort","Sub hunter","Air cover","Heavy line","Sorties","Raider","Deep raider","Sub hunter","Interceptor","Fast sub screen","Heavy raider","Fleet repair","Air screen","Wide bombing run","Precision dive","Harbor siege","Transport","Light air screen","Fast skirmisher","Air support","Aerial torpedo run","Harbor stronghold","Airship flagship","Submerged outpost"]
+const HULL_CODE = FLEET_CATALOG.HULL_CODE
+const ROLE = FLEET_CATALOG.ROLE
 const SQUADRONS = [[0,10],[19,2,6],[18,3,9],[2,4,7,12],[13,14,20],[3,16,11],[13,5,21]]
 signal survival_done(waves: int)
 var survival = false
@@ -152,64 +155,34 @@ var boss_name = ""
 var boss_kind = 4
 var enemy_bias: Array = []
 var stage_title = ""
-const DATA = [
- {"name":"Patrol", "art":"patrol", "cost":60, "hp":85.0,"speed":90.0,"range":155.0,"dmg":15.0,"rate":0.85,"build":1.3,"lane":0,"mask":1,"width":65.0},
- {"name":"Frigate", "art":"frigate", "cost":110, "hp":145.0,"speed":68.0,"range":220.0,"dmg":23.0,"rate":1.0,"build":2.1,"lane":0,"mask":7,"width":87.0},
- {"name":"Destroyer", "art":"destroyer", "cost":180, "hp":235.0,"speed":57.0,"range":255.0,"dmg":36.0,"rate":1.3,"build":3.0,"lane":0,"mask":3,"width":110.0},
- {"name":"Cruiser", "art":"cruiser", "cost":260, "hp":340.0,"speed":48.0,"range":300.0,"dmg":45.0,"rate":1.3,"build":3.8,"lane":0,"mask":5,"width":135.0},
- {"name":"Battleship", "art":"battleship", "cost":430, "hp":620.0,"speed":36.0,"range":350.0,"dmg":83.0,"rate":2.1,"build":5.2,"lane":0,"mask":1,"width":170.0},
- {"name":"Carrier", "art":"carrier", "cost":550, "hp":520.0,"speed":31.0,"range":410.0,"dmg":58.0,"rate":1.65,"build":6.0,"lane":0,"mask":5,"width":195.0},
- {"name":"Submarine", "art":"submarine", "cost":160, "hp":160.0,"speed":56.0,"range":220.0,"dmg":48.0,"rate":1.8,"build":2.7,"lane":1,"mask":3,"width":95.0},
- {"name":"Deep sub", "art":"deep_submarine", "cost":280, "hp":245.0,"speed":48.0,"range":285.0,"dmg":73.0,"rate":2.2,"build":4.1,"lane":1,"mask":3,"width":120.0},
- {"name":"ASW helicopter", "art":"helicopter", "cost":130, "hp":100.0,"speed":115.0,"range":195.0,"dmg":26.0,"rate":0.9,"build":2.2,"lane":2,"mask":3,"width":70.0},
- {"name":"Fighter", "art":"fighter", "cost":210, "hp":135.0,"speed":155.0,"range":285.0,"dmg":42.0,"rate":1.1,"build":3.0,"lane":2,"mask":5,"width":85.0},
- {"name":"Corvette","art":"corvette","cost":85,"hp":110.0,"speed":80.0,"range":177.0,"dmg":18.0,"rate":0.85,"build":1.65,"lane":0,"mask":3,"width":82.0},
- {"name":"Torpedo boat","art":"torpedo_boat","cost":125,"hp":100.0,"speed":99.0,"range":167.0,"dmg":40.0,"rate":1.60,"build":2.15,"lane":0,"mask":1,"width":72.0},
- {"name":"Fleet tender","art":"fleet_tender","cost":190,"hp":210.0,"speed":55.0,"range":0.0,"dmg":0.0,"rate":1.0,"build":3.8,"lane":0,"mask":0,"width":112.0},
- {"name":"AA escort","art":"escort_cruiser","cost":245,"hp":290.0,"speed":52.0,"range":325.0,"dmg":34.0,"rate":0.95,"build":3.65,"lane":0,"mask":5,"width":122.0},
- {"name":"Bomber","art":"bomber","cost":275,"hp":150.0,"speed":123.0,"range":86.0,"dmg":108.0,"rate":2.6,"build":4.0,"lane":2,"mask":1,"width":112.0},
- {"name":"Dive bomber","art":"dive_bomber","cost":235,"hp":110.0,"speed":157.0,"range":114.0,"dmg":94.0,"rate":2.1,"build":3.3,"lane":2,"mask":1,"width":90.0},
- {"name":"Monitor","art":"monitor","cost":315,"hp":395.0,"speed":33.0,"range":242.0,"dmg":58.0,"rate":2.3,"build":4.1,"lane":0,"mask":1,"width":121.0},
- {"name":"Transport","art":"convoy","cost":0,"hp":244.0,"speed":37.0,"range":0.0,"dmg":0.0,"rate":1.0,"build":0.0,"lane":0,"mask":0,"width":119.0},
- {"name":"AA Boat","art":"aa_boat","cost":110,"hp":106.0,"speed":84.0,"range":212.0,"dmg":18.0,"rate":.84,"build":1.7,"lane":0,"mask":5,"width":80.0},
- {"name":"Hovercraft","art":"hovercraft","cost":131,"hp":114.0,"speed":112.0,"range":166.0,"dmg":22.0,"rate":.88,"build":1.95,"lane":0,"mask":1,"width":91.0},
- {"name":"Attack heli","art":"attack_heli","cost":158,"hp":112.0,"speed":104.0,"range":208.0,"dmg":26.0,"rate":.78,"build":2.35,"lane":2,"mask":5,"width":89.0},
- {"name":"Torpedo bomber","art":"torpedo_bomber","cost":242,"hp":124.0,"speed":142.0,"range":123.0,"dmg":102.0,"rate":2.5,"build":3.3,"lane":2,"mask":3,"width":106.0},
- {"name":"Fortress","art":"floating_fortress","cost":490,"hp":460.0,"speed":20.0,"range":298.0,"dmg":50.0,"rate":1.58,"build":3.8,"lane":0,"mask":7,"width":166.0},
- {"name":"Airship","art":"classic_airship","cost":0,"hp":430.0,"speed":44.0,"range":323.0,"dmg":73.0,"rate":1.58,"build":0.0,"lane":2,"mask":5,"width":146.0},
- {"name":"Sub-fortress","art":"sub_fortress","cost":420,"hp":335.0,"speed":0.0,"range":258.0,"dmg":32.0,"rate":1.7,"build":3.7,"lane":1,"mask":3,"width":158.0}]
-const DEPLOY_IDS=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,18,19,20,21]
-const DEFENSES=[
- {"name":"AA battery","stage":2,"cost":130,"cap":2,"mask":4,"reach":430.0,"dmg":18.0,"rate":.87,"style":4,"icon":"aa_boat"},
- {"name":"Rocket battery","stage":4,"cost":182,"cap":2,"mask":5,"reach":545.0,"dmg":31.0,"rate":1.85,"style":10,"icon":"turret"},
- {"name":"Torpedo battery","stage":5,"cost":164,"cap":2,"mask":3,"reach":362.0,"dmg":38.0,"rate":1.75,"style":1,"icon":"torpedo_boat"},
- {"name":"Fortress","stage":8,"cost":490,"cap":1,"mask":0,"reach":0.0,"dmg":0.0,"rate":0.0,"style":0,"icon":"floating_fortress"},
- {"name":"Sub-fortress","stage":10,"cost":420,"cap":1,"mask":0,"reach":0.0,"dmg":0.0,"rate":0.0,"style":0,"icon":"sub_fortress"}]
+const DATA = FLEET_CATALOG.DATA
+const DEPLOY_IDS = FLEET_CATALOG.DEPLOY_IDS
+const DEFENSES = FLEET_CATALOG.DEFENSES
 const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
 const UNLOCK = EXP.SHIP_UNLOCK
-const FX_SHELL = 0
-const FX_TORPEDO = 1
-const FX_BOMB = 2
-const FX_TRACER = 3
-const FX_FLAK = 4
-const FX_DEPTH = 5
-const FX_MACHINE_GUN = 6
-const FX_SPLASH = 7
-const FX_DECK_BLAST = 8
-const FX_AIR_TORP=9
-const FX_ROCKET=10
-const AA_BOAT=18
-const HOVERCRAFT=19
-const ATTACK_HELI=20
-const TORPEDO_BOMBER=21
-const FORTRESS=22
-const AIRSHIP=23
-const SUB_FORTRESS=24
-const LEVEL_BOMBER = 14
-const DIVE_BOMBER = 15
-const MONITOR = 16
-const TRANSPORT = 17
-const ROSTER_SIZE = 21
+const FX_SHELL = FLEET_CATALOG.FX_SHELL
+const FX_TORPEDO = FLEET_CATALOG.FX_TORPEDO
+const FX_BOMB = FLEET_CATALOG.FX_BOMB
+const FX_TRACER = FLEET_CATALOG.FX_TRACER
+const FX_FLAK = FLEET_CATALOG.FX_FLAK
+const FX_DEPTH = FLEET_CATALOG.FX_DEPTH
+const FX_MACHINE_GUN = FLEET_CATALOG.FX_MACHINE_GUN
+const FX_SPLASH = FLEET_CATALOG.FX_SPLASH
+const FX_DECK_BLAST = FLEET_CATALOG.FX_DECK_BLAST
+const FX_AIR_TORP = FLEET_CATALOG.FX_AIR_TORP
+const FX_ROCKET = FLEET_CATALOG.FX_ROCKET
+const AA_BOAT = FLEET_CATALOG.AA_BOAT
+const HOVERCRAFT = FLEET_CATALOG.HOVERCRAFT
+const ATTACK_HELI = FLEET_CATALOG.ATTACK_HELI
+const TORPEDO_BOMBER = FLEET_CATALOG.TORPEDO_BOMBER
+const FORTRESS = FLEET_CATALOG.FORTRESS
+const AIRSHIP = FLEET_CATALOG.AIRSHIP
+const SUB_FORTRESS = FLEET_CATALOG.SUB_FORTRESS
+const LEVEL_BOMBER = FLEET_CATALOG.LEVEL_BOMBER
+const DIVE_BOMBER = FLEET_CATALOG.DIVE_BOMBER
+const MONITOR = FLEET_CATALOG.MONITOR
+const TRANSPORT = FLEET_CATALOG.TRANSPORT
+const ROSTER_SIZE = FLEET_CATALOG.ROSTER_SIZE
 const ADVANCE=0
 const HOLD=1
 const FALL_BACK=2
@@ -224,17 +197,17 @@ var repair_blocked=false
 var last_ping=-10.0
 const MAX_UNITS = 140
 var last_blast_sound = -10.0
-const SONAR_REACH = {1: 225.0, 2: 315.0, 8: 195.0, 10: 250.0, 22: 210.0, 24: 220.0}
-const SONAR_TICK = 0.10
+const SONAR_REACH = FLEET_CATALOG.SONAR_REACH
+const SONAR_TICK = FLEET_CATALOG.SONAR_TICK
 # Sprite-space mounts (x toward the bow, y up from the waterline).
-const MOUNTS = [Vector2(.25,.16),Vector2(.26,.15),Vector2(.25,.15),Vector2(.32,.15),Vector2(.27,.15),Vector2(.17,.15),Vector2(.44,.07),Vector2(.44,.07),Vector2(.28,.13),Vector2(.37,.15),Vector2(.17,.15),Vector2(.30,.09),Vector2.ZERO,Vector2(.23,.14),Vector2.ZERO,Vector2.ZERO,Vector2(.26,.20),Vector2.ZERO,Vector2(.29,.15),Vector2(.30,.17),Vector2(.32,.11),Vector2.ZERO,Vector2(.22,.14),Vector2(.26,.15),Vector2(.35,.07)]
+const MOUNTS = FLEET_CATALOG.MOUNTS
 var hacked_mode = false
 var sonar_timer = 0.0
 var muzzle_glows: Array[Dictionary] = []
 const MAX_PROJECTILES = 520
 const MAX_DRAW_IMPACTS = 140
-const SHOT_SPEED = [610.0,420.0,520.0,1180.0,960.0,470.0,1760.0,1.0,1.0,385.0,660.0]
-const SUPPORT_KIND = 12
+const SHOT_SPEED = FLEET_CATALOG.SHOT_SPEED
+const SUPPORT_KIND = FLEET_CATALOG.SUPPORT_KIND
 const FLEET_WINDOW := Rect2(12,528,1128,100)
 const SHIP_CARD := Vector2(184,100)
 const SHIP_PITCH := 194.0
@@ -579,9 +552,10 @@ func make_more(layer: CanvasLayer):
  button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide,"close")
  if not hacked_mode and not training:
   button(card,Vector2(573,226),Vector2(260,87),"Frame check",toggle_frame_check,"target")
-  frame_panel=UI.slab(layer,Rect2(752,80,388,55),Color("102733"),UI.TEAL,4)
+  frame_panel=UI.slab(layer,Rect2(752,80,388,78),Color("102733"),UI.TEAL,4)
   frame_note=UI.label(frame_panel,"",Rect2(12,5,364,20),15,UI.WHITE)
   frame_inputs=UI.label(frame_panel,"",Rect2(12,28,364,20),14,UI.ICE)
+  frame_load=UI.label(frame_panel,"",Rect2(12,51,364,20),14,UI.ICE)
   frame_panel.hide()
  if training:
   speed_button.hide()
@@ -598,6 +572,8 @@ func toggle_frame_check():
 func update_frame_check():
  if not is_instance_valid(frame_panel) or not frame_panel.visible: return
  frame_note.text=frame_check.line()
+ frame_check.record_load(units.size(),projectiles.size(),Performance.get_monitor(Performance.MEMORY_STATIC))
+ frame_load.text=frame_check.load_line()
  frame_inputs.text="Fleet: %d swipes   •   %d accepted   •   %d blocked"%[frame_check.swipes,frame_check.accepted,frame_check.blocked]
 
 func practice_wave():
@@ -797,7 +773,7 @@ func show_fleet_notice(hint: String):
 
 func deploy_block(i: int) -> String:
  if paused: return "Resume the battle to build ships."
- if hacked_mode and units.size()>=MAX_UNITS: return "The battlefield is full."
+ if hacked_mode and units.size()>=regular_unit_limit(): return "The battlefield is full."
  if classic_pacing.is_empty() and stage<UNLOCK[i]: return "%s unlocks at Stage %d."%[DATA[i].name,UNLOCK[i]]
  if orders.size()>=18: return "Shipyard full. Wait for a ship to launch."
  if cash<DATA[i].cost: return "Need %d more coins for %s."%[ceili(DATA[i].cost-cash),DATA[i].name]
@@ -926,12 +902,17 @@ func turret_cost() -> int:
 func active() -> bool:
  return result == "" and not paused
 
+func regular_unit_limit() -> int:
+ # Reserve the mandatory flagship's slot before the harbor shield triggers.
+ # All ordinary sources share this cap; a flagship cannot make 141 units.
+ return MAX_UNITS-1 if boss_state==0 and mission==OBJ.SIEGE and not survival and not training else MAX_UNITS
+
 func can_deploy(i: int) -> bool:
  if i not in DEPLOY_IDS or not active(): return false
  if training:
   if orders.size()>=3: return false
   return (i==0 and training_step==0) or (i==2 and training_step>=2 and cash>=DATA[i].cost)
- if hacked_mode: return units.size()<MAX_UNITS
+ if hacked_mode: return units.size()<regular_unit_limit()
  var available: bool=stage>=UNLOCK[i] if classic_pacing.is_empty() else i in classic_pacing.fleet
  return available and cash>=DATA[i].cost and orders.size()<18
 
@@ -939,7 +920,7 @@ func sandbox_wave():
  if not hacked_mode or not active(): return
  # Cycle a balanced practice wave with a submerged target and sonar escort.
  for kind in [6,10,0,9,LEVEL_BOMBER,DIVE_BOMBER]:
-  if units.size()<MAX_UNITS:
+  if units.size()<regular_unit_limit():
    spawn(kind,-1)
    units[-1].x-=float(units.size()%4)*36.0
 
@@ -979,7 +960,7 @@ func defense_price(index: int) -> int:
 func can_build_defense(index: int) -> bool:
  if training or not active() or index<0 or index>=DEFENSES.size(): return false
  if defense_counts[index]>=DEFENSES[index].cap: return false
- if index>=3 and units.size()>=MAX_UNITS: return false
+ if index>=3 and units.size()>=regular_unit_limit(): return false
  return hacked_mode or (stage>=DEFENSES[index].stage and cash>=defense_price(index))
 
 func tick_defenses(dt: float):
@@ -1320,12 +1301,10 @@ func spawn(i: int, side: int, boss: bool=false):
  units.append({"kind":i,"side":side,"x":155.0 if side==1 else FIELD-155.0,"y":y,"hp":hp,"max_hp":hp,"cool":0.5,"boss":boss,"age":0.0,"aim":0.0,"depth":0.0,"sortie_cd":0.0,"detected":false,"visual_y":visual_y,"run":0,"turn_x":0.0,"run_age":0.0,"wake":0.0,"last_x":155.0 if side==1 else FIELD-155.0,"velocity":0.0,"heading":side,"motion_dir":side,"file":row,"serial":serial,"path_cap":INF,"returning":false,"condition":0.0,"quiet":99.0,"recovered":false,"visual_contact":weather!=2 or side==1,"fixed":false,"uid":next_unit_id,"service_at":-1.0,"next_smoke":0.0})
 
 func is_submerged(u: Dictionary) -> bool:
- return DATA[u.kind].lane==1 and u.depth>=0.42
+ return COMBAT_RULES.is_submerged(u)
 
 func contact_visible(u: Dictionary) -> bool:
- if u.side==1: return true
- if is_submerged(u): return u.get("detected",false)
- return weather!=2 or u.get("visual_contact",false)
+ return COMBAT_RULES.contact_visible(u,weather)
 
 func update_fog():
  if weather!=2: return
@@ -1360,21 +1339,7 @@ func update_contacts():
   last_ping=elapsed
 
 func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
- var best: Dictionary={}
- var dist=INF
- var hunter: int=int(u.get("kind",-1))
- for v in units:
-  if v.side==u.side or v.hp<=0: continue
-  if (mask & (1 << int(DATA[v.kind].lane)))==0: continue
-  if is_submerged(v) and not v.detected: continue
-  if weather==2 and u.side==1 and not contact_visible(v): continue
-  var dd: float=absf(v.x-u.x)
-  if dd>=reach or (weather==2 and not is_submerged(v) and dd>365.0): continue
-  if (is_bomber(v.kind) or v.kind==AIRSHIP) and hunter in [9,13,AA_BOAT]: dd*=0.63
-  if dd<dist:
-   best=v
-   dist=dd
- return best
+ return COMBAT_RULES.nearest_target(units,weather,u,mask,reach)
 
 func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0,blast: float=0.0,pattern: Dictionary={}):
  if projectiles.size()>=MAX_PROJECTILES: return
@@ -1397,18 +1362,10 @@ func fire_burst(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary
   fire(a,b+Vector2(0,offset),side,damage/shots,target,arc+(0.0 if kind==FX_MACHINE_GUN else absf(offset)),kind,float(i)*stagger)
 
 func projectile_style(attacker: int, target_lane: int) -> int:
- if target_lane==2 and attacker in [1,3,9,13,AA_BOAT,ATTACK_HELI,AIRSHIP,FORTRESS]: return FX_FLAK
- if target_lane==1 and attacker in [1,2,8,10,FORTRESS]: return FX_DEPTH
- if attacker in [6,7,11,SUB_FORTRESS]: return FX_TORPEDO
- if attacker in [0,9,10,AA_BOAT,HOVERCRAFT,ATTACK_HELI]: return FX_MACHINE_GUN
- if attacker in [8,13]: return FX_TRACER
- return FX_SHELL
+ return COMBAT_RULES.projectile_style(attacker,target_lane)
 
 func projectile_burst_size(attacker: int, style: int) -> int:
- if style==FX_MACHINE_GUN: return 6
- if style==FX_TRACER or style==FX_FLAK: return 3
- if attacker in [3,4,7,11]: return 2
- return 1
+ return COMBAT_RULES.projectile_burst_size(attacker,style)
 
 func add_impact(p: Vector2, kind: int, size: float, duration: float):
  if p.x<camera_x-250.0 or p.x>camera_x+W+250.0: return
@@ -1495,17 +1452,7 @@ func tick_sinking(dt: float):
  if sinking.age>=2.8: sinking.clear()
 
 func game_counter(attacker: int, target: int) -> float:
- # Deliberately abstract arcade counters, not real-world platform behavior.
- if target<0: return .64 if attacker==AA_BOAT else 1.0
- var lane: int=DATA[target].lane
- if attacker==AA_BOAT: return 1.31 if lane==2 else .64
- if lane==1 and attacker in [2,8,10]: return 1.45
- if lane==2 and attacker in [3,9,13]: return 1.4
- if target==MONITOR and is_bomber(attacker): return 1.22
- if target in [3,4,5,13,MONITOR] and attacker==11: return 1.55
- if target in [3,4,5,13,MONITOR] and attacker in [6,7]: return 1.28
- if target in [3,4,5] and attacker==0: return 0.55
- return 1.0
+ return COMBAT_RULES.game_counter(attacker,target)
 
 func form_enemy_squadron() -> void:
  squadron_number += 1
@@ -1548,7 +1495,7 @@ func tender_tick(tender: Dictionary, dt: float) -> void:
  surface_step(tender,dt,hold,(hold-tender.x)*tender.side>4.0)
 
 func is_bomber(kind: int) -> bool:
- return kind in [LEVEL_BOMBER,DIVE_BOMBER,TORPEDO_BOMBER]
+ return COMBAT_RULES.is_bomber(kind)
 
 func strike_power(u: Dictionary) -> float:
  var bonus: float=1.0+(wave_number-1)*0.05

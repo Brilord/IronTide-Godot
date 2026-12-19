@@ -31,7 +31,7 @@ static func advance_economy(battle,dt: float):
  battle.home_hp=minf(battle.max_home(),battle.home_hp+dt*battle.lv[3]*3.0)
 
 static func launch_ready_ships(battle,dt: float):
- if not battle.orders.is_empty() and battle.units.size()<battle.MAX_UNITS:
+ if not battle.orders.is_empty() and battle.units.size()<battle.regular_unit_limit():
   battle.orders[0].left-=dt*battle.shipyard_rate()
   if battle.orders[0].left<=0:
    battle.spawn(battle.orders[0].kind,1)
@@ -42,7 +42,7 @@ static func spawn_enemy_group(battle,dt: float):
   OPENINGS.send_wave_ship(battle,dt)
   return
  battle.enemy_timer-=dt
- if not battle.training and battle.enemy_timer<=0 and battle.units.size()<battle.MAX_UNITS:
+ if not battle.training and battle.enemy_timer<=0 and battle.units.size()<battle.regular_unit_limit():
   if battle.squadron.is_empty(): battle.form_enemy_squadron()
   var next_kind: int = battle.squadron.pop_front()
   if not battle.enemy_bias.is_empty() and battle.squadron_number%3==0 and battle.squadron.is_empty():

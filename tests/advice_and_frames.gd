@@ -39,7 +39,11 @@ func run():
  epoch+=8000000
  f.tick(epoch,true)
  assert(f.samples.size()==120 and f.line().contains("50.0"))
+ f.record_load(140,520,80*1048576.0)
+ f.record_load(80,100,60*1048576.0)
+ assert(f.load_line().contains("140 ships / 520 shots") and f.load_line().contains("80 MiB"))
  f.reset()
+ assert(f.peak_units==0 and f.peak_shots==0 and f.peak_memory_mib==0.0)
  assert(f.swipes==0 and f.accepted==0 and f.blocked==0 and f.samples.is_empty())
  print("Advice and frame checks passed: real hit attribution, replay reset, frame window and pause")
  quit()

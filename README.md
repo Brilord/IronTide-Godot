@@ -100,3 +100,12 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Shells, bombs, torpedoes, depth-charge hits, sunk ships and destroyed harbors now produce differentiated impact feedback, including expanding air/water pressure rings. Major impacts retain priority in saturated effects pools, and off-camera effects do not consume the on-screen pool.
 - Layered original explosion sounds have increased transient, low/mid-frequency pressure and longer tails. Nineteen PCM clips are baked ahead of time; an effects bus limiter protects overlapping cues. Regenerate using `godot --headless --path . --script tools/bake_combat_audio.gd`.
 - New regression suites: `tests/siege_combat.gd` (12/12 firing participation on both sides, 48/48 large-fleet stress, orders, gates, rewards), and `tests/explosion_feedback.gd` (pressure rings, caps, replay, PCM signal strength, and limiter).
+
+### 2.8.2 — Combat validation and code structure
+
+- Added the 1,250-pair unit matchup matrix with real ordnance resolution and separate harbor/defense checks.
+- Added 140-unit mixed-fleet stress trials, including battery mode, weather, pause, orders, replay, and finite-state/resource-cap assertions. Both new suites run before Android export.
+- Reserved one battlefield slot for the mandatory flagship, preventing full-fleet siege launches from overflowing the cap.
+- Increased crowded Richelieu touch coverage to over 100 mixed units and added repeated swipes.
+- Extracted the fleet catalog and stateless combat rules; see [architecture notes](docs/battle-architecture.md).
+- Enhanced the optional Frame check panel with peak sampled fleet/projectile counts and Godot engine-memory diagnostics. See the [device QA checklist](docs/device-performance-qa.md) for physical Galaxy testing; headless results are not measured phone FPS.

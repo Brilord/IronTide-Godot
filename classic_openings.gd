@@ -28,7 +28,7 @@ static func profile(index: int) -> Dictionary:
 static func send_wave_ship(battle,dt: float):
  var p: Dictionary=battle.classic_pacing
  battle.enemy_timer-=dt
- if battle.enemy_timer>0 or battle.units.size()>=battle.MAX_UNITS: return
+ if battle.enemy_timer>0 or battle.units.size()>=battle.regular_unit_limit(): return
  if battle.squadron.is_empty():
   var waves: Array=p.waves
   battle.squadron.assign(waves[battle.squadron_number%waves.size()])
