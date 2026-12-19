@@ -127,13 +127,14 @@ static func advance_fleet(battle,dt: float):
   u.cool=maxf(0,u.cool-dt*(battle.NAV.action_rate(u) if d.lane==0 else 1.0))
   var reach: float=d.range*(1.2 if u.boss else 1.0)*(1.0+battle.research[2]*0.05 if u.side==1 and (int(d.mask) & 2)!=0 else 1.0)
   var target=battle.nearest_target(u,d.mask,reach)
-  var bx: float=battle.FIELD-90 if u.side==1 else 90.0
-  var bd: float=absf(bx-u.x)
-  var can_base: bool=bd<=reach and (u.side==-1 or (battle.mission==battle.OBJ.SIEGE and battle.boss_state!=1 and not battle.survival))
+  var can_base: bool=battle.base_gap(u)<=reach and battle.base_target_allowed(u.side) and (int(d.mask)&1)!=0
+  var open_formation: bool=target.is_empty() and (int(d.mask)&1)!=0 and battle.can_open_siege_formation(u)
+  var siege_goal: float=battle.siege_approach(u,reach) if open_formation else u.x
   if not target.is_empty() or can_base:
-   if d.lane==0 and not u.fixed: battle.surface_step(u,dt,u.x,false)
+   if d.lane==0 and not u.fixed:
+    battle.surface_step(u,dt,siege_goal,open_formation and (siege_goal-u.x)*u.side>1.0,open_formation)
    if u.cool<=0:
-    var dest=Vector2(bx,battle.SEA-10) if target.is_empty() else Vector2(target.x,target.visual_y-8)
+    var dest=battle.base_aim(u) if target.is_empty() else Vector2(target.x,target.visual_y-8)
     var target_lane: int=0 if target.is_empty() else battle.DATA[target.kind].lane
     var style: int=battle.projectile_style(u.kind,target_lane)
     var arc: float=[40.0,0.0,0.0,1.0,12.0,22.0,0.0][style]
@@ -165,7 +166,7 @@ static func advance_fleet(battle,dt: float):
   elif not u.fixed:
    var stop: float=(330.0 if battle.training and battle.training_step<3 else battle.FIELD-115) if u.side==1 else 115.0
    if d.lane==0:
-    battle.surface_step(u,dt,stop,not (battle.command==battle.HOLD and u.side==1))
+    battle.surface_step(u,dt,siege_goal if open_formation else stop,not (battle.command==battle.HOLD and u.side==1),open_formation)
    else:
     u.x=move_toward(u.x,stop,d.speed*dt*(0.65 if u.boss else 1.0))
  if engine_distance<battle.W*0.82 and battle.units.any(func(u):return u.side==-1 and battle.is_bomber(u.kind) and absf(u.x-battle.camera_x-battle.W*.5)<battle.W*.82):
@@ -230,13 +231,19 @@ static func present_impact(battle,p: Dictionary,center: Vector2,hit: bool):
   battle.cue_at("deep_burst",center.x)
   if battle.shot_in_view(center.x):
    battle.shot_art.water_pulse(center,style==battle.FX_DEPTH)
+   battle.atmosphere.blast_wave(Vector2(center.x,battle.SEA+2.0),21.0 if style==battle.FX_DEPTH else 17.0,true)
    battle.atmosphere.ring(Vector2(center.x,battle.SEA),.82 if style==battle.FX_DEPTH else .55)
   return
  var wet: bool=not hit and style in [battle.FX_SHELL,battle.FX_BOMB]
  if style in [battle.FX_BOMB,battle.FX_SHELL,battle.FX_ROCKET]:
   battle.cue_at("water_miss" if wet else "deck_hit",center.x)
  if p.has("range_miss") and style==battle.FX_FLAK: battle.play_effect("flak",center.x,2,.85)
- battle.add_impact(center,battle.FX_SPLASH if wet else style,5.0 if style==battle.FX_MACHINE_GUN else 11.0,0.18 if style==battle.FX_MACHINE_GUN else 0.39)
+ var heavy: bool=style in [battle.FX_SHELL,battle.FX_BOMB,battle.FX_ROCKET]
+ if heavy:
+  var size: float=clampf(14.0+sqrt(maxf(0.0,float(p.damage)))*1.55,15.0,43.0)
+  battle.add_impact(center,battle.FX_SPLASH if wet else battle.FX_DECK_BLAST,size,.64 if wet else .78)
+ else:
+  battle.add_impact(center,style,5.0 if style==battle.FX_MACHINE_GUN else 11.0,.18 if style==battle.FX_MACHINE_GUN else .39)
  if wet and style==battle.FX_BOMB and battle.shot_in_view(center.x): battle.shot_art.missed_bomb(center.x,p.side)
 
 static func remove_spent_objects(battle,dt: float):

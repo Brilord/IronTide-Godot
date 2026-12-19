@@ -9,3 +9,5 @@ build/
 # Local editor-generated metadata (rebuilt by Godot on import).
 *.import
 *.uid
+
+!assets/combat_audio/*.wav.import

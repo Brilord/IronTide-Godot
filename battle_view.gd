@@ -88,6 +88,8 @@ static func draw_harbors(canvas: Node2D,battle):
   if not battle.VISUAL.draw_harbor(canvas,level,side==-1,health<.28,x,battle.SEA-5,175): sprite(canvas,battle,"base",side,x,battle.SEA-5,175)
   if side==1: battle.HARBOR.draw(canvas,battle.SEA,battle.harbor_progress,1.0-battle.home_hp/battle.max_home(),battle.elapsed)
   hp_bar(canvas,battle,x,battle.SEA-122,145,battle.home_hp/battle.max_home() if side==1 else battle.enemy_hp/battle.max_enemy(),side)
+  if side==-1 and battle.boss_state==1 and battle.mission==battle.OBJ.SIEGE and not battle.survival:
+   canvas.draw_string(ThemeDB.fallback_font,Vector2(x-79,battle.SEA-132),"HARBOR SHIELDED",HORIZONTAL_ALIGNMENT_CENTER,158,12,Color("f6c77b"))
  for i in range(battle.turrets):
   var build=clampf(battle.turret_progress-i,0.0,1.0)
   if build>0: sprite(canvas,battle,"turret",1,46+i*22,battle.SEA-13-14*build,38+7*build)
@@ -198,6 +200,8 @@ static func draw_battle_effects(canvas: Node2D,battle):
   else:
    canvas.draw_circle(e.p,e.size*(1.0-f*0.4),Color(0.19,0.19,0.19,f*0.45))
    canvas.draw_circle(e.p,e.size*f*0.6,Color(1.0,0.43,0.08,f))
+
+ battle.atmosphere.draw_shocks(canvas,battle.camera_x-150.0,battle.camera_x+battle.W+150.0)
 
 static func draw_tactical_map(canvas: Node2D,battle):
  # Tactical overview, fixed to screen, independent of battlefield scrolling.

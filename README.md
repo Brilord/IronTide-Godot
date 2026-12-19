@@ -92,3 +92,11 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Three refreshed officer portraits (Rin, Akane, Elise), campaign illustrations, launch splash, medals, and selected menu icon artwork. Existing officer identities, progression, physics, and weapon values are unchanged.
 - Imported cutouts are capped at 480 pixels and the visual pack uses cached textures and the existing low-power mode. Original source art is kept outside the runtime files; the optimized in-game images live in `assets/visual_pack/`.
 - Run `godot --headless --path . --script tests/visual_pack.gd` after importing the project to validate asset coverage and horizon alignment.
+
+### 2.8.1 — Siege and combat feedback
+
+- Fixed the formation bottleneck at both harbors. Short-range attacking ships can move past stopped long-range ships into staggered firing positions; range is measured to the visible harbor front instead of its center. Hold/retreat orders, fleet support roles, and the flagship shield remain in force.
+- The flagship phase now clearly labels the protected harbor. Ship sinking rewards and harbor destruction cannot trigger twice; replay stops old sound effects.
+- Shells, bombs, torpedoes, depth-charge hits, sunk ships and destroyed harbors now produce differentiated impact feedback, including expanding air/water pressure rings. Major impacts retain priority in saturated effects pools, and off-camera effects do not consume the on-screen pool.
+- Layered original explosion sounds have increased transient, low/mid-frequency pressure and longer tails. Nineteen PCM clips are baked ahead of time; an effects bus limiter protects overlapping cues. Regenerate using `godot --headless --path . --script tools/bake_combat_audio.gd`.
+- New regression suites: `tests/siege_combat.gd` (12/12 firing participation on both sides, 48/48 large-fleet stress, orders, gates, rewards), and `tests/explosion_feedback.gd` (pressure rings, caps, replay, PCM signal strength, and limiter).

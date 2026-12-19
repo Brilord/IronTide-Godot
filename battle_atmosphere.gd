@@ -6,11 +6,13 @@ const SMOKE_LIMIT := 104
 const SPRAY_LIMIT := 138
 const DEBRIS_LIMIT := 40
 const RIPPLE_LIMIT := 32
+const SHOCK_LIMIT := 28
 
 var smoke: Array[Dictionary] = []
 var spray: Array[Dictionary] = []
 var debris: Array[Dictionary] = []
 var ripples: Array[Dictionary] = []
+var shocks: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var sea: float
 var wind := 19.0
@@ -31,6 +33,7 @@ func reset(surface: float, weather: int, stage: int, battery: bool):
  spray.clear()
  debris.clear()
  ripples.clear()
+ shocks.clear()
 
 func plume(at: Vector2, scale: float, drift: float=0.0, hot: bool=false, count: int=1):
  for i in range(count):
@@ -69,10 +72,25 @@ func ring(at: Vector2, scale: float):
  if ripples.size()>=(12 if reduced else RIPPLE_LIMIT): return
  ripples.append({"p":at,"age":0.0,"life":.65+.28*scale,"scale":scale})
 
+func blast_wave(at: Vector2, size: float, water: bool=false):
+ var limit: int=10 if reduced else SHOCK_LIMIT
+ var strength: float=clampf(size,10.0,104.0)
+ if shocks.size()>=limit:
+  # A major destruction must remain visible even in a crowded battle.
+  var weakest:=0
+  for i in range(1,shocks.size()):
+   if shocks[i].size<shocks[weakest].size: weakest=i
+  if shocks[weakest].size>=strength: return
+  shocks.remove_at(weakest)
+ shocks.append({"p":at,"size":strength,"age":0.0,"life":lerpf(.43,1.05,strength/104.0),"water":water})
+
 func step(delta: float):
  if delta<=0.0: return
  var dt:=minf(delta,.067)
  clock+=dt
+ for i in range(shocks.size()-1,-1,-1):
+  shocks[i].age+=dt
+  if shocks[i].age>=shocks[i].life: shocks.remove_at(i)
  for i in range(smoke.size()-1,-1,-1):
   var q: Dictionary=smoke[i]
   q.age+=dt
@@ -116,7 +134,7 @@ func step(delta: float):
   else: q.p.x+=current*dt
 
 func busy() -> bool:
- return not (smoke.is_empty() and spray.is_empty() and debris.is_empty() and ripples.is_empty())
+ return not (smoke.is_empty() and spray.is_empty() and debris.is_empty() and ripples.is_empty() and shocks.is_empty())
 
 static func cloud_texture() -> ImageTexture:
  if cloud!=null: return cloud
@@ -176,3 +194,24 @@ func draw_air(canvas: Node2D, left: float, right: float):
   canvas.draw_circle(p,q.r*.65,Color(.89,.97,.99,alpha))
  for q in debris:
   if not q.floating: draw_piece(canvas,q,left,right)
+
+# Expanding pressure rings are purely cosmetic and share the particle lifetime cap.
+func draw_shocks(canvas: CanvasItem,left: float,right: float):
+ for q in shocks:
+  var p: Vector2=q.p
+  var t: float=clampf(q.age/q.life,0.0,1.0)
+  var r: float=q.size*(.20+1.82*pow(t,.72))
+  if p.x+r<left or p.x-r>right: continue
+  var opacity: float=(1.0-t)*(1.0-t)*.70
+  var color:=Color(.76,.95,1.0,opacity) if q.water else Color(1.0,.77,.42,opacity)
+  if not q.water: color=color.lerp(Color(.90,.93,.96,opacity),t)
+  var aspect: float=.23 if q.water else .86
+  for ring_id in range(1 if reduced else 2):
+   var radius: float=r*(1.0-.17*ring_id)
+   var points:=PackedVector2Array()
+   var segments: int=18 if reduced else 32
+   for i in range(segments+1):
+    var ang: float=float(i)*TAU/float(segments)
+    points.append(p+Vector2(cos(ang)*radius,sin(ang)*radius*aspect))
+   var ring_color:=Color(color,color.a*(1.0-.56*ring_id))
+   canvas.draw_polyline(points,ring_color,maxf(1.0,2.9*(1.0-t)-.7*ring_id),true)

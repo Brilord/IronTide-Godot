@@ -60,7 +60,7 @@ static func draw_objective_status(battle):
  if not battle.classic_pacing.is_empty() and battle.boss_state==0: msg="Damage the enemy harbor to draw out %s."%battle.boss_name
  if battle.projectile_drill: msg="Projectile drill: watch the splash, bubbles and underwater burst."
  if battle.survival: msg="Goal: Survive as many waves as you can."
- elif battle.boss_state==1: msg="Goal: Sink the flagship (%s)."%battle.boss_name
+ elif battle.boss_state==1: msg="Goal: Sink the flagship (%s) — harbor shielded." % battle.boss_name
  elif battle.boss_state==2: msg="Goal: Defeat the enemy base."
  if battle.mission!=battle.OBJ.SIEGE: msg=["","Goal: Get two transports to the green marker.","Goal: Protect your harbor until dawn.","Goal: Keep the orange zone clear while your harbor repairs."][battle.mission]
  if battle.paused: msg="PAUSED"

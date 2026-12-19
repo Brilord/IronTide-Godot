@@ -17,6 +17,9 @@ const VISUAL = preload("res://visual_pack.gd")
 const W = 1152.0
 const FIELD = 2600.0
 const SEA = 330.0
+# The harbor art is 175px wide. Use its front edge for horizontal weapon range.
+const BASE_HALF_WIDTH := 76.0
+const SIEGE_ZONE := 650.0
 # Source horizons measured in the original 2172×724 art.
 const STORM_HORIZON := 534.0/724.0
 const NIGHT_HORIZON := 555.0/724.0
@@ -1063,13 +1066,37 @@ func maintain_fleet(dt: float):
    var behind: Dictionary=file[i]
    behind.path_cap=ahead.x*behind.motion_dir-clampf((hull_width(ahead)+hull_width(behind))*.23,29.0,76.0)
 
-func surface_step(u: Dictionary,dt: float,goal: float,go: bool):
+func surface_step(u: Dictionary,dt: float,goal: float,go: bool,open_formation: bool=false):
  var dir: float=float(u.motion_dir)
  var pace: float=DATA[u.kind].speed*(.70 if u.boss else 1.0)*(0.85 if weather==3 else 1.0)
  if go:
-  NAV.step(u,dt,pace,dir,goal,u.path_cap)
+  NAV.step(u,dt,pace,dir,goal,INF if open_formation else u.path_cap)
  else:
   NAV.step(u,dt,0.0,dir,u.x)
+
+func base_center(side: int) -> float:
+ return FIELD-90.0 if side==1 else 90.0
+
+func base_gap(u: Dictionary) -> float:
+ return maxf(0.0,absf(base_center(u.side)-u.x)-BASE_HALF_WIDTH)
+
+func base_target_allowed(side: int) -> bool:
+ return side==-1 or (mission==OBJ.SIEGE and boss_state!=1 and not survival)
+
+func siege_approach(u: Dictionary, reach: float) -> float:
+ # Range-based spread: close-range ships can sail past stopped heavy ships.
+ # Keep the approach local to the harbor so regular fleet spacing is unchanged.
+ var stagger: float=.52+float(posmod(int(u.uid),7))*.065
+ var gap: float=clampf(BASE_HALF_WIDTH+reach*stagger,115.0-90.0,FIELD*.5)
+ return clampf(base_center(u.side)-u.side*gap,115.0,FIELD-115.0)
+
+func can_open_siege_formation(u: Dictionary) -> bool:
+ return not training and base_target_allowed(u.side) and not u.fixed and DATA[u.kind].lane==0 and (u.side==-1 or command==ADVANCE) and absf(base_center(u.side)-u.x)<=SIEGE_ZONE
+
+func base_aim(u: Dictionary) -> Vector2:
+ # Spread impacts across the dock instead of firing at a single pixel.
+ var offset: float=float(posmod(int(u.uid),5)-2)*11.0
+ return Vector2(base_center(u.side)-float(u.side)*22.0+offset,SEA-17.0-float(posmod(int(u.uid),3))*10.0)
 
 func retreat_surface(u: Dictionary,dt: float) -> bool:
  if not should_return(u): return false
@@ -1169,6 +1196,7 @@ func restart(_unused: bool):
  sinking.clear()
  fog_timer=0.0
  last_cues.clear()
+ for player in effect_slots: player.stop()
  if is_instance_valid(voice): voice.stop()
  formation_serial=[0,0]
  next_unit_id=0
@@ -1383,19 +1411,28 @@ func projectile_burst_size(attacker: int, style: int) -> int:
  return 1
 
 func add_impact(p: Vector2, kind: int, size: float, duration: float):
+ if p.x<camera_x-250.0 or p.x>camera_x+W+250.0: return
+ if effects.size()>=MAX_DRAW_IMPACTS and size>=45.0:
+  var weakest:=0
+  for i in range(1,effects.size()):
+   if effects[i].size<effects[weakest].size: weakest=i
+  if effects[weakest].size<size: effects.remove_at(weakest)
  if effects.size()<MAX_DRAW_IMPACTS:
   effects.append({"p":p,"life":duration,"max":duration,"size":size,"kind":kind})
- if p.x<camera_x-250.0 or p.x>camera_x+W+250.0: return
  if kind==FX_SPLASH:
+  if size>=14.0: atmosphere.blast_wave(Vector2(p.x,SEA+2.0),size,true)
   atmosphere.waterburst(p.x,clampf(size/15.0,.55,2.15))
  elif kind in [FX_DECK_BLAST,FX_SHELL,FX_BOMB,FX_ROCKET]:
+  if size>=13.0: atmosphere.blast_wave(p,size,false)
+  if size>=30.0 and absf(p.y-SEA)<70.0: atmosphere.blast_wave(Vector2(p.x,SEA+2.0),size*.85,true)
   var scale: float=clampf(size/21.0,.52,2.0)
   atmosphere.plume(Vector2(p.x,minf(p.y,SEA-4.0)),scale,0.0,true,3 if kind==FX_DECK_BLAST and not low_power else 1)
 
 func damage_base(side: int, amount: float):
- if training: return
+ if training or amount<=0.0: return
  if (survival or mission!=OBJ.SIEGE) and side==1: return
  if side==1:
+  if enemy_hp<=0.0: return
   var threshold: float=max_enemy()*(0.2 if classic_pacing.is_empty() else float(classic_pacing.flag))
   if boss_state==0 and enemy_hp-amount<=threshold:
    enemy_hp=threshold
@@ -1407,8 +1444,18 @@ func damage_base(side: int, amount: float):
    radio("flag",true)
   elif boss_state==1:
    enemy_hp=maxf(threshold,enemy_hp-amount)
-  else: enemy_hp-=amount
- elif not hacked_mode: home_hp-=amount
+  else:
+   enemy_hp-=amount
+   if enemy_hp<=0.0: base_destruction(FIELD-90.0)
+ elif not hacked_mode and home_hp>0.0:
+  home_hp-=amount
+  if home_hp<=0.0: base_destruction(90.0)
+
+func base_destruction(x: float):
+ add_impact(Vector2(x,SEA-52.0),FX_DECK_BLAST,104.0,1.65)
+ add_impact(Vector2(x-45.0,SEA-24.0),FX_DECK_BLAST,55.0,1.25)
+ add_impact(Vector2(x+49.0,SEA-17.0),FX_DECK_BLAST,62.0,1.5)
+ play_effect("sink",x,4,0.9,1.0)
 
 func spawn_boss_guards(wave: int,nearby: float=INF):
  if encounter==ENCOUNTER.STOCK and classic_index<0: return
@@ -1516,7 +1563,7 @@ func bomber_tick(u: Dictionary,dt: float):
  var side: int=u.side
  var dive: bool=u.kind==DIVE_BOMBER
  var edge: float=FIELD-35.0 if side==1 else 35.0
- var can_hit_base: bool=side==-1 or (not survival and mission==OBJ.SIEGE and boss_state!=1)
+ var can_hit_base: bool=base_target_allowed(side)
  u.run_age+=dt
  if u.run==2:
   var retreat: float=clampf(u.turn_x-side*(280.0 if dive else 320.0),138.0,FIELD-138.0)
@@ -1534,7 +1581,7 @@ func bomber_tick(u: Dictionary,dt: float):
  var target: Dictionary=nearest_target(u,3 if u.kind==TORPEDO_BOMBER else 1,d.range)
  var base_x: float=FIELD-90.0 if side==1 else 90.0
  var goal: float=float(target.x) if not target.is_empty() else base_x
- var has_pass: bool=not target.is_empty() or (can_hit_base and absf(goal-u.x)<=d.range)
+ var has_pass: bool=not target.is_empty() or (can_hit_base and base_gap(u)<=d.range)
  var gap: float=(goal-u.x)*side
  if has_pass and (not dive or gap<47.0):
   if u.kind==TORPEDO_BOMBER:
@@ -1559,6 +1606,8 @@ func bomber_tick(u: Dictionary,dt: float):
   u.x=move_toward(u.x,hold,d.speed*dt)
 
 func hit_unit(t: Dictionary, damage: float, style: int):
+ # Multiple shells can arrive in one frame. Never award a second sinking.
+ if t.hp<=0.0 or damage<=0.0: return
  var armor: float=0.18 if t.kind in [3,4,5,MONITOR] and style in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
  if t.boss and encounter==ENCOUNTER.BREAKWATER and flagship_phase==1: armor+=.20
  var applied: float=damage*(1.0-armor)
@@ -1581,7 +1630,7 @@ func hit_unit(t: Dictionary, damage: float, style: int):
   play_effect("sink",t.x,3)
  elif contact_visible(t):
   wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.visual_y,"life":1.5})
-  play_effect("impact",t.x,2)
+  play_effect("blast",t.x,3)
  if t.kind==TRANSPORT: convoy_lost+=1
  if t.side==1 and t.kind==FORTRESS: defense_counts[3]=0
  if t.side==1 and t.kind==SUB_FORTRESS: defense_counts[4]=0
@@ -1792,7 +1841,7 @@ func play_effect(key: String,x: float,priority: int=1,pitch: float=1.0,gain: flo
  var pan_x: float=x-camera_x
  var distance: float=absf(pan_x-W*.50)/W
  if distance>1.50 and priority<3: return false
- var cooldown: float=.105 if key in FAST_KEYS else (.13 if key in ["impact","splash","deck_hit","water_miss","deep_burst"] else .19)
+ var cooldown: float=.105 if key in FAST_KEYS else (.32 if key in ["blast","sink"] else (.16 if key in ["impact","splash","deck_hit","water_miss","deep_burst"] else .19))
  if elapsed-float(last_cues.get(key,-99.0))<cooldown: return false
  var pick: int=-1
  for i in range(EFFECT_LIMIT):
@@ -1809,7 +1858,11 @@ func play_effect(key: String,x: float,priority: int=1,pitch: float=1.0,gain: flo
  player.position=Vector2(clampf(pan_x,24.0,W-24.0),242.0)
  player.panning_strength=.58
  player.pitch_scale=pitch
- player.volume_db=(-7.5 if key=="sink" else -10.0)+gain-minf(23.0,distance*17.0)
+ var level: float=-10.0
+ if key in ["sink","blast"]: level=-4.5
+ elif key in ["impact","deck_hit","deep_burst"]: level=-6.0
+ elif key=="heavy": level=-8.0
+ player.volume_db=level+gain-minf(23.0,distance*17.0)
  var variant: int=(sound_index+floori(elapsed*13.0))%3
  player.stream=AUDIO.get_cue(key,variant) if AUDIO.DURATIONS.has(key) else load("res://assets/"+key+".wav")
  effect_priority[pick]=priority
