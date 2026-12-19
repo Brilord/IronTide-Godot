@@ -13,6 +13,7 @@ static func prepare(key: String, source: Texture2D, enemy: bool) -> Dictionary:
  var h: int=image.get_height()
  var raw: PackedByteArray=image.get_data()
  var pixels: PackedByteArray=raw.duplicate()
+ var generated: bool=source.resource_path.begins_with("res://assets/visual_pack/")
  var bottom: int=h-1
  for y in range(h-1,0,-1):
   var covered:=0
@@ -33,6 +34,7 @@ static func prepare(key: String, source: Texture2D, enemy: bool) -> Dictionary:
    if a>130:
     start=mini(start,x)
     finish=maxi(finish,x)
+   if generated: continue
    var r: float=raw[i]/255.0
    var g: float=raw[i+1]/255.0
    var b: float=raw[i+2]/255.0

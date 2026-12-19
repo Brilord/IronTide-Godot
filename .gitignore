@@ -5,3 +5,7 @@
 *.keystore
 
 build/
+
+# Local editor-generated metadata (rebuilt by Godot on import).
+*.import
+*.uid

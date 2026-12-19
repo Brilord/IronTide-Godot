@@ -36,6 +36,7 @@ jobs:
           timeout 60 godot --headless --path . --script tests/balance.gd
           timeout 60 godot --headless --path . --script tests/atmosphere.gd
           timeout 60 godot --headless --path . --script tests/waterline.gd
+          timeout 60 godot --headless --path . --script tests/visual_pack.gd
           timeout 60 godot --headless --path . --script tests/ordnance.gd
           timeout 100 godot --headless --path . --script tests/classic_openings.gd
           timeout 40 godot --headless --path . --script tests/advice_and_frames.gd

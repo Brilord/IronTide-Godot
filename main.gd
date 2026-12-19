@@ -6,11 +6,13 @@ const ADVICE=preload("res://battle_advice.gd")
 const FRAME_CHECK=preload("res://battle_frame_check.gd")
 var battle_advice=ADVICE.new()
 var frame_check=FRAME_CHECK.new()
+var debrief_badge: TextureRect
 var frame_panel: Panel
 var frame_note: Label
 var frame_inputs: Label
 const BATTLE_HUD = preload("res://battle_hud.gd")
 const BATTLE_VIEW = preload("res://battle_view.gd")
+const VISUAL = preload("res://visual_pack.gd")
 
 const W = 1152.0
 const FIELD = 2600.0
@@ -303,9 +305,12 @@ func _ready():
  make_ui()
  restart(false)
 
+func art_source_path(key: String, ext: String="png") -> String:
+ return VISUAL.art_path(key,ext)
+
 func load_art(key: String, ext: String="png", on_water: bool=false):
- textures[key] = load("res://assets/%s.%s" % [key,ext])
- textures[key+"_enemy"] = textures[key] if key=="convoy" else load("res://assets/%s_enemy.%s" % [key,ext])
+ textures[key] = load(art_source_path(key,ext))
+ textures[key+"_enemy"] = textures[key] if key=="convoy" else load(art_source_path(key+"_enemy",ext))
  if on_water:
   for art_key in [key,key+"_enemy"]:
    var source: Texture2D=textures[art_key]
@@ -347,7 +352,8 @@ func make_ui():
  portrait.size = Vector2(62,55)
  portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
- portrait.texture = load("res://assets/commander_%d.webp" % commander)
+ portrait.texture = VISUAL.texture("crew/commander_%d"%commander,"webp")
+ if portrait.texture==null: portrait.texture=load("res://assets/commander_%d.webp" % commander)
  portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
  layer.add_child(portrait)
  radio_button=button(layer,Vector2(12,8),Vector2(66,60),"",toggle_radio)
@@ -854,7 +860,14 @@ func make_debrief(layer: CanvasLayer):
  debrief.mouse_filter=Control.MOUSE_FILTER_STOP
  UI.label(debrief,"AFTER ACTION  /  FLEET COMMAND",Rect2(24,14,510,24),14,UI.GOLD)
  debrief_header=UI.label(debrief,"",Rect2(24,37,516,55),39,UI.WHITE)
- debrief_medal=UI.label(debrief,"",Rect2(24,99,516,30),24,UI.GOLD)
+ debrief_medal=UI.label(debrief,"",Rect2(24,99,445,30),24,UI.GOLD)
+ debrief_badge=TextureRect.new()
+ debrief_badge.position=Vector2(474,88)
+ debrief_badge.size=Vector2(66,58)
+ debrief_badge.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ debrief_badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ debrief_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ debrief.add_child(debrief_badge)
  debrief_stats=UI.label(debrief,"",Rect2(24,149,516,24),18,UI.ICE)
  debrief_line=UI.label(debrief,"",Rect2(24,182,516,54),16,UI.DIM)
  debrief_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -871,6 +884,7 @@ func show_debrief():
  debrief_header.modulate=UI.WHITE if result=="Victory" else Color("efa39a")
  var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
  debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else ("PRACTICE COMPLETE" if hacked_mode and result=="Victory" else "FLEET STATUS")
+ debrief_badge.texture=VISUAL.texture("ui/medal_%d"%stars) if result=="Victory" else null
  if survival: debrief_medal.text="WAVE %02d"%wave_number
  if training: debrief_medal.text="FIRST BATTLE COMPLETE"
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]

@@ -10,6 +10,7 @@ var low_power=false
 const MIX = preload("res://battle_audio.gd")
 const ENCOUNTER=preload("res://encounters.gd")
 const GAME=preload("res://main.gd")
+const VISUAL=preload("res://visual_pack.gd")
 const PREVIEW=preload("res://fleet_preview.gd")
 const CLASSIC=preload("res://classic_roster.gd")
 const OPENINGS=preload("res://classic_openings.gd")
@@ -80,7 +81,8 @@ func _ready():
  show_main()
 
 func officer_portrait(index: int) -> Texture2D:
- return load("res://assets/commander_%d.webp"%index) as Texture2D
+ var new_portrait: Texture2D=VISUAL.texture("crew/commander_%d"%index,"webp")
+ return new_portrait if new_portrait!=null else load("res://assets/commander_%d.webp"%index) as Texture2D
 
 func read_save():
  var cfg = ConfigFile.new()
@@ -263,9 +265,11 @@ func hub(title: String,subtitle: String):
 
 func show_play():
  hub("OPERATIONS","New here? Start with one short practice battle.")
+ var art: Texture2D=VISUAL.texture("campaign/art_0","webp")
+ if art!=null: bridge.texture=art
  btn("LEARN TO PLAY",48,203,461,269,launch_training,true,"learn")
  label_at("3 simple steps  ·  No progress at risk",58,476,445,18,UI.ICE)
- picture(preload("res://assets/patrol.png"),175,224,205,79).stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+ picture(load(VISUAL.art_path("patrol","png")),175,224,205,79).stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  btn("CAMPAIGN",531,203,572,78,show_difficulty,false,"campaign")
  btn("ENDLESS SURVIVAL",531,300,572,78,launch_survival,false,"survival")
  btn("PRACTICE  /  HACKED MODE",531,397,572,78,show_sandbox,false,"practice")
@@ -663,7 +667,9 @@ func show_missions():
   var n: int=goals[i]
   var key: String="wins_"+str(n)
   var received: bool=bool(claimed.get(key,false))
-  label_at("Clear %d operations  (%d/%d)  •  Reward %d"%[n,mini(completed,n),n,100+n*5],38,102+i*72,810,22)
+  var medal: Texture2D=VISUAL.texture("ui/medal_%d"%mini(1+floori(float(i)/2.0),4))
+  if medal!=null: picture(medal,38,97+i*72,52,52).stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+  label_at("Clear %d operations  (%d/%d)  •  Reward %d"%[n,mini(completed,n),n,100+n*5],100,102+i*72,740,22)
   btn("CLAIMED" if received else "CLAIM",850,97+i*72,230,53,claim.bind(n),false,"check").disabled=received or completed<n
  btn("BACK",38,558,175,58,show_system_hub,false,"back")
 
@@ -828,6 +834,8 @@ func selected_encounter() -> int:
 
 func show_briefing():
  screen()
+ var art: Texture2D=VISUAL.texture("campaign/art_%d"%posmod(EXP.chapter(selected_stage),3),"webp")
+ if art!=null: bridge.texture=art
  var st=selected_stage
  var objective: int=selected_mission()
  var classic: int=selected_classic()

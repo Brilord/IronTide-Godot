@@ -1,8 +1,11 @@
 config_version=5
 [application]
 config/name="Iron Tide: Fleet Command"
-config/version="2.7.0"
+config/version="2.8.0"
 run/main_scene="res://Campaign.tscn"
+boot_splash/image="res://assets/visual_pack/campaign/loading.png"
+boot_splash/bg_color=Color(0.025, 0.06, 0.095, 1)
+boot_splash/fullsize=false
 [display]
 window/size/viewport_width=1152
 window/size/viewport_height=648

@@ -51,6 +51,7 @@ func setup(ship_kind: int, data: Dictionary) -> void:
 
 func art(name: String) -> Texture2D:
  var path := "res://assets/%s.png"%name
+ if ResourceLoader.exists("res://assets/visual_pack/fleet/%s.png"%name): path="res://assets/visual_pack/fleet/%s.png"%name
  if not ResourceLoader.exists(path): path="res://assets/%s.svg"%name
  return load(path) as Texture2D if ResourceLoader.exists(path) else null
 

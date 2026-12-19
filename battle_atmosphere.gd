@@ -1,6 +1,7 @@
 extends RefCounted
 ## Cosmetic, pixel-space physics for a stylized sea. No gameplay or weapon logic.
 
+const VISUAL = preload("res://visual_pack.gd")
 const SMOKE_LIMIT := 104
 const SPRAY_LIMIT := 138
 const DEBRIS_LIMIT := 40
@@ -150,6 +151,7 @@ func draw_piece(canvas: Node2D, q: Dictionary,left: float,right: float):
  if p.x<left or p.x>right: return
  var d:=Vector2.from_angle(float(q.angle))*float(q.size)
  var a: float=1.0-smoothstep(.55,1.0,float(q.float_age)/float(q.float_life))
+ if not reduced and VISUAL.draw_fx(canvas,"debris",p,maxf(5.5,float(q.size)*2.4),Color(1,1,1,a)): return
  canvas.draw_line(p-d,p+d,Color(.15,.17,.18,a),2.2,true)
  canvas.draw_line(p-d-Vector2(0,1),p+d-Vector2(0,1),Color(.46,.48,.49,a*.55),1.0,true)
 
@@ -163,7 +165,8 @@ func draw_air(canvas: Node2D, left: float, right: float):
   if q.hot: tint=Color(.88,.52,.30).lerp(tint,smoothstep(0.0,.20,f))
   tint.a=(1.0-smoothstep(.20,1.0,f))*(.52 if reduced else .63)
   var dims:=Vector2(r*2.0*(1.0+absf(wind)*.007*f),r*1.72)
-  canvas.draw_texture_rect(cloud_texture(),Rect2(p-dims*.5,dims),false,tint)
+  var generated: Texture2D=VISUAL.texture("fx/smoke")
+  canvas.draw_texture_rect(generated if generated!=null else cloud_texture(),Rect2(p-dims*.5,dims),false,tint)
  for q in spray:
   var p: Vector2=q.p
   if p.x<left or p.x>right: continue

@@ -25,7 +25,7 @@ func test():
    assert(tex.get_width()==int(skin.size.x))
    var name: String=d.art+("_enemy" if side==-1 and d.art!="convoy" else "")
    var suffix: String="png" if kind<10 else "svg"
-   var original: Texture2D=load("res://assets/%s.%s"%[name,suffix])
+   var original: Texture2D=load(battle.art_source_path(name,suffix))
    var src:=original.get_image()
    var dst:=tex.get_image()
    assert(src.get_size()==dst.get_size())

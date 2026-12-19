@@ -27,15 +27,20 @@ static func draw_foundering(canvas: Node2D,battle,kind: int, side: int, x: float
 
 static func draw_seascape(canvas: Node2D,battle):
  var regular:=Rect2(-5-battle.camera_x*.037,64,battle.W+66,390)
+ var region_name: String=battle.VISUAL.region(battle.stage)
+ var region: Texture2D=battle.VISUAL.texture("seas/"+region_name,"webp")
+ var night: Texture2D=battle.VISUAL.texture("seas/night","webp")
+ var generated_rect: Rect2=battle.VISUAL.seascape_rect(region,region_name,battle.camera_x,battle.W,battle.SEA) if region!=null else regular
  match battle.weather:
   1:
-   canvas.draw_texture_rect(battle.NIGHT_SEA,battle.sea_plate_rect(battle.NIGHT_HORIZON,battle.camera_x),false)
+   if night!=null: canvas.draw_texture_rect(night,battle.VISUAL.seascape_rect(night,"night",battle.camera_x,battle.W,battle.SEA),false)
+   else: canvas.draw_texture_rect(battle.NIGHT_SEA,battle.sea_plate_rect(battle.NIGHT_HORIZON,battle.camera_x),false)
    var dawn: float=battle.dawn_progress(battle.elapsed)
-   if dawn>0.0: canvas.draw_texture_rect(battle.textures.background,regular,false,Color(1,1,1,dawn))
+   if dawn>0.0: canvas.draw_texture_rect(region if region!=null else battle.textures.background,generated_rect if region!=null else regular,false,Color(1,1,1,dawn))
   3:
    canvas.draw_texture_rect(battle.STORM_SEA,battle.sea_plate_rect(battle.STORM_HORIZON,battle.camera_x),false)
   _:
-   canvas.draw_texture_rect(battle.textures.background,regular,false)
+   canvas.draw_texture_rect(region if region!=null else battle.textures.background,generated_rect if region!=null else regular,false)
 
 static func draw_frame(canvas: Node2D,battle):
  if not battle.textures.has("background"): return
@@ -78,7 +83,9 @@ static func draw_harbors(canvas: Node2D,battle):
  for side in [1,-1]:
   var x: float=90.0 if side==1 else battle.FIELD-90.0
   canvas.draw_rect(Rect2(x-90,battle.SEA-6,180,34),Color("263f4b") if side==1 else Color("5e424a"))
-  sprite(canvas,battle,"base",side,x,battle.SEA-5,175)
+  var level: int=battle.VISUAL.harbor_level(battle.harbor_progress[5]) if side==1 else clampi(1+floori(float(battle.stage-1)/20.0),1,5)
+  var health: float=battle.home_hp/battle.max_home() if side==1 else battle.enemy_hp/battle.max_enemy()
+  if not battle.VISUAL.draw_harbor(canvas,level,side==-1,health<.28,x,battle.SEA-5,175): sprite(canvas,battle,"base",side,x,battle.SEA-5,175)
   if side==1: battle.HARBOR.draw(canvas,battle.SEA,battle.harbor_progress,1.0-battle.home_hp/battle.max_home(),battle.elapsed)
   hp_bar(canvas,battle,x,battle.SEA-122,145,battle.home_hp/battle.max_home() if side==1 else battle.enemy_hp/battle.max_enemy(),side)
  for i in range(battle.turrets):
@@ -99,7 +106,7 @@ static func draw_fleets(canvas: Node2D,battle):
    for i in range(2):
     var trail_end: Vector2=trail_start-Vector2(facing*(29+i*18),i*4+3)
     canvas.draw_line(trail_start+Vector2(0,i*3),trail_end,Color(.81,.91,.97,.23-i*.06),1.2,true)
-  var tint=Color.WHITE
+  var tint=Color.WHITE if u.side==1 else Color(1.0,.81,.76)
   if battle.is_submerged(u):
    tint=Color(0.53,0.82,1.0,0.68 if u.detected else 0.40)
    if u.side==-1:
@@ -107,9 +114,16 @@ static func draw_fleets(canvas: Node2D,battle):
     canvas.draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.07,PI*0.25,10,Color(0.45,0.90,1.0,0.76),1.4,true)
     canvas.draw_arc(Vector2(u.x,y-9),width*0.50+3,PI*0.75,PI*0.93,10,Color(0.45,0.90,1.0,0.76),1.4,true)
   if d.lane==0:
+   var hp_fraction: float=clampf(u.hp/u.max_hp,0.0,1.0)
+   tint=tint.lerp(Color(.66,.58,.53),clampf((.8-hp_fraction)*.85,0.0,.52))
    battle.SHIP_ART.draw_surface(canvas,battle.skin_for(u.kind,u.side),Vector2(u.x,y),width,battle.SEA,u.heading,reversed_surface,u.wake,battle.elapsed,battle.low_power,tint)
   else:
    sprite(canvas,battle,d.art,u.side,u.x,y,width,tint,battle.is_bomber(u.kind) and u.run==2)
+  if d.lane==0 and u.hp/u.max_hp<.5:
+   var severity: float=clampf((.5-u.hp/u.max_hp)*2.0,0.0,1.0)
+   battle.VISUAL.draw_fx(canvas,"scorch",Vector2(u.x-width*.08,battle.SEA-10),width*.23,Color(1,1,1,.20+severity*.40))
+   if severity>.55 and not battle.low_power:
+    battle.VISUAL.draw_fx(canvas,"smoke",Vector2(u.x-width*.08,battle.SEA-22),width*.35,Color(1,1,1,.32),true)
   if d.lane==0 and u.side==1 and u.kind!=battle.TRANSPORT:
    if u.returning or (battle.should_return(u) and u.x<=battle.DOCK_RADIUS and battle.NAV.ratio(u)<.85):
     var report: String="REPAIRING" if u.x<=battle.DOCK_RADIUS and u.quiet>1.55 else "RETURNING"
@@ -157,15 +171,19 @@ static func draw_battle_effects(canvas: Node2D,battle):
   if glow.p.x<battle.camera_x-30 or glow.p.x>battle.camera_x+battle.W+30: continue
   var pulse: float=fposmod(glow.life,0.038)/0.038
   if pulse>0.55:
-   canvas.draw_line(glow.p,glow.p+glow.dir*(2+4*pulse),Color(1.0,0.73,0.30,pulse),2,true)
+   if not battle.VISUAL.draw_fx(canvas,"muzzle",glow.p,12.0,Color(1,1,1,pulse)): canvas.draw_line(glow.p,glow.p+glow.dir*(2+4*pulse),Color(1.0,0.73,0.30,pulse),2,true)
  battle.atmosphere.draw_air(canvas,battle.camera_x-100.0,battle.camera_x+battle.W+100.0)
  for e in battle.effects:
   if e.p.x<battle.camera_x-100 or e.p.x>battle.camera_x+battle.W+100: continue
   var f: float=e.life/e.max
   if e.kind==battle.FX_SPLASH:
+   var frame: int=clampi(floori((1.0-f)*4.0),0,3)
+   battle.VISUAL.draw_fx(canvas,"splash_%d"%frame,Vector2(e.p.x,battle.SEA+2),e.size*(1.0+(1.0-f)*1.2),Color(1,1,1,minf(1.0,f*2.0)),true)
    var radius: float=e.size*(.2+(1.0-f)*.3)
    canvas.draw_line(Vector2(e.p.x-radius,battle.SEA),Vector2(e.p.x+radius,battle.SEA),Color(.90,.97,1.0,f*.32),1.0,true)
   elif e.kind==battle.FX_DECK_BLAST:
+   var frame: int=clampi(floori((1.0-f)*4.0),0,3)
+   if battle.VISUAL.draw_fx(canvas,"blast_%d"%frame,e.p,e.size*(1.3+(1.0-f)*1.1),Color(1,1,1,minf(1.0,f*2.2))): continue
    canvas.draw_circle(e.p,e.size*sqrt(f)*.6,Color(1.0,.43,.10,pow(f,1.8)*.83))
    canvas.draw_circle(e.p,e.size*f*.27,Color(1.0,.82,.47,f*f))
   elif e.kind==battle.FX_MACHINE_GUN:
@@ -205,6 +223,13 @@ static func draw_sea(canvas: Node2D,battle):
  var shade:=Color(.035,.168,.23,.51)
  if battle.weather==1: shade=Color(.015,.061,.13,.33).lerp(shade,battle.dawn_progress(battle.elapsed))
  elif battle.weather==3: shade=Color(.039,.134,.177,.32)
+ var water_tint:=Color(1,1,1,.82)
+ if battle.weather==1: water_tint=Color(.31,.47,.65,.82).lerp(water_tint,battle.dawn_progress(battle.elapsed))
+ var waves: Texture2D=battle.VISUAL.texture("water/"+("storm" if battle.weather==3 else "calm"),"webp")
+ var depths: Texture2D=battle.VISUAL.texture("water/underwater","webp")
+ var shift: float=fposmod(battle.camera_x*.14+battle.elapsed*3.0,90.0)
+ if depths!=null: canvas.draw_texture_rect(depths,Rect2(-shift,battle.SEA+9,battle.W+90,69),false,water_tint)
+ if waves!=null: canvas.draw_texture_rect(waves,Rect2(-shift,battle.SEA,battle.W+90,18),false,water_tint)
  canvas.draw_rect(Rect2(0,battle.SEA,battle.W,78),shade)
  canvas.draw_line(Vector2(0,battle.SEA+1),Vector2(battle.W,battle.SEA+1),Color(.45,.69,.75,.40),1.2,true)
  for j in range(3 if battle.low_power else 6):

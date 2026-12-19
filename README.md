@@ -83,3 +83,12 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - **Play → Practice → Classic Openings** now includes full Nagato, Vanguard, and Bismarck battles. Their own economies, fleets and wave patterns are Iron Tide adaptations; earlier openings and Classic Flagship Drills remain available.
 - A defeat shows one suggestion based on that battle's ship losses, convoy outcome or idle shipyard. It respects which AA ships are available and never adds a hint during battle.
 - For phone checks, open Richelieu, then **More → Frame check**. The optional overlay shows rolling engine frame intervals and routed Fleet swipes, accepted taps, and blocked taps. Swipe the fleet row during the air wave and tap one affordable ship; only Accepted should advance on that tap. For a sustained check, play a few minutes, then compare against Battery Saver in the same scenario. This doesn't collect data or replace a physical installation test.
+
+### 2.8.0 — Original visual overhaul
+
+- Generated, original art for all 25 fleet unit types with team-specific opposing sprites, including air and submerged units. The legacy art remains available as a fallback.
+- Four horizon-aligned campaign panoramas (Arctic, tropical, industrial harbor, moonlit night); separate calm, storm, and underwater textures scroll independently from the distant scenery.
+- Five harbor appearances, a damaged headquarters image, health-dependent damage overlays, staged explosions and water splashes, smoke, debris, and muzzle flashes.
+- Three refreshed officer portraits (Rin, Akane, Elise), campaign illustrations, launch splash, medals, and selected menu icon artwork. Existing officer identities, progression, physics, and weapon values are unchanged.
+- Imported cutouts are capped at 480 pixels and the visual pack uses cached textures and the existing low-power mode. Original source art is kept outside the runtime files; the optimized in-game images live in `assets/visual_pack/`.
+- Run `godot --headless --path . --script tests/visual_pack.gd` after importing the project to validate asset coverage and horizon alignment.

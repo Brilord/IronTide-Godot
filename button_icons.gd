@@ -64,11 +64,20 @@ const GLYPHS = {
  "depth": 'M2 7q2-3 5 0t5 0t5 0t5 0M10 11h4v7h-4zM7 19l-3 2m13-2 3 2',
  "tracer": 'M2 17 11 9m-4 11 7-6m1-8 2-2m1 7 3-3m-4 9 4-4'
 }
+const VISUAL=preload("res://visual_pack.gd")
+const PACK_ICONS={"fleet":"ship","air":"aircraft","harbor":"harbor","torpedo":"submarine"}
 static var cache: Dictionary = {}
 
 static func texture(key: String, side: int) -> Texture2D:
  var id := "%s:%d"%[key,side]
  if cache.has(id): return cache[id]
+ if PACK_ICONS.has(key) and side>=22:
+  var art: Texture2D=VISUAL.texture("ui/"+PACK_ICONS[key])
+  if art!=null:
+   var icon_image: Image=art.get_image()
+   icon_image.resize(side,side,Image.INTERPOLATE_LANCZOS)
+   cache[id]=ImageTexture.create_from_image(icon_image)
+   return cache[id]
  var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 24"><path fill="none" stroke="#9fe3eb" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="%s"/></svg>'%[side,side,GLYPHS[key]]
  var source := Image.new()
  if source.load_svg_from_string(svg)!=OK: return null
