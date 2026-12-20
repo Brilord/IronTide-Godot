@@ -26,3 +26,9 @@ To test a revision before the trace script existed, pass its absolute path and u
 - Regular spawns all reserve one slot for a mandatory siege flagship until it appears; afterward the normal 140-unit limit applies.
 
 The 2.8.2 refactor was compared against the 2.8.1 seeded trace before changing the unit-cap policy. All six traces were identical.
+
+## 2.9.0 UI and cosmetic modules
+
+- `battle_fire.gd` reads visible damage and chooses bounded flame draws from a four-cell sprite atlas. It never writes to units or gameplay RNG.
+- `beginner_ui.gd` computes goals, simplified status, and a suitable affordable visible ship recommendation; it never deploys a unit.
+- `officer_bubble.gd` creates and animates a nonblocking speech bubble. `officer_radio.gd` retains voice-copy and short tip-copy separately.

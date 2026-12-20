@@ -1,4 +1,5 @@
 extends RefCounted
+const BEGINNER=preload("res://beginner_ui.gd")
 ## Format battle HUD values and refresh controls from session state.
 
 static func refresh_dock_copy(battle):
@@ -11,6 +12,8 @@ static func refresh_dock_copy(battle):
  if battle.training: battle.dock_caption.text="PRACTICE ONLY  ·  YOUR SAVE IS SAFE"
  elif battle.dock_harbor: battle.dock_caption.text="HARBOR DEFENSES" if battle.harbor_defenses else "HARBOR UPGRADES"
  elif battle.fleet_notice_time>0.0: battle.dock_caption.text=battle.fleet_notice
+ elif battle.simple_controls and battle.recommended_kind>=0: battle.dock_caption.text="Swipe for more   ·   Tap the gold ship"
+ elif battle.simple_controls: battle.dock_caption.text="Swipe for more   ·   Tap a ready ship"
  else: battle.dock_caption.text="Swipe for more ships   ·   Tap to send"
  if battle.hacked_mode: battle.queue_caption.text="Free and instant"
  elif battle.orders.is_empty(): battle.queue_caption.text="Shipyard idle"
@@ -25,12 +28,12 @@ static func update_hud(battle):
   battle.message.text="Tap a card below to try a shot." if battle.range_selected<0 else battle.SHOT_RANGE.CARDS[battle.range_selected][3]
   if battle.paused: battle.message.text="PAUSED"
   battle.UI.pictogram(battle.pause_button,"play" if battle.paused else "pause")
-  battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause")
+  battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause",18 if battle.simple_controls and not battle.projectile_drill else 15)
   return
  battle.refresh_orders()
- battle.refresh_dock_copy()
  draw_objective_status(battle)
  refresh_ship_cards(battle)
+ battle.refresh_dock_copy()
  refresh_harbor_cards(battle)
  refresh_command_controls(battle)
 
@@ -63,6 +66,9 @@ static func draw_objective_status(battle):
  elif battle.boss_state==1: msg="Goal: Sink the flagship (%s) — harbor shielded." % battle.boss_name
  elif battle.boss_state==2: msg="Goal: Defeat the enemy base."
  if battle.mission!=battle.OBJ.SIEGE: msg=["","Goal: Get two transports to the green marker.","Goal: Protect your harbor until dawn.","Goal: Keep the orange zone clear while your harbor repairs."][battle.mission]
+ if battle.simple_controls:
+  battle.hud.text=BEGINNER.headline(battle)
+  msg=BEGINNER.goal(battle)
  if battle.paused: msg="PAUSED"
  if battle.result!="": msg=battle.result.to_upper()+(" — sector complete" if battle.result=="Victory" else " — restart to try again")
  if battle.harbor_notice_time>0.0 and battle.result=="" and not battle.paused: msg=battle.harbor_notice
@@ -73,12 +79,18 @@ static func refresh_ship_cards(battle):
  for order in battle.orders:
   counts[order.kind]=int(counts.get(order.kind,0))+1
  var ids: Array=battle.fleet_ids()
+ var recommendation: int=BEGINNER.recommended_ship(battle)
+ if not battle.training and recommendation!=battle.recommended_kind:
+  for index in range(ids.size()):
+   if ids[index]==battle.recommended_kind or ids[index]==recommendation:
+    battle.UI.action(battle.unit_buttons[index],ids[index]==recommendation,true)
+  battle.recommended_kind=recommendation
  for index in range(ids.size()):
   var i: int=ids[index]
   var n: int=counts.get(i,0)
   var progress=0.0
   if not battle.orders.is_empty() and battle.orders[0].kind==i: progress=100.0*(1.0-battle.orders[0].left/battle.orders[0].total)
-  var price: String="$%d  ·  Ready"%battle.DATA[i].cost
+  var price: String=("%d coins · Ready" if battle.simple_controls else "$%d  ·  Ready")%battle.DATA[i].cost
   if battle.hacked_mode: price="Free · Instant"
   elif battle.training and n==0: price="%d coins"%battle.DATA[i].cost
   elif battle.stage<battle.UNLOCK[i] and not battle.training and battle.classic_pacing.is_empty(): price="Locked · Stage %d"%battle.UNLOCK[i]
@@ -89,7 +101,7 @@ static func refresh_ship_cards(battle):
   elif battle.cash<battle.DATA[i].cost: price="Short %d coins"%ceili(battle.DATA[i].cost-battle.cash)
   elif battle.orders.size()>=18: price="Shipyard full"
   if battle.paused: price="Paused"
-  battle.UI.touch_text(battle.unit_buttons[index],battle.DATA[i].name+"\n"+price,15)
+  battle.UI.touch_text(battle.unit_buttons[index],battle.DATA[i].name+"\n"+price,17 if battle.simple_controls else 15)
   battle.unit_buttons[index].disabled=not battle.can_deploy(i)
   battle.progress_bars[index].value=progress
   battle.progress_bars[index].visible=battle.unit_buttons[index].visible and progress>0
@@ -117,10 +129,10 @@ static func refresh_command_controls(battle):
  battle.UI.touch_text(battle.aim_toggle,"Aim %d°\n%s"%[int(battle.artillery_angle),"FIRE ON" if battle.artillery_on else "FIRE OFF"])
  battle.UI.touch_text(battle.next_button,"Stages" if battle.result=="Victory" and not battle.hacked_mode and battle.classic_pacing.is_empty() else "Restart battle",17)
  battle.UI.pictogram(battle.pause_button,"play" if battle.paused else "pause")
- battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause")
+ battle.UI.touch_text(battle.pause_button,"Resume" if battle.paused else "Pause",18 if battle.simple_controls and not battle.projectile_drill else 15)
  battle.UI.touch_text(battle.speed_button,"Speed %dx"%int(battle.speed),17)
  if is_instance_valid(battle.wave_button): battle.wave_button.disabled=not battle.active()
  var skill_names=["Full barrage","Supply drop","Emergency repair","Rapid build"]
  battle.skill_button.tooltip_text=skill_names[battle.commander%4]
- battle.UI.touch_text(battle.skill_button,("Skill  %ds"%ceili(battle.skill_cd)) if battle.skill_cd>0 else "Skill ready")
+ battle.UI.touch_text(battle.skill_button,(("Boost %ds" if battle.simple_controls else "Skill %ds")%ceili(battle.skill_cd)) if battle.skill_cd>0 else ("Boost ready" if battle.simple_controls else "Skill ready"))
  battle.skill_button.disabled=not battle.active() or battle.skill_cd>0.0

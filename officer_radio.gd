@@ -14,3 +14,20 @@ const LINES={
 
 static func line(event: String,commander: int) -> String:
  return LINES.get(event,LINES["launch"])[posmod(commander,4)]
+
+# Short, actionable bubble copy. Existing longer voice recordings stay intact.
+const CHAT={
+ "launch":["Let's go! Tap a ready ship.","Ready? Send your first ship!","Tap a ship. I'll watch the base.","Let's protect our harbor!"],
+ "sonar":["Submarine spotted! Send a sonar ship.","Look below! A corvette can help.","Hidden sub! Send a destroyer.","Sonar contact! Bring a sub hunter."],
+ "air":["Planes incoming! Send air defense.","Watch the sky! Send an AA boat.","Air raid! Send an escort.","Enemy planes! Try a fighter or AA ship."],
+ "repair":["A ship is hurt. It's heading home.","Our ship needs repairs. Give it cover.","Repairs underway. Protect that ship.","Let the damaged ship return safely."],
+ "danger":["Our base needs help! Send ships.","Protect our home harbor!","Base health is low! Defend it.","They're near our base! Send help."],
+ "skill":["Boost active! Keep sending ships.","Extra coins! Build more ships.","Base repair activated!","Build faster! Send your next ship."],
+ "flag":["Big flagship! Defeat it first.","The enemy base has a shield. Sink the boss!","Focus on the flagship first.","There it is! Sink the boss first."],
+ "send":["Nice! Your ship sails on its own.","Good job! The crew is on the way.","Ship ready. Let it sail!","Great! Your fleet is growing."],
+ "victory":["We did it! Great job.","Nice work! The fleet is safe.","Mission complete!","Great teamwork!"],
+ "defeat":["It's okay. Let's try again.","We'll try a different fleet next time.","Let's learn and try again.","Ready for another try?"]
+}
+
+static func chat(event: String,commander: int) -> String:
+ return CHAT.get(event,CHAT["launch"])[posmod(commander,4)]

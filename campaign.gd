@@ -7,6 +7,8 @@ const OBJ = preload("res://objectives.gd")
 const UI = preload("res://ui_style.gd")
 const MOBILE=preload("res://mobile_fit.gd")
 var low_power=false
+var simple_controls=true
+var officer_tips=true
 const MIX = preload("res://battle_audio.gd")
 const ENCOUNTER=preload("res://encounters.gd")
 const GAME=preload("res://main.gd")
@@ -102,6 +104,8 @@ func read_save():
   survival_best=int(cfg.get_value("meta","survival_best",0))
   muted=bool(cfg.get_value("settings","muted",false))
   low_power=bool(cfg.get_value("settings","low_power",false))
+  simple_controls=bool(cfg.get_value("settings","simple_controls",true))
+  officer_tips=bool(cfg.get_value("settings","officer_tips",true))
   for i in range(3):
    audio_mix[i]=clampf(float(cfg.get_value("audio",str(i),audio_mix[i])),0.0,1.0)
   difficulty = clampi(int(cfg.get_value("settings","difficulty",1)),0,2)
@@ -129,6 +133,8 @@ func write_save():
  cfg.set_value("meta","survival_best",survival_best)
  cfg.set_value("settings","muted",muted)
  cfg.set_value("settings","low_power",low_power)
+ cfg.set_value("settings","simple_controls",simple_controls)
+ cfg.set_value("settings","officer_tips",officer_tips)
  for i in range(3): cfg.set_value("audio",str(i),audio_mix[i])
  for i in range(research.size()): cfg.set_value("research",str(i),research[i])
  for i in range(ship_levels.size()): cfg.set_value("shipyard",str(i),ship_levels[i])
@@ -226,15 +232,13 @@ func show_main():
  var scrim: ColorRect=root.get_child(1) as ColorRect
  scrim.color=Color(.014,.035,.06,.53)
  UI.slab(root,Rect2(32,28,662,592),Color(.029,.070,.102,.90),Color("304754"),10)
- label_at("F L E E T   C O M M A N D",61,67,575,16,UI.GOLD)
  label_at("IRON TIDE",55,96,599,86,UI.WHITE)
- label_at("NAVAL OPERATIONS",62,202,575,18,UI.DIM)
- label_at("Build your fleet. Hold the line.",62,238,575,23,UI.ICE)
+ label_at("Send ships. Protect your base.",62,218,575,25,UI.ICE)
  btn("PLAY",60,318,604,92,show_play,true,"play")
  btn("FLEET",60,425,296,75,show_fleet_hub,false,"fleet")
  btn("MORE",368,425,296,75,show_system_hub,false,"more")
  label_at("STAGE %02d    /    %d CREDITS    /    BEST WAVE %02d"%[highest_unlock(),credits,survival_best],63,537,581,17,UI.DIM)
- label_at("VERSION %s   ·   FIRST BATTLE"%ProjectSettings.get_setting("application/config/version"),63,571,581,13,UI.DIM)
+ label_at("VERSION %s"%ProjectSettings.get_setting("application/config/version"),63,571,581,13,UI.DIM)
  var frame: Panel=UI.slab(root,Rect2(719,28,401,592),UI.INK,Color("304754"),10)
  var crop=Control.new()
  crop.position=Vector2(1,1)
@@ -933,11 +937,23 @@ func start_battle():
  battle.mission=selected_mission()
  battle.muted=muted
  battle.low_power=low_power
+ battle.simple_controls=simple_controls or battle.training
+ battle.radio_enabled=officer_tips
+ battle.controls_changed.connect(set_controls_preference)
+ battle.tips_changed.connect(set_tips_preference)
  if mode not in ["hacked","training","classic_opening"]:
   battle.survival_done.connect(record_survival)
   battle.battle_won.connect(record_win)
  battle.menu_requested.connect(leave_battle)
  add_child(battle)
+
+func set_controls_preference(simple: bool):
+ simple_controls=simple
+ write_save()
+
+func set_tips_preference(enabled: bool):
+ officer_tips=enabled
+ write_save()
 
 func record_survival(waves: int):
  survival_best=maxi(survival_best,waves)

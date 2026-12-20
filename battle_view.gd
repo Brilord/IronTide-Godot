@@ -1,5 +1,6 @@
 extends RefCounted
 ## Paint the battlefield using the current read-only session state.
+const FIRE=preload("res://battle_fire.gd")
 
 static func sprite(canvas: Node2D,battle,key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE,reverse: bool=false):
  var tex: Texture2D=battle.textures[key+("_enemy" if side==-1 else "")]
@@ -132,11 +133,11 @@ static func draw_fleets(canvas: Node2D,battle):
     canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-39,y+17),report,HORIZONTAL_ALIGNMENT_CENTER,78,10,Color("f4ce88"))
    elif u.condition>.49:
     canvas.draw_circle(Vector2(u.x+width*.32,y-8),2.65,Color("fbc172"))
-  if battle.is_bomber(u.kind):
+  if battle.is_bomber(u.kind) and not battle.simple_controls:
    var marker: Color=Color("f2b273") if u.side==-1 else Color("a8d6ef")
    var tag: String="EGRESS" if u.run==2 else ("AWAY" if u.run==1 else battle.HULL_CODE[u.kind])
    canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-24,y+15),tag,HORIZONTAL_ALIGNMENT_CENTER,48,10,marker)
-  if d.lane==0 and width>=85.0:
+  if d.lane==0 and width>=85.0 and not battle.simple_controls:
    var hull_label: String = battle.HULL_CODE[u.kind]
    var label_pos=Vector2(u.x+u.side*width*0.24-8,battle.SEA-5)
    canvas.draw_string(ThemeDB.fallback_font,label_pos,hull_label,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("c7d5dc") if u.side==1 else Color("ffc0ad"))
@@ -150,7 +151,8 @@ static func draw_fleets(canvas: Node2D,battle):
    canvas.draw_line(pivot,pivot+Vector2.from_angle(u.aim)*battle.barrel_length(u,battle.FX_SHELL),Color("333b42"),2.5,true)
   var tex: Texture2D=battle.textures[d.art]
   var h: float=width*tex.get_height()/float(tex.get_width())
-  hp_bar(canvas,battle,u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
+  if not battle.simple_controls or u.hp<u.max_hp-.01 or u.boss:
+   hp_bar(canvas,battle,u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
   if u.boss:
    var pennant: Color=Color(battle.CLASSIC.BOSSES[battle.classic_index].theme) if battle.classic_index>=0 else Color("ef9c8c")
    canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-90,y-h-13),battle.boss_name.to_upper() if battle.classic_index>=0 else "FLAGSHIP",HORIZONTAL_ALIGNMENT_CENTER,180,14,pennant)
@@ -174,6 +176,7 @@ static func draw_battle_effects(canvas: Node2D,battle):
   var pulse: float=fposmod(glow.life,0.038)/0.038
   if pulse>0.55:
    if not battle.VISUAL.draw_fx(canvas,"muzzle",glow.p,12.0,Color(1,1,1,pulse)): canvas.draw_line(glow.p,glow.p+glow.dir*(2+4*pulse),Color(1.0,0.73,0.30,pulse),2,true)
+ FIRE.draw(canvas,battle)
  battle.atmosphere.draw_air(canvas,battle.camera_x-100.0,battle.camera_x+battle.W+100.0)
  for e in battle.effects:
   if e.p.x<battle.camera_x-100 or e.p.x>battle.camera_x+battle.W+100: continue

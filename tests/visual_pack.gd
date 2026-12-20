@@ -30,7 +30,7 @@ func check_pack():
    assert(rect.position.x<=0 and rect.end.x>=1152 and rect.end.y>=400)
    assert(is_equal_approx(rect.position.y+rect.size.y*PACK.horizon(region),330.0))
  for label in ["calm","storm","underwater"]: assert(PACK.texture("water/"+label,"webp")!=null)
- for label in ["blast_0","blast_1","blast_2","blast_3","splash_0","splash_1","splash_2","splash_3","smoke","muzzle","scorch","debris"]: assert(PACK.texture("fx/"+label)!=null)
+ for label in ["blast_0","blast_1","blast_2","blast_3","splash_0","splash_1","splash_2","splash_3","smoke","muzzle","scorch","debris","fire_atlas"]: assert(PACK.texture("fx/"+label)!=null)
  for i in [0,2,3]: assert(PACK.texture("crew/commander_%d"%i,"webp")!=null)
  for i in range(3): assert(PACK.texture("campaign/art_%d"%i,"webp")!=null)
  assert(PACK.texture("campaign/loading")!=null)

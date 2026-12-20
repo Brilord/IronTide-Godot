@@ -109,3 +109,10 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Increased crowded Richelieu touch coverage to over 100 mixed units and added repeated swipes.
 - Extracted the fleet catalog and stateless combat rules; see [architecture notes](docs/battle-architecture.md).
 - Enhanced the optional Frame check panel with peak sampled fleet/projectile counts and Godot engine-memory diagnostics. See the [device QA checklist](docs/device-performance-qa.md) for physical Galaxy testing; headless results are not measured phone FPS.
+
+### 2.9.0 — Readable battles and fire art
+
+- Four original alpha flame animation frames are packed into one 512×512 texture. Damaged surface ships, harbors, and visible sinking hulls burn; the flames follow hull positions and disappear as ships repair or sink. They do not add damage. Up to 22 visible flames (8 in Battery Saver); pauses freeze their animation.
+- Animated speech bubbles display the selected officer's portrait and short battle advice. Urgent warnings override ordinary tips, chatter has a cooldown, and the portrait toggle can disable tips. Existing voice clips are retained; short bubbles are advice, not exact transcripts.
+- Simple controls are the default. A gold border recommends a suitable affordable visible ship, the HUD uses plain-language goals and larger labels, and direct Orders move into the Battle Menu. Detailed controls remain selectable from Menu → Controls. Both preferences are saved locally. No economy or combat-balance rules change.
+- `tests/fire_and_simple.gd` verifies flame frames, selection/anchoring/culling, power modes, bubble priority and toggle, suggested units, and replay. Touch tests exercise both control modes. The interface is designed to reduce reading and mis-taps; it is not yet validated with children or a physical Android device.

@@ -53,6 +53,14 @@ var guide_was_paused=false
 var result_cover: ColorRect
 var low_power=false
 const RADIO = preload("res://officer_radio.gd")
+const BUBBLE=preload("res://officer_bubble.gd")
+const BEGINNER=preload("res://beginner_ui.gd")
+var simple_controls=true
+var recommended_kind=-1
+var layout_button: Button
+var menu_orders: Button
+signal controls_changed(simple: bool)
+signal tips_changed(enabled: bool)
 const NAV = preload("res://fleet_motion.gd")
 const ENCOUNTER=preload("res://encounters.gd")
 const CLASSIC=preload("res://classic_roster.gd")
@@ -336,11 +344,11 @@ func make_ui():
  radio_button.add_theme_stylebox_override("normal",UI.frame(Color(0,0,0,0),UI.TEAL,4))
  radio_button.add_theme_stylebox_override("hover",UI.frame(Color(.14,.34,.40,.18),UI.TEAL,4))
  radio_button.add_theme_stylebox_override("pressed",UI.frame(Color(.14,.34,.40,.30),UI.GOLD,4))
- var comms=UI.label(layer,"COMMS",Rect2(18,48,56,18),10,UI.WHITE)
+ var comms=UI.label(layer,"TIPS",Rect2(18,48,56,18),10,UI.WHITE)
  comms.add_theme_constant_override("outline_size",4)
  comms.add_theme_color_override("font_outline_color",UI.INK)
  radio_button.add_theme_font_size_override("font_size",10)
- radio_button.tooltip_text="Show or hide commander messages"
+ radio_button.tooltip_text="Show or hide officer tips"
  skill_button=button(layer,Vector2(745,8),Vector2(125,60),"Skill",use_skill,"skill")
  UI.action(skill_button,true,true)
  order_toggle=button(layer,Vector2(878,8),Vector2(94,60),"Orders",open_orders,"orders")
@@ -444,6 +452,7 @@ func make_ui():
   pause_button.position.x=913
  make_guide(layer)
  make_debrief(layer)
+ if not projectile_drill: apply_control_layout()
  set_dock(false)
 
 func set_dock(show_harbor: bool):
@@ -538,29 +547,60 @@ func make_orders(layer: CanvasLayer):
 
 func make_more(layer: CanvasLayer):
  more_cover=blocker(layer)
- var card=UI.slab(more_cover,Rect2(146,114,860,420),Color("102733"),UI.TEAL,11)
- UI.label(card,"BATTLE MENU",Rect2(26,20,808,44),33,UI.WHITE)
- UI.label(card,"Battle settings and navigation.",Rect2(28,74,808,28),19,UI.DIM)
- speed_button=button(card,Vector2(25,123),Vector2(260,87),"Speed 1x",toggle_speed,"speed")
- auto_button=button(card,Vector2(299,123),Vector2(260,87),"Auto repair",toggle_auto_return,"refit")
+ var card=UI.slab(more_cover,Rect2(146,94,860,460),Color("102733"),UI.TEAL,11)
+ UI.label(card,"BATTLE MENU",Rect2(26,15,808,44),33,UI.WHITE)
+ speed_button=button(card,Vector2(25,75),Vector2(260,79),"Speed 1x",toggle_speed,"speed")
+ auto_button=button(card,Vector2(299,75),Vector2(260,79),"Auto repair",toggle_auto_return,"refit")
  auto_button.toggle_mode=true
- button(card,Vector2(573,123),Vector2(260,87),"Fleet guide",show_fleet_guide,"book")
- next_button=button(card,Vector2(25,226),Vector2(260,87),"Restart battle",next_stage,"restart")
- difficulty_button=button(card,Vector2(299,226),Vector2(260,87),"Leave battle",request_menu,"exit")
+ button(card,Vector2(573,75),Vector2(260,79),"Fleet guide",show_fleet_guide,"book")
+ next_button=button(card,Vector2(25,166),Vector2(260,79),"Restart battle",next_stage,"restart")
+ difficulty_button=button(card,Vector2(299,166),Vector2(260,79),"Leave battle",request_menu,"exit")
  if hacked_mode:
-  wave_button=button(card,Vector2(573,226),Vector2(260,87),"Enemy wave",practice_wave,"air")
- button(card,Vector2(611,344),Vector2(222,57),"Close",more_cover.hide,"close")
- if not hacked_mode and not training:
-  button(card,Vector2(573,226),Vector2(260,87),"Frame check",toggle_frame_check,"target")
+  wave_button=button(card,Vector2(573,166),Vector2(260,79),"Enemy wave",practice_wave,"air")
+ elif not training:
+  button(card,Vector2(573,166),Vector2(260,79),"Frame check",toggle_frame_check,"target")
   frame_panel=UI.slab(layer,Rect2(752,80,388,78),Color("102733"),UI.TEAL,4)
   frame_note=UI.label(frame_panel,"",Rect2(12,5,364,20),15,UI.WHITE)
   frame_inputs=UI.label(frame_panel,"",Rect2(12,28,364,20),14,UI.ICE)
   frame_load=UI.label(frame_panel,"",Rect2(12,51,364,20),14,UI.ICE)
   frame_panel.hide()
+ layout_button=button(card,Vector2(25,257),Vector2(260,79),"",toggle_controls,"settings")
+ menu_orders=button(card,Vector2(299,257),Vector2(260,79),"Fleet orders",open_orders,"orders")
+ button(card,Vector2(611,381),Vector2(222,57),"Close",more_cover.hide,"close")
  if training:
   speed_button.hide()
   auto_button.hide()
+  layout_button.hide()
+  menu_orders.hide()
   difficulty_button.text="Back to Play"
+
+func apply_control_layout():
+ if training:
+  order_toggle.hide()
+  return
+ order_toggle.visible=not simple_controls
+ UI.touch_box(pause_button,Vector2(878 if simple_controls else 980,8),Vector2(124 if simple_controls else 77,60))
+ UI.touch_box(more_toggle,Vector2(1010 if simple_controls else 1065,8),Vector2(130 if simple_controls else 75,60))
+ UI.pictogram(pause_button,"play" if paused else "pause")
+ UI.pictogram(more_toggle,"more")
+ UI.touch_text(pause_button,"Resume" if paused else "Pause",18 if simple_controls else 15)
+ UI.touch_text(more_toggle,"Menu" if simple_controls else "More",18 if simple_controls else 15)
+ UI.touch_text(layout_button,"Controls: Simple" if simple_controls else "Controls: Detailed",17)
+ UI.action(layout_button,simple_controls,true)
+ hud.add_theme_font_size_override("font_size",22 if simple_controls else 18)
+ message.add_theme_font_size_override("font_size",17 if simple_controls else 14)
+ for meter in [home_meter,enemy_meter]: meter.size.y=7 if simple_controls else 5
+ UI.touch_text(fleet_tab,"Fleet",18 if simple_controls else 15)
+ UI.touch_text(harbor_tab,"Harbor",18 if simple_controls else 15)
+ # A stored preference may disable the portrait's messages.
+ radio_button.modulate=Color.WHITE if radio_enabled else Color(.65,.68,.70)
+
+func toggle_controls():
+ if training or projectile_drill: return
+ simple_controls=not simple_controls
+ apply_control_layout()
+ controls_changed.emit(simple_controls)
+ update_hud()
 
 func toggle_frame_check():
  if not is_instance_valid(frame_panel): return
@@ -644,7 +684,7 @@ func make_guide(layer: CanvasLayer):
  var copy: Label=UI.label(card,"",Rect2(27,79,778,260),19,UI.WHITE)
  copy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  copy.size=Vector2(778,270)
- copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nFleet is for deploying ships. Tap Next to see more. Harbor holds upgrades, defenses, and artillery aim. Locked units show their unlock stage.\n\nUse Artillery Aim for the firing switch and angle. Sonar reveals submerged contacts, AA protects against aircraft, and tenders help damaged ships rejoin the fleet. Fleet orders only move your surface ships."
+ copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nFleet is for deploying ships. Swipe the ship row to see more. Gold highlights a suggested ship. Harbor improves your base.\n\nSonar finds submarines. Air defense stops planes. Tenders repair damaged ships. Fleet orders and detailed controls are in the battle menu."
  var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide,"back")
  UI.action(close,true,true)
 
@@ -792,46 +832,36 @@ func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callabl
  return b
 
 func make_radio(layer: CanvasLayer):
- radio_card=UI.slab(layer,Rect2(787,149,350,86),Color(.039,.107,.155,.95),UI.TEAL,7)
- var face=TextureRect.new()
- face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
- face.mouse_filter=Control.MOUSE_FILTER_IGNORE
- face.texture=portrait.texture
- radio_card.add_child(face)
- face.position=Vector2(7,7)
- face.size=Vector2(72,72)
- UI.label(radio_card,EXP.OFFICERS[commander].to_upper()+"  ·  FLEET COMMS",Rect2(88,6,248,22),12,UI.GOLD)
- radio_text=UI.label(radio_card,"",Rect2(88,28,250,44),15,UI.WHITE)
- radio_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- radio_card.hide()
+ var parts: Dictionary=BUBBLE.build(layer,portrait.texture,EXP.OFFICERS[commander])
+ radio_card=parts.card
+ radio_text=parts.text
 
 func radio(event: String,priority: bool=false):
- if not radio_enabled or not is_instance_valid(radio_card): return
+ if training or projectile_drill or not radio_enabled or not is_instance_valid(radio_card): return
  if radio_cool>0.0 and not priority: return
- radio_text.text=RADIO.line(event,commander)
- radio_time=3.6
- radio_cool=4.6
- radio_card.position.x=787.0
+ radio_text.text=RADIO.chat(event,commander) if simple_controls else RADIO.line(event,commander)
+ radio_time=BUBBLE.DURATION
+ radio_cool=5.5
+ radio_card.position=BUBBLE.ORIGIN
  radio_card.modulate.a=1.0
  radio_card.show()
  play_voice(event)
 
 func tick_radio(delta: float):
+ if paused or (is_instance_valid(more_cover) and more_cover.visible) or (is_instance_valid(order_cover) and order_cover.visible): return
  if radio_cool>0.0: radio_cool=maxf(0.0,radio_cool-delta)
  if not radio_card.visible: return
  radio_time=maxf(0.0,radio_time-delta)
- var enter: float=clampf((3.6-radio_time)/.20,0,1)
- var opacity: float=minf(enter,radio_time*2.8)
- radio_card.modulate.a=opacity
- radio_card.position.x=787.0+14.0*(1.0-enter)
- if radio_time<=0.0: radio_card.hide()
+ BUBBLE.animate(radio_card,radio_time)
 
 func toggle_radio():
  radio_enabled=not radio_enabled
+ tips_changed.emit(radio_enabled)
  radio_button.modulate=Color.WHITE if radio_enabled else Color(.65,.68,.70)
- if not radio_enabled: radio_card.hide()
- elif active(): if not training: radio("launch",true)
+ if not radio_enabled:
+  radio_card.hide()
+  if is_instance_valid(voice): voice.stop()
+ elif active(): radio("launch",true)
 
 func make_debrief(layer: CanvasLayer):
  result_cover=blocker(layer)
@@ -859,7 +889,7 @@ func make_debrief(layer: CanvasLayer):
 func show_debrief():
  if not is_instance_valid(debrief) or debrief.visible: return
  radio_card.hide()
- debrief_header.text="NICE WORK!" if training else ("OPERATION CLEAR" if result=="Victory" else "MISSION LOST")
+ debrief_header.text="NICE WORK!" if training else (("YOU WIN!" if result=="Victory" else "TRY AGAIN!") if simple_controls else ("OPERATION CLEAR" if result=="Victory" else "MISSION LOST"))
  debrief_header.modulate=UI.WHITE if result=="Victory" else Color("efa39a")
  var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
  debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else ("PRACTICE COMPLETE" if hacked_mode and result=="Victory" else "FLEET STATUS")
@@ -868,7 +898,7 @@ func show_debrief():
  if training: debrief_medal.text="FIRST BATTLE COMPLETE"
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
  debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
- debrief_line.text="Try Campaign on Easy for your next battle." if training else RADIO.line("victory",commander)
+ debrief_line.text="Try Campaign on Easy for your next battle." if training else (RADIO.chat("victory",commander) if simple_controls else RADIO.line("victory",commander))
  if result=="Defeat": debrief_line.text="Next try: "+defeat_tip()
  if is_instance_valid(frame_panel): frame_panel.hide()
  result_cover.show()
@@ -929,11 +959,14 @@ func deploy(i: int):
  if hacked_mode:
   spawn(i,1)
   show_fleet_notice("%s sent!"%DATA[i].name)
+  if battle_ships==1: radio("send")
   return
  cash -= DATA[i].cost
  var build_time: float=.95 if training else DATA[i].build
  orders.append({"kind":i,"left":build_time,"total":build_time})
- if not training: show_fleet_notice("%s queued. It sails when ready."%DATA[i].name)
+ if not training:
+  show_fleet_notice("%s queued. It sails when ready."%DATA[i].name)
+  if battle_ships==0 and orders.size()==1: radio("send")
  if training and training_step==0: set_training_step(1)
  elif training and training_step==2:
   seed_training_targets()
