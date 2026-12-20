@@ -3,6 +3,10 @@ extends Node2D
 # Independent reconstruction: values are deliberately tunable, not extracted Flash data.
 const FLEET_CATALOG = preload("res://fleet_catalog.gd")
 const COMBAT_RULES = preload("res://combat_rules.gd")
+const DIRECTOR=preload("res://enemy_director.gd")
+var squadron_adapted=false
+var enemy_response=""
+var adapted_waves=0
 const BATTLE_SIM = preload("res://battle_simulation.gd")
 const ADVICE=preload("res://battle_advice.gd")
 const FRAME_CHECK=preload("res://battle_frame_check.gd")
@@ -41,6 +45,7 @@ const AUDIO = preload("res://battle_audio.gd")
 const UI = preload("res://ui_style.gd")
 const MOBILE=preload("res://mobile_fit.gd")
 var ui_layer: CanvasLayer
+var field_drag: Control
 var pointer_scrolling=false
 var pointer_origin=Vector2.ZERO
 var pointer_dx=0.0
@@ -55,6 +60,12 @@ var low_power=false
 const RADIO = preload("res://officer_radio.gd")
 const BUBBLE=preload("res://officer_bubble.gd")
 const BEGINNER=preload("res://beginner_ui.gd")
+const INSPECT=preload("res://unit_inspector.gd")
+const WRECKS=preload("res://wreck_effects.gd")
+var inspect_uid=-1
+var inspect_panel: Panel
+var inspect_title: Label
+var inspect_status: Label
 var simple_controls=true
 var recommended_kind=-1
 var layout_button: Button
@@ -308,7 +319,7 @@ func make_ui():
  ui_layer=layer
  get_tree().root.size_changed.connect(fit_ui)
  fit_ui.call_deferred()
- var field_drag=Control.new()
+ field_drag=Control.new()
  field_drag.name="BattlefieldDrag"
  field_drag.position=Vector2(13,78)
  field_drag.size=Vector2(W-26,325)
@@ -441,6 +452,11 @@ func make_ui():
  aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),"Artillery aim",toggle_aim,"target")
  make_aim(layer)
  make_radio(layer)
+ if not training and not projectile_drill:
+  var inspector: Dictionary=INSPECT.build(layer)
+  inspect_panel=inspector.panel
+  inspect_title=inspector.title
+  inspect_status=inspector.status
  make_orders(layer)
  make_more(layer)
  if training: make_training_hints(layer)
@@ -633,14 +649,22 @@ func fit_ui():
  MOBILE.apply_to(ui_layer,get_tree().root)
 
 func battlefield_pointer(event: InputEvent):
- if training: return
- # Use only Godot's mouse stream: Android touches already generate that stream.
- # A press must begin on the water, so taps and drags on controls never pan.
+ if training or projectile_drill or result!="": return
+ # Godot sends local coordinates for this Control; Android touch is emulated as mouse.
  if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-  pointer_scrolling=event.pressed
-  pointer_origin=event.position
-  pointer_dx=0.0
-  pointer_dragged=false
+  if event.pressed:
+   pointer_scrolling=true
+   pointer_origin=event.position
+   pointer_dx=0.0
+   pointer_dragged=false
+  elif pointer_scrolling:
+   pointer_scrolling=false
+   if not pointer_dragged and event.position.distance_to(pointer_origin)<10.0:
+    var screen_pos: Vector2=field_drag.get_global_transform_with_canvas()*event.position
+    var world_pos: Vector2=get_global_transform_with_canvas().affine_inverse()*screen_pos+Vector2(camera_x,0.0)
+    inspect_uid=INSPECT.pick(self,world_pos)
+    INSPECT.refresh(self)
+    queue_redraw()
   get_viewport().set_input_as_handled()
  elif event is InputEventMouseMotion and pointer_scrolling:
   if (event.button_mask&MOUSE_BUTTON_MASK_LEFT)==0:
@@ -648,7 +672,7 @@ func battlefield_pointer(event: InputEvent):
    return
   if not pointer_dragged:
    pointer_dx+=event.relative.x
-   if absf(event.position.x-pointer_origin.x)<8.0: return
+   if event.position.distance_to(pointer_origin)<10.0: return
    pointer_dragged=true
    scroll_slider.value-=pointer_dx
   else: scroll_slider.value-=event.relative.x
@@ -684,7 +708,7 @@ func make_guide(layer: CanvasLayer):
  var copy: Label=UI.label(card,"",Rect2(27,79,778,260),19,UI.WHITE)
  copy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  copy.size=Vector2(778,270)
- copy.text="Swipe open water or drag the map bar to move the camera. Tap Home or Enemy to jump.\n\nFleet is for deploying ships. Swipe the ship row to see more. Gold highlights a suggested ship. Harbor improves your base.\n\nSonar finds submarines. Air defense stops planes. Tenders repair damaged ships. Fleet orders and detailed controls are in the battle menu."
+ copy.text="Tap a friendly ship to see why it is firing or waiting. Swipe water or drag the map to move the camera.\n\nFleet is for deploying ships. Swipe the ship row to see more. Gold highlights a suggested ship. Harbor improves your base.\n\nSonar finds submarines. Air defense stops planes. Tenders repair damaged ships. Fleet orders and detailed controls are in the battle menu."
  var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide,"back")
  UI.action(close,true,true)
 
@@ -889,6 +913,8 @@ func make_debrief(layer: CanvasLayer):
 func show_debrief():
  if not is_instance_valid(debrief) or debrief.visible: return
  radio_card.hide()
+ inspect_uid=-1
+ if is_instance_valid(inspect_panel): inspect_panel.hide()
  debrief_header.text="NICE WORK!" if training else (("YOU WIN!" if result=="Victory" else "TRY AGAIN!") if simple_controls else ("OPERATION CLEAR" if result=="Victory" else "MISSION LOST"))
  debrief_header.modulate=UI.WHITE if result=="Victory" else Color("efa39a")
  var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
@@ -1200,6 +1226,8 @@ func restart(_unused: bool):
  aim_drawer.hide()
  guide_cover.hide()
  pointer_scrolling=false
+ inspect_uid=-1
+ if is_instance_valid(inspect_panel): inspect_panel.hide()
  radio_card.hide()
  radio_cool=0.0
  radio_time=0.0
@@ -1230,6 +1258,9 @@ func restart(_unused: bool):
  hud_timer=0.0
  squadron.clear()
  squadron_number=0
+ squadron_adapted=false
+ enemy_response=""
+ adapted_waves=0
  harbor_progress=[0,0,0,0,0,0]
  turret_progress=0.0
  harbor_notice=""
@@ -1474,21 +1505,15 @@ func advance_flagship(t: Dictionary):
  else: radio("flag",true)
 
 func tick_sinking(dt: float):
- if sinking.is_empty(): return
- var before: float=sinking.age
- sinking.age+=dt
- var x: float=sinking.x
- var y: float=sinking.y
- for moment in [.24,.65,1.14,1.72]:
-  if before<moment and sinking.age>=moment:
-   add_impact(Vector2(x+(moment-.8)*33,y-13+moment*4),FX_DECK_BLAST if moment<1.1 else FX_SPLASH,28+moment*12,1.1)
- if sinking.age>=2.8: sinking.clear()
+ WRECKS.step(self,dt)
 
 func game_counter(attacker: int, target: int) -> float:
  return COMBAT_RULES.game_counter(attacker,target)
 
 func form_enemy_squadron() -> void:
  squadron_number += 1
+ squadron_adapted=false
+ enemy_response=""
  var pattern: Array = SQUADRONS[(squadron_number-1+int((stage-1)/10)) % SQUADRONS.size()]
  if mission==OBJ.NIGHT:
   var raids: Array=[[9,13,14],[2,6,0],[14,9,15],[13,3,14]]
@@ -1502,6 +1527,14 @@ func form_enemy_squadron() -> void:
  if squadron.is_empty(): squadron.append(0)
  if boss_state==1 and squadron.size()<4:
   squadron.append(1 if stage>=2 else 0)
+ var planned: Dictionary=DIRECTOR.adapt(self,squadron)
+ if planned.changed>0:
+  squadron.assign(planned.group)
+  squadron_adapted=true
+  enemy_response=planned.response
+  adapted_waves+=1
+  radio("counter_"+enemy_response)
+
 
 func tender_tick(tender: Dictionary, dt: float) -> void:
  # Repairs one nearby, damaged surface ship. Tenders cannot repair each other.
@@ -1605,12 +1638,9 @@ func hit_unit(t: Dictionary, damage: float, style: int):
   var scale: float=clampf(hull_width(t)/88.0,.85,2.15)
   atmosphere.fragments(Vector2(t.x,t.visual_y-13.0),scale,17 if t.boss else 8)
   atmosphere.waterburst(t.x,scale)
- if t.boss:
-  sinking={"kind":t.kind,"x":t.x,"y":t.visual_y,"age":0.0}
-  play_effect("sink",t.x,3)
- elif contact_visible(t):
-  wrecks.append({"kind":t.kind,"side":t.side,"x":t.x,"y":t.visual_y,"life":1.5})
-  play_effect("blast",t.x,3)
+ WRECKS.add(self,t)
+ if t.boss: play_effect("sink",t.x,3)
+ elif contact_visible(t): play_effect("deep_burst" if DATA[t.kind].lane==1 else "blast",t.x,3)
  if t.kind==TRANSPORT: convoy_lost+=1
  if t.side==1 and t.kind==FORTRESS: defense_counts[3]=0
  if t.side==1 and t.kind==SUB_FORTRESS: defense_counts[4]=0
@@ -1618,7 +1648,12 @@ func hit_unit(t: Dictionary, damage: float, style: int):
   battle_sinks+=1
   cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
  if t.boss: boss_state=2
- add_impact(Vector2(t.x,t.y-12),FX_DECK_BLAST,26.0 if not t.boss else 58.0,0.95 if not t.boss else 1.25)
+ if DATA[t.kind].lane==1:
+  if shot_in_view(t.x) and contact_visible(t):
+   shot_art.water_pulse(Vector2(t.x,maxf(SEA+6.0,t.visual_y)),true)
+   atmosphere.blast_wave(Vector2(t.x,SEA+2.0),42.0 if t.boss else 22.0,true)
+ else:
+  add_impact(Vector2(t.x,t.visual_y-12),FX_DECK_BLAST,26.0 if not t.boss else 58.0,0.95 if not t.boss else 1.25)
 
 func resolve_bomb(p: Dictionary):
  # Bombs are committed to a patch of water. Ships can move clear before impact.
@@ -1726,10 +1761,11 @@ func _process(delta: float):
  if hud_due:
   update_hud()
   hud_timer=0.0
- if active() or hud_due or not sinking.is_empty() or atmosphere.busy() or shot_art.busy(): queue_redraw()
+ if active() or hud_due or not sinking.is_empty() or not wrecks.is_empty() or atmosphere.busy() or shot_art.busy(): queue_redraw()
 
 func update_hud():
  BATTLE_HUD.update_hud(self)
+ INSPECT.refresh(self)
 
 func _unhandled_input(event: InputEvent):
  if projectile_drill and event is InputEventKey and event.pressed and not event.echo:

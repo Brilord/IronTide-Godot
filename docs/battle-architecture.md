@@ -32,3 +32,10 @@ The 2.8.2 refactor was compared against the 2.8.1 seeded trace before changing t
 - `battle_fire.gd` reads visible damage and chooses bounded flame draws from a four-cell sprite atlas. It never writes to units or gameplay RNG.
 - `beginner_ui.gd` computes goals, simplified status, and a suitable affordable visible ship recommendation; it never deploys a unit.
 - `officer_bubble.gd` creates and animates a nonblocking speech bubble. `officer_radio.gd` retains voice-copy and short tip-copy separately.
+
+## 3.0.0 adaptive combat and diagnostics
+
+- `enemy_director.gd` observes visible nearby player units and proposes bounded changes to scheduled enemy groups; it does not spawn units or mutate combat stats. The session chooses when a wave is eligible and records reactions for officer advice.
+- `unit_inspector.gd` calculates read-only status from the same target selection and weapon-reach rules as combat; the session routes battlefield taps and holds the selected UID. It never reveals hidden enemies.
+- `wreck_effects.gd` owns cosmetic wreck poses, timed bursts and cleanup with quality caps. The session's existing damage/reward logic remains authoritative. Wrecks neither advance gameplay RNG nor participate in targeting, collisions or rewards.
+- Existing dictionaries and the shared battle session still couple several modules; these additions avoid expanding that coupling into new gameplay responsibilities. A typed unit-state migration remains future work.

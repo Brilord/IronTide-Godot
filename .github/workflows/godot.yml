@@ -40,6 +40,7 @@ jobs:
           timeout 60 godot --headless --path . --script tests/waterline.gd
           timeout 60 godot --headless --path . --script tests/visual_pack.gd
           timeout 60 godot --headless --path . --script tests/fire_and_simple.gd
+          timeout 60 godot --headless --path . --script tests/adaptive_combat.gd
           timeout 60 godot --headless --path . --script tests/siege_combat.gd
           timeout 60 godot --headless --path . --script tests/explosion_feedback.gd
           timeout 60 godot --headless --path . --script tests/ordnance.gd

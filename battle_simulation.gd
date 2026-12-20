@@ -2,6 +2,7 @@ extends RefCounted
 ## Ordered simulation passes. The battle session owns mutable match state.
 ## Keep sensor updates before targeting, and resolve objectives after effects cleanup.
 const OPENINGS=preload("res://classic_openings.gd")
+const RULES=preload("res://combat_rules.gd")
 
 static func advance(battle,dt: float):
  advance_economy(battle,dt)
@@ -45,7 +46,7 @@ static func spawn_enemy_group(battle,dt: float):
  if not battle.training and battle.enemy_timer<=0 and battle.units.size()<battle.regular_unit_limit():
   if battle.squadron.is_empty(): battle.form_enemy_squadron()
   var next_kind: int = battle.squadron.pop_front()
-  if not battle.enemy_bias.is_empty() and battle.squadron_number%3==0 and battle.squadron.is_empty():
+  if not battle.squadron_adapted and not battle.enemy_bias.is_empty() and battle.squadron_number%3==0 and battle.squadron.is_empty():
    var favored: int = battle.enemy_bias[battle.squadron_number % battle.enemy_bias.size()]
    if battle.stage>=battle.UNLOCK[favored] and battle.elapsed>=battle.UNLOCK[favored]*9: next_kind=favored
   battle.spawn(next_kind,-1)
@@ -125,7 +126,7 @@ static func advance_fleet(battle,dt: float):
    continue
   if battle.retreat_surface(u,dt): continue
   u.cool=maxf(0,u.cool-dt*(battle.NAV.action_rate(u) if d.lane==0 else 1.0))
-  var reach: float=d.range*(1.2 if u.boss else 1.0)*(1.0+battle.research[2]*0.05 if u.side==1 and (int(d.mask) & 2)!=0 else 1.0)
+  var reach: float=RULES.weapon_reach(u,int(battle.research[2]))
   var target=battle.nearest_target(u,d.mask,reach)
   var can_base: bool=battle.base_gap(u)<=reach and battle.base_target_allowed(u.side) and (int(d.mask)&1)!=0
   var open_formation: bool=target.is_empty() and (int(d.mask)&1)!=0 and battle.can_open_siege_formation(u)
@@ -252,8 +253,6 @@ static func remove_spent_objects(battle,dt: float):
  battle.muzzle_glows=battle.muzzle_glows.filter(func(glow):return glow.life>0)
  for e in battle.effects: e.life-=dt
  battle.effects=battle.effects.filter(func(e):return e.life>0)
- for wreck in battle.wrecks: wreck.life-=dt
- battle.wrecks=battle.wrecks.filter(func(w):return w.life>0)
 
 static func finish_objective(battle,dt: float):
  battle.result=battle.tick_objective(dt)

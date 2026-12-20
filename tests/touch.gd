@@ -308,6 +308,32 @@ func run():
  check(battle.camera_x>100.0,"a water drag pans")
  await tap(find(battle.ui_layer,"Home"))
  check(battle.camera_x==0.0,"Home tap")
+ # Inspect the hull with a real routed tap, including resized/safe-area viewports.
+ battle.spawn(0,1)
+ var chosen: Dictionary=battle.units[-1]
+ chosen.x=550.0
+ chosen.visual_y=battle.SEA
+ var ship_point: Vector2=battle.get_global_transform_with_canvas()*battle.INSPECT.bounds(battle,chosen).get_center()
+ var queue_before: int=battle.orders.size()
+ if emulate_finger:
+  await finger(ship_point,true)
+  await finger(ship_point,false)
+ else:
+  click(ship_point,true)
+  click(ship_point,false)
+ check(battle.inspect_uid==chosen.uid and battle.inspect_panel.visible,"hull tap selects friendly ship")
+ check(battle.orders.size()==queue_before,"inspection does not deploy a ship")
+ var empty_point:=Vector2(340,250)
+ if emulate_finger:
+  await finger(empty_point,true)
+  await finger(empty_point,false)
+ else:
+  click(empty_point,true)
+  click(empty_point,false)
+ check(battle.inspect_uid==-1 and not battle.inspect_panel.visible,"empty battlefield tap dismisses inspector")
+ await swipe(ship_point,ship_point-Vector2(145,0))
+ check(battle.camera_x>100.0 and battle.inspect_uid==-1,"drag from hull pans without inspecting")
+ await tap(find(battle.ui_layer,"Home"))
  click(Vector2(66,580),true)
  drag_to(Vector2(66,580),Vector2(360,280))
  click(Vector2(360,280),false)

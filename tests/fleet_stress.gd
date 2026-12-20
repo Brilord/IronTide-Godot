@@ -30,6 +30,7 @@ func limits(b):
  expect(b.projectiles.size()<=b.MAX_PROJECTILES,"projectile cap")
  expect(b.flights.size()<=48 and b.muzzle_glows.size()<=70,"sortie and muzzle caps")
  expect(b.effects.size()<=b.MAX_DRAW_IMPACTS,"impact cap")
+ expect(b.wrecks.size()<=(b.WRECKS.SAVER_LIMIT if saver else b.WRECKS.LIMIT),"wreck cap")
  expect(a.smoke.size()<=(38 if saver else a.SMOKE_LIMIT),"smoke cap")
  expect(a.spray.size()<=(40 if saver else a.SPRAY_LIMIT),"spray cap")
  expect(a.debris.size()<=(12 if saver else a.DEBRIS_LIMIT),"debris cap")

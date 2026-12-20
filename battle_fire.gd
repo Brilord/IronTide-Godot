@@ -1,6 +1,7 @@
 extends RefCounted
 ## Cosmetic deck and harbor fire. One atlas, fixed draw budget, no damage or RNG.
 const VISUAL=preload("res://visual_pack.gd")
+const WRECKS=preload("res://wreck_effects.gd")
 const LIMIT:=22
 const SAVER_LIMIT:=8
 const THRESHOLD:=.55
@@ -43,12 +44,15 @@ static func gather(b) -> Array[Dictionary]:
   for i in range(count):
    var offset: float=(i-(count-1)*.5)*41.0
    add_fire(fires,b,Vector2(x+offset,b.SEA-39.0-absf(offset)*.26),lerpf(36.0,64.0,damage),damage,i+side,2.0+damage)
- # Flames fade as destroyed surface hulls slip beneath the water.
- for wreck in b.wrecks:
-  if b.DATA[wreck.kind].lane!=0 or wreck.life<=.35: continue
-  add_fire(fires,b,Vector2(wreck.x,wreck.y-15.0+(1.5-wreck.life)*12.0),b.DATA[wreck.kind].width*.30,clampf(wreck.life/1.5,0.0,1.0),wreck.kind,1.3)
- if not b.sinking.is_empty() and b.DATA[b.sinking.kind].lane==0 and b.sinking.age<1.8:
-  add_fire(fires,b,Vector2(b.sinking.x,b.sinking.y-26.0+b.sinking.age*12.0),60.0,1.0-b.sinking.age/2.0,0,3.0)
+ # Flames follow the same sinking pose as their wreck.
+ var losses: Array=b.wrecks.duplicate()
+ if not b.sinking.is_empty(): losses.append(b.sinking)
+ for wreck in losses:
+  if wreck.lane!=0: continue
+  var p: Dictionary=WRECKS.pose(wreck,b.SEA)
+  var heat: float=1.0-smoothstep(.25,.69,p.progress)
+  var at: Vector2=p.at+Vector2(0.0,-wreck.height*.26).rotated(p.roll)
+  add_fire(fires,b,at,wreck.width*.28,heat,wreck.uid,3.0 if wreck.boss else 1.3)
  # Stable deterministic priority protects the biggest visible fires under load.
  fires.sort_custom(func(a,b):return a.priority>b.priority)
  fires.resize(mini(fires.size(),SAVER_LIMIT if b.low_power else LIMIT))

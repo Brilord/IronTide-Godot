@@ -56,3 +56,8 @@ static func game_counter(attacker: int, target: int) -> float:
 
 static func is_bomber(kind: int) -> bool:
  return kind in [CAT.LEVEL_BOMBER,CAT.DIVE_BOMBER,CAT.TORPEDO_BOMBER]
+
+static func weapon_reach(u: Dictionary,sonar_research: int) -> float:
+ var d: Dictionary=CAT.DATA[u.kind]
+ if is_bomber(u.kind): return d.range
+ return d.range*(1.2 if u.boss else 1.0)*(1.0+sonar_research*.05 if u.side==1 and (int(d.mask)&2)!=0 else 1.0)

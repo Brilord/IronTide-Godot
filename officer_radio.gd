@@ -1,6 +1,9 @@
 extends RefCounted
 # Fictional commanders have distinct radio voices; variants share their archetype.
 const LINES={
+ "counter_air":["Enemy air-defense fleet has adapted.","They are bringing air cover.","Enemy escorts are changing formation.","They are reacting to our aircraft."],
+ "counter_sub":["Enemy sonar ships have joined their fleet.","They are preparing a sub screen.","Watch for enemy depth charges.","Enemy fleet is adding sub hunters."],
+ "counter_heavy":["They are sending torpedo raiders.","Watch the torpedo screen.","Enemy raiders are closing in.","Our big ships need an escort."],
  "launch":["Fleet in formation. Awaiting your order.","Decks are clear. Let’s get everyone underway.","Systems green. Keep an eye on the harbor.","Already on station. Say the word."],
  "sonar":["Sonar contact below the surface. Screen the line.","Something’s moving under our convoy. Send a corvette.","A submerged contact just lit up the scope.","Got a blue contact. Don’t let it slip away."],
  "air":["Inbound raid. Keep the surface line under air cover.","Bombers inbound. Give our escorts some room.","High contacts on the scope. AA crews, stand by.","Incoming aircraft. I’d get fighters up now."],
@@ -17,6 +20,9 @@ static func line(event: String,commander: int) -> String:
 
 # Short, actionable bubble copy. Existing longer voice recordings stay intact.
 const CHAT={
+ "counter_air":["Enemy air defense! Mix in surface ships.","They are countering our planes!","Enemy AA ships! Send surface ships.","Planes need cover now."],
+ "counter_sub":["Enemy sonar ships! Mix in surface ships.","They are hunting subs!","Sonar ships incoming!","Let's mix up our fleet."],
+ "counter_heavy":["Torpedo raiders! Send escorts.","Protect our big ships with escorts.","Torpedo threat! Bring an escort.","Our heavy ships need a screen."],
  "launch":["Let's go! Tap a ready ship.","Ready? Send your first ship!","Tap a ship. I'll watch the base.","Let's protect our harbor!"],
  "sonar":["Submarine spotted! Send a sonar ship.","Look below! A corvette can help.","Hidden sub! Send a destroyer.","Sonar contact! Bring a sub hunter."],
  "air":["Planes incoming! Send air defense.","Watch the sky! Send an AA boat.","Air raid! Send an escort.","Enemy planes! Try a fighter or AA ship."],

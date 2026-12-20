@@ -1,6 +1,8 @@
 extends RefCounted
 ## Paint the battlefield using the current read-only session state.
 const FIRE=preload("res://battle_fire.gd")
+const INSPECT=preload("res://unit_inspector.gd")
+const WRECKS=preload("res://wreck_effects.gd")
 
 static func sprite(canvas: Node2D,battle,key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE,reverse: bool=false):
  var tex: Texture2D=battle.textures[key+("_enemy" if side==-1 else "")]
@@ -15,16 +17,6 @@ static func sprite(canvas: Node2D,battle,key: String,side: int,x: float,y: float
 static func hp_bar(canvas: Node2D,battle,x: float,y: float,w: float,ratio: float,side: int):
  canvas.draw_rect(Rect2(x-w/2-1,y-1,w+2,5),Color(.035,.09,.125,.87))
  canvas.draw_rect(Rect2(x-w/2,y,w*clampf(ratio,0,1),3),battle.UI.TEAL if side==1 else Color("db8d7b"))
-
-static func draw_foundering(canvas: Node2D,battle,kind: int, side: int, x: float, water_y: float, width: float, progress: float):
- var tex: Texture2D=battle.textures[battle.DATA[kind].art+("_enemy" if side==-1 else "")]
- var h: float=width*float(tex.get_height())/float(tex.get_width())
- var t: float=clampf(progress,0.0,1.0)
- var roll: float=float(side)*(.35*t*t+sin(t*8.0)*.045*t)
- var drop: float=(h*.87+12.0)*pow(t,1.7)
- canvas.draw_set_transform(Vector2(x-battle.camera_x+float(side)*t*9.0,water_y+drop),roll)
- canvas.draw_texture_rect(tex,Rect2(-width*.5,-h,width,h),false,Color(.93,.95,.96,1.0-smoothstep(.34,1.0,t)))
- canvas.draw_set_transform(Vector2(-battle.camera_x,0))
 
 static func draw_seascape(canvas: Node2D,battle):
  var regular:=Rect2(-5-battle.camera_x*.037,64,battle.W+66,390)
@@ -147,25 +139,23 @@ static func draw_fleets(canvas: Node2D,battle):
    canvas.draw_circle(pulse,3.0,Color("8febbd"))
   if d.lane==0 and not reversed_surface and u.kind not in [5,battle.SUPPORT_KIND,11,battle.TRANSPORT]:
    var pivot: Vector2=battle.weapon_mount(u)
-   canvas.draw_circle(pivot,clampf(width*0.028,2.0,4.5),Color("515c63"))
-   canvas.draw_line(pivot,pivot+Vector2.from_angle(u.aim)*battle.barrel_length(u,battle.FX_SHELL),Color("333b42"),2.5,true)
+   var gun_tint:=Color("515c63").lerp(Color("3a2925"),clampf(u.condition,0.0,1.0))
+   canvas.draw_circle(pivot,clampf(width*0.028,2.0,4.5),gun_tint)
+   canvas.draw_line(pivot,pivot+Vector2.from_angle(u.aim)*battle.barrel_length(u,battle.FX_SHELL),gun_tint.darkened(.22),2.5,true)
+   if u.condition>.62 and u.hp/u.max_hp<.55:
+    battle.VISUAL.draw_fx(canvas,"scorch",pivot,width*.12,Color(1,1,1,.56))
   var tex: Texture2D=battle.textures[d.art]
   var h: float=width*tex.get_height()/float(tex.get_width())
   if not battle.simple_controls or u.hp<u.max_hp-.01 or u.boss:
    hp_bar(canvas,battle,u.x,y-h-7,width*0.75,u.hp/u.max_hp,u.side)
+  INSPECT.draw(canvas,battle,u)
   if u.boss:
    var pennant: Color=Color(battle.CLASSIC.BOSSES[battle.classic_index].theme) if battle.classic_index>=0 else Color("ef9c8c")
    canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-90,y-h-13),battle.boss_name.to_upper() if battle.classic_index>=0 else "FLAGSHIP",HORIZONTAL_ALIGNMENT_CENTER,180,14,pennant)
 
 static func draw_battle_effects(canvas: Node2D,battle):
- if not battle.sinking.is_empty():
-  var sink_age: float=battle.sinking.age
-  var sink_width: float=battle.DATA[battle.sinking.kind].width*1.9
-  draw_foundering(canvas,battle,battle.sinking.kind,-1,battle.sinking.x,battle.sinking.y,sink_width,sink_age/2.8)
-  canvas.draw_arc(Vector2(battle.sinking.x,battle.SEA+6),sink_width*.40+sink_age*17.0,0,PI,24,Color(.76,.9,.95,maxf(0.0,.65-sink_age*.21)),1.4,true)
- for wreck in battle.wrecks:
-  var d: Dictionary=battle.DATA[wreck.kind]
-  draw_foundering(canvas,battle,wreck.kind,wreck.side,wreck.x,wreck.y,d.width,1.0-wreck.life/1.5)
+ if not battle.sinking.is_empty(): WRECKS.draw(canvas,battle,battle.sinking)
+ for wreck in battle.wrecks: WRECKS.draw(canvas,battle,wreck)
  for f in battle.flights:
   var t: float=clampf(f.time/1.5,0,1)
   if f.time>1.5: t=1.0-clampf((f.time-1.5)/1.5,0,1)
