@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 ## Tap-to-inspect, read-only player ship diagnostics. No hidden enemy contacts.
 const CAT=preload("res://fleet_catalog.gd")
 const RULES=preload("res://combat_rules.gd")
@@ -31,13 +32,13 @@ static func selected(b) -> Dictionary:
 
 static func describe(b,u: Dictionary) -> Dictionary:
  var d: Dictionary=CAT.DATA[u.kind]
- var title: String="%s  •  HP %d%%"%[d.name,roundi(clampf(u.hp/u.max_hp,0.0,1.0)*100)]
+ var title: String=L10N.t("%s  •  HP %d%%")%[L10N.t(d.name),roundi(clampf(u.hp/u.max_hp,0.0,1.0)*100)]
  var message: String=""
- if b.paused: message="Battle paused."
- elif u.kind==CAT.TRANSPORT: message="Transporting supplies. This ship is unarmed."
- elif u.kind==CAT.SUPPORT_KIND: message="Repair ship. Helps damaged allies; no weapons."
- elif b.should_return(u): message="Returning to base for repairs." if u.returning else "Fleet ordered to fall back."
- elif RULES.is_bomber(u.kind) and u.run!=0: message="Returning and rearming." if u.run==2 else "Finishing bombing run."
+ if b.paused: message=L10N.t("Battle paused.")
+ elif u.kind==CAT.TRANSPORT: message=L10N.t("Transporting supplies. This ship is unarmed.")
+ elif u.kind==CAT.SUPPORT_KIND: message=L10N.t("Repair ship. Helps damaged allies; no weapons.")
+ elif b.should_return(u): message=L10N.t("Returning to base for repairs.") if u.returning else L10N.t("Fleet ordered to fall back.")
+ elif RULES.is_bomber(u.kind) and u.run!=0: message=L10N.t("Returning and rearming.") if u.run==2 else L10N.t("Finishing bombing run.")
  else:
   var reach: float=RULES.weapon_reach(u,b.research[2])
   var mask: int=d.mask
@@ -47,15 +48,15 @@ static func describe(b,u: Dictionary) -> Dictionary:
   if not target.is_empty() or base_ready:
    if RULES.is_bomber(u.kind):
     var goal_x: float=target.x if not target.is_empty() else b.base_center(1)
-    message="Lining up bombing run." if u.kind==CAT.DIVE_BOMBER and (goal_x-u.x)*u.side>=47.0 else "Ready to drop payload."
+    message=L10N.t("Lining up bombing run.") if u.kind==CAT.DIVE_BOMBER and (goal_x-u.x)*u.side>=47.0 else L10N.t("Ready to drop payload.")
    elif b.projectiles.size()>=b.MAX_PROJECTILES and not (u.kind==5 and b.flights.size()<48):
-    message="Waiting for a free projectile slot."
+    message=L10N.t("Waiting for a free projectile slot.")
    elif u.cool>.02:
     var rate: float=b.NAV.action_rate(u) if d.lane==0 else 1.0
-    message="Reloading — %.1fs%s"%[u.cool/maxf(.1,rate)," (damaged guns)" if d.lane==0 and u.condition>.4 else ""]
-   else: message="Ready to attack "+(CAT.DATA[target.kind].name if not target.is_empty() else "enemy base")+"."
-  elif near_base and b.boss_state==1 and b.mission==b.OBJ.SIEGE and not b.survival: message="Enemy base shielded. Defeat the flagship first."
-  elif near_base and not b.base_target_allowed(1): message="Base is not a target in this mission."
+    message=L10N.t("Reloading — %.1fs%s")%[u.cool/maxf(.1,rate),L10N.t(" (damaged guns)") if d.lane==0 and u.condition>.4 else ""]
+   else: message=L10N.t("Ready to attack ")+(L10N.t(CAT.DATA[target.kind].name) if not target.is_empty() else L10N.t("enemy base"))+"."
+  elif near_base and b.boss_state==1 and b.mission==b.OBJ.SIEGE and not b.survival: message=L10N.t("Enemy base shielded. Defeat the flagship first.")
+  elif near_base and not b.base_target_allowed(1): message=L10N.t("Base is not a target in this mission.")
   else:
    var compatible:=false
    var nearest_wrong: Dictionary={}
@@ -68,17 +69,17 @@ static func describe(b,u: Dictionary) -> Dictionary:
      nearest_wrong=v
      wrong_gap=absf(v.x-u.x)
    if d.lane==0 and b.command==b.HOLD:
-    message="Holding position. Advance to reach targets."
+    message=L10N.t("Holding position. Advance to reach targets.")
    elif compatible:
-    message="Target out of range. Moving closer." if not u.fixed else "Target out of range of this defense."
+    message=L10N.t("Target out of range. Moving closer.") if not u.fixed else L10N.t("Target out of range of this defense.")
    elif not nearest_wrong.is_empty() and wrong_gap<=maxf(340.0,reach):
     var lane: int=CAT.DATA[nearest_wrong.kind].lane
-    message=["Cannot hit surface ships.","Cannot hit submarines. Send sonar ships.","Cannot hit aircraft. Send air-defense ships."][lane]
+    message=[L10N.t("Cannot hit surface ships."),L10N.t("Cannot hit submarines. Send sonar ships."),L10N.t("Cannot hit aircraft. Send air-defense ships.")][lane]
    elif (mask&2)!=0:
-    message="No visible target. Sonar reveals hidden subs."
+    message=L10N.t("No visible target. Sonar reveals hidden subs.")
    elif b.base_target_allowed(1) and (mask&1)!=0:
-    message="Sailing toward enemy base." if not u.fixed else "Waiting for targets in range."
-   else: message="Waiting for a visible target."
+    message=L10N.t("Sailing toward enemy base.") if not u.fixed else L10N.t("Waiting for targets in range.")
+   else: message=L10N.t("Waiting for a visible target.")
  return {"title":title,"message":message}
 
 static func build(layer: CanvasLayer) -> Dictionary:

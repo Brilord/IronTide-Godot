@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 # Hand-authored fictional arcade encounters, not real-world operating data.
 const STOCK=0
 const BREAKWATER=1
@@ -21,4 +22,4 @@ static func for_stage(stage: int) -> int:
   _: return STOCK
 
 static func title_for(encounter: int, fallback: String) -> String:
- return NAMES.get(encounter,fallback)
+ return L10N.t(NAMES.get(encounter,fallback))

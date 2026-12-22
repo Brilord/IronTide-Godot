@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 ## Local rolling frame intervals and routed Fleet inputs. No telemetry is uploaded.
 const SAMPLE_COUNT=120
 var samples := PackedFloat32Array()
@@ -44,13 +45,13 @@ func tick(now_usec: int, sampling: bool) -> bool:
  return true
 
 func line() -> String:
- if samples.is_empty(): return "Measuring frames…"
+ if samples.is_empty(): return L10N.t("Measuring frames…")
  var ordered:=samples.duplicate()
  ordered.sort()
  var total:=0.0
  for ms in ordered: total+=ms
  var index:=ceili(ordered.size()*.95)-1
- return "FPS %.0f   •   95%% of frames ≤ %.1f ms"%[1000.0*ordered.size()/total,ordered[index]]
+ return L10N.t("FPS %.0f   •   95%% of frames ≤ %.1f ms")%[1000.0*ordered.size()/total,ordered[index]]
 
 func record_load(units: int,shots: int,engine_bytes: float):
  peak_units=maxi(peak_units,units)
@@ -59,5 +60,5 @@ func record_load(units: int,shots: int,engine_bytes: float):
  peak_memory_mib=maxf(peak_memory_mib,memory_mib)
 
 func load_line() -> String:
- var memory: String="%.0f MiB (peak)"%peak_memory_mib if peak_memory_mib>0.0 else "memory n/a"
- return "Peak: %d ships / %d shots • %s"%[peak_units,peak_shots,memory]
+ var memory: String=L10N.t("%.0f MiB (peak)")%peak_memory_mib if peak_memory_mib>0.0 else L10N.t("memory n/a")
+ return L10N.t("Peak: %d ships / %d shots • %s")%[peak_units,peak_shots,memory]

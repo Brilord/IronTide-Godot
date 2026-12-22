@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 ## Paint the battlefield using the current read-only session state.
 const FIRE=preload("res://battle_fire.gd")
 const INSPECT=preload("res://unit_inspector.gd")
@@ -68,11 +69,11 @@ static func draw_harbors(canvas: Node2D,battle):
    sprite(canvas,battle,"turret",1,105+k*32+j*14,battle.SEA+(22 if k==2 else -12-k*4),30)
  if battle.mission==battle.OBJ.CONVOY and absf(battle.OBJ.CONVOY_EXIT-battle.camera_x-battle.W*.5)<battle.W*.72:
   canvas.draw_line(Vector2(battle.OBJ.CONVOY_EXIT,battle.SEA-37),Vector2(battle.OBJ.CONVOY_EXIT,battle.SEA+24),Color(.53,.94,.66,.71),2)
-  canvas.draw_string(ThemeDB.fallback_font,Vector2(battle.OBJ.CONVOY_EXIT-42,battle.SEA-43),"EXTRACT",HORIZONTAL_ALIGNMENT_CENTER,84,13,Color("c4f6cd"))
+  canvas.draw_string(L10N.font(),Vector2(battle.OBJ.CONVOY_EXIT-42,battle.SEA-43),L10N.t("EXTRACT"),HORIZONTAL_ALIGNMENT_CENTER,84,13,Color("c4f6cd"))
  if battle.mission==battle.OBJ.REPAIR and battle.camera_x<battle.OBJ.REPAIR_LINE+160:
   canvas.draw_line(Vector2(0,battle.SEA+23),Vector2(battle.OBJ.REPAIR_LINE,battle.SEA+23),Color(.95,.64,.31,.64),1.8,true)
   canvas.draw_line(Vector2(battle.OBJ.REPAIR_LINE,battle.SEA-20),Vector2(battle.OBJ.REPAIR_LINE,battle.SEA+23),Color(.95,.64,.31,.78),2)
-  canvas.draw_string(ThemeDB.fallback_font,Vector2(battle.OBJ.REPAIR_LINE-75,battle.SEA-26),"REPAIR ZONE",HORIZONTAL_ALIGNMENT_CENTER,150,13,Color("f8ce83"))
+  canvas.draw_string(L10N.font(),Vector2(battle.OBJ.REPAIR_LINE-75,battle.SEA-26),L10N.t("REPAIR ZONE"),HORIZONTAL_ALIGNMENT_CENTER,150,13,Color("f8ce83"))
  for side in [1,-1]:
   var x: float=90.0 if side==1 else battle.FIELD-90.0
   canvas.draw_rect(Rect2(x-90,battle.SEA-6,180,34),Color("263f4b") if side==1 else Color("5e424a"))
@@ -82,7 +83,7 @@ static func draw_harbors(canvas: Node2D,battle):
   if side==1: battle.HARBOR.draw(canvas,battle.SEA,battle.harbor_progress,1.0-battle.home_hp/battle.max_home(),battle.elapsed)
   hp_bar(canvas,battle,x,battle.SEA-122,145,battle.home_hp/battle.max_home() if side==1 else battle.enemy_hp/battle.max_enemy(),side)
   if side==-1 and battle.boss_state==1 and battle.mission==battle.OBJ.SIEGE and not battle.survival:
-   canvas.draw_string(ThemeDB.fallback_font,Vector2(x-79,battle.SEA-132),"HARBOR SHIELDED",HORIZONTAL_ALIGNMENT_CENTER,158,12,Color("f6c77b"))
+   canvas.draw_string(L10N.font(),Vector2(x-79,battle.SEA-132),L10N.t("HARBOR SHIELDED"),HORIZONTAL_ALIGNMENT_CENTER,158,12,Color("f6c77b"))
  for i in range(battle.turrets):
   var build=clampf(battle.turret_progress-i,0.0,1.0)
   if build>0: sprite(canvas,battle,"turret",1,46+i*22,battle.SEA-13-14*build,38+7*build)
@@ -121,18 +122,18 @@ static func draw_fleets(canvas: Node2D,battle):
     battle.VISUAL.draw_fx(canvas,"smoke",Vector2(u.x-width*.08,battle.SEA-22),width*.35,Color(1,1,1,.32),true)
   if d.lane==0 and u.side==1 and u.kind!=battle.TRANSPORT:
    if u.returning or (battle.should_return(u) and u.x<=battle.DOCK_RADIUS and battle.NAV.ratio(u)<.85):
-    var report: String="REPAIRING" if u.x<=battle.DOCK_RADIUS and u.quiet>1.55 else "RETURNING"
-    canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-39,y+17),report,HORIZONTAL_ALIGNMENT_CENTER,78,10,Color("f4ce88"))
+    var report: String=L10N.t("REPAIRING") if u.x<=battle.DOCK_RADIUS and u.quiet>1.55 else L10N.t("RETURNING")
+    canvas.draw_string(L10N.font(),Vector2(u.x-39,y+17),report,HORIZONTAL_ALIGNMENT_CENTER,78,10,Color("f4ce88"))
    elif u.condition>.49:
     canvas.draw_circle(Vector2(u.x+width*.32,y-8),2.65,Color("fbc172"))
   if battle.is_bomber(u.kind) and not battle.simple_controls:
    var marker: Color=Color("f2b273") if u.side==-1 else Color("a8d6ef")
-   var tag: String="EGRESS" if u.run==2 else ("AWAY" if u.run==1 else battle.HULL_CODE[u.kind])
-   canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-24,y+15),tag,HORIZONTAL_ALIGNMENT_CENTER,48,10,marker)
+   var tag: String=L10N.t("EGRESS") if u.run==2 else (L10N.t("AWAY") if u.run==1 else battle.HULL_CODE[u.kind])
+   canvas.draw_string(L10N.font(),Vector2(u.x-24,y+15),tag,HORIZONTAL_ALIGNMENT_CENTER,48,10,marker)
   if d.lane==0 and width>=85.0 and not battle.simple_controls:
    var hull_label: String = battle.HULL_CODE[u.kind]
    var label_pos=Vector2(u.x+u.side*width*0.24-8,battle.SEA-5)
-   canvas.draw_string(ThemeDB.fallback_font,label_pos,hull_label,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("c7d5dc") if u.side==1 else Color("ffc0ad"))
+   canvas.draw_string(L10N.font(),label_pos,hull_label,HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color("c7d5dc") if u.side==1 else Color("ffc0ad"))
   if u.kind==battle.SUPPORT_KIND and u.get("repair_target") is Vector2:
    var end: Vector2=u.repair_target
    var pulse: Vector2=Vector2(u.x,y-13).lerp(end,fposmod(battle.elapsed*3.2,1.0))
@@ -151,7 +152,7 @@ static func draw_fleets(canvas: Node2D,battle):
   INSPECT.draw(canvas,battle,u)
   if u.boss:
    var pennant: Color=Color(battle.CLASSIC.BOSSES[battle.classic_index].theme) if battle.classic_index>=0 else Color("ef9c8c")
-   canvas.draw_string(ThemeDB.fallback_font,Vector2(u.x-90,y-h-13),battle.boss_name.to_upper() if battle.classic_index>=0 else "FLAGSHIP",HORIZONTAL_ALIGNMENT_CENTER,180,14,pennant)
+   canvas.draw_string(L10N.font(),Vector2(u.x-90,y-h-13),battle.boss_name.to_upper() if battle.classic_index>=0 else L10N.t("FLAGSHIP"),HORIZONTAL_ALIGNMENT_CENTER,180,14,pennant)
 
 static func draw_battle_effects(canvas: Node2D,battle):
  if not battle.sinking.is_empty(): WRECKS.draw(canvas,battle,battle.sinking)

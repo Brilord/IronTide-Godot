@@ -1,4 +1,5 @@
 extends SceneTree
+const L10N=preload("res://localization.gd")
 const MOBILE=preload("res://mobile_fit.gd")
 var checks=0
 var screens=0
@@ -56,6 +57,9 @@ func audit(screen: Node, name: String):
   checks+=1
 
 func find(parent: Node,label: String) -> Button:
+ if label=="STANDARD": label=L10N.t("STANDARD: 60 FPS")
+ elif label=="03  Richelieu": label="03  "+L10N.t("Richelieu")
+ else: label=L10N.t(label)
  for b in collect(parent):
   if b.text==label: return b
  for b in collect(parent):
@@ -138,6 +142,9 @@ func run():
  var menu=load("res://Campaign.tscn").instantiate()
  root.add_child(menu)
  await process_frame
+ if "--ko" in args:
+  menu.set_language("ko")
+  menu.show_main()
  menu.muted=true
  for i in range(3): menu.opened[i]=100
  menu.credits=1000
@@ -145,7 +152,7 @@ func run():
  check(collect(menu.root).size()==3,"command deck has three primary actions")
  for caption in ["PLAY","FLEET","MORE"]:
   var btn: Button=find(menu.root,caption)
-  check(btn.text==caption and btn.icon!=null,"main menu keeps "+caption+" beside its icon")
+  check(btn.text==L10N.t(caption) and btn.icon!=null,"main menu keeps "+caption+" beside its icon")
  await tap(find(menu.root,"MORE"))
  audit(menu.root,"More")
  await tap(find(menu.root,"SETTINGS"))
@@ -354,20 +361,20 @@ func run():
  battle.enemy_timer=1000
  battle.cash=0.0
  battle.update_hud()
- check(battle.message.text.begins_with("Goal:") and battle.queue_caption.text=="Shipyard idle","goal and empty queue are visible")
+ check(battle.message.text.begins_with("목표:" if L10N.language=="ko" else "Goal:") and battle.queue_caption.text==L10N.t("Shipyard idle"),"goal and empty queue are visible")
  await tap(battle.unit_buttons[2])
- check(battle.dock_caption.text=="Destroyer unlocks at Stage 2." and battle.orders.is_empty(),"locked tap explains the unlock")
+ check(battle.dock_caption.text==L10N.t("%s unlocks at Stage %d.")%[L10N.t("Destroyer"),2] and battle.orders.is_empty(),"locked tap explains the unlock")
  await tap(battle.unit_buttons[0])
- check(battle.dock_caption.text.begins_with("Need ") and battle.dock_caption.text.ends_with("coins for Patrol."),"shortfall tells player what to save")
+ check(battle.dock_caption.text==L10N.t("Need %d more coins for %s.")%[ceili(battle.DATA[0].cost-battle.cash),L10N.t("Patrol")],"shortfall tells player what to save")
  check(battle.orders.is_empty() and battle.cash==0.0,"blocked taps never spend coins")
  battle.cash=600.0
  battle.update_hud()
- check(battle.unit_buttons[0].text.ends_with("Ready"),"affordable ship reads Ready")
+ check(battle.unit_buttons[0].text.ends_with("준비" if L10N.language=="ko" else "Ready"),"affordable ship reads Ready")
  await tap(battle.unit_buttons[0])
  await tap(battle.unit_buttons[1])
  check(battle.orders.size()==2,"two purchases queue exactly two ships")
- check(battle.unit_buttons[0].text.contains("Building") and battle.unit_buttons[1].text.ends_with("Waiting ×1"),"cards show what builds first")
- check(battle.queue_caption.text.begins_with("Patrol:") and battle.queue_caption.text.ends_with("+1 waiting"),"queue names the next ship and shows waiting count")
+ check(battle.unit_buttons[0].text.contains("건조" if L10N.language=="ko" else "Building") and battle.unit_buttons[1].text.ends_with(L10N.t("Waiting ×%d")%1),"cards show what builds first")
+ check(battle.queue_caption.text.begins_with(L10N.t("Patrol")+":") and battle.queue_caption.text.ends_with("대기 +1" if L10N.language=="ko" else "+1 waiting"),"queue names the next ship and shows waiting count")
  await tap(battle.harbor_tab)
  check(not battle.queue_caption.visible,"ship queue does not overlap Harbor controls")
  await tap(battle.fleet_tab)
@@ -376,8 +383,8 @@ func run():
  battle.speed=2.0
  check(battle.ship_seconds({"left":4.0})==2,"ETA accounts for speed and a temporary boost")
  for i in range(100): battle._process(.05)
- check(battle.orders.is_empty() and battle.queue_caption.text=="Shipyard idle","queue goes idle after launches")
- check(battle.battle_ships==2 and battle.dock_caption.text.begins_with("Swipe"),"friendly ships launch and temporary feedback clears")
+ check(battle.orders.is_empty() and battle.queue_caption.text==L10N.t("Shipyard idle"),"queue goes idle after launches")
+ check(battle.battle_ships==2 and battle.dock_caption.text in [L10N.t("Swipe for more   ·   Tap the gold ship"),L10N.t("Swipe for more   ·   Tap a ready ship"),L10N.t("Swipe for more ships   ·   Tap to send")],"friendly ships launch and temporary feedback clears")
  await tap(find(battle.ui_layer,"More"))
  await tap(battle.layout_button)
  check(battle.simple_controls,"simple mode can be restored")
@@ -395,18 +402,18 @@ func run():
  for i in range(drill.unit_buttons.size()):
   var btn: Button=drill.unit_buttons[i]
   var card: Array=drill.SHOT_RANGE.CARDS[i]
-  check(btn.text=="%s\n%s"%[card[0],card[1]] and btn.icon!=null,"drill card preserves both lines and shows an icon")
+  check(btn.text=="%s\n%s"%[L10N.t(card[0]),L10N.t(card[1])] and btn.icon!=null,"drill card preserves both lines and shows an icon")
   art[btn.icon.get_instance_id()]=true
  check(art.size()==drill.unit_buttons.size(),"every drill card has a distinct icon")
  var pause_icon: Texture2D=drill.pause_button.icon
- check(pause_icon!=null and drill.pause_button.text=="Pause","compact Pause has icon and label")
+ check(pause_icon!=null and drill.pause_button.text==L10N.t("Pause"),"compact Pause has icon and label")
  await swipe(Vector2(960,578),Vector2(116,578))
  check(drill.fleet_offset>600.0 and drill.projectiles.is_empty() and drill.camera_x==0.0,"range swipe never fires or pans")
  await tap(drill.unit_buttons[-1])
  check(drill.range_selected==drill.unit_buttons.size()-1 and drill.projectiles.size()==3,"last range card fires a single volley")
  await tap(drill.pause_button)
  drill.update_hud()
- check(drill.paused and drill.pause_button.text=="Resume" and drill.pause_button.icon!=pause_icon,"pause changes both icon and label to Resume")
+ check(drill.paused and drill.pause_button.text==L10N.t("Resume") and drill.pause_button.icon!=pause_icon,"pause changes both icon and label to Resume")
  await tap(find(drill.ui_layer,"Back"))
  check(not is_instance_valid(menu.battle),"range Back exits to menu")
  await tap(find(menu.root,"CLASSIC OPENINGS"))
@@ -440,7 +447,7 @@ func run():
  check(opening.frame_check.swipes==3 and opening.frame_check.accepted==1,"repeated swipes stay separate from deployment")
  opening.damage_base(-1,opening.home_hp+1)
  opening._process(.02)
- check(opening.result=="Defeat" and opening.debrief_line.text.begins_with("Next try: ") and not opening.frame_panel.visible,"Defeat shows one tip and hides live metrics")
+ check(opening.result=="Defeat" and opening.debrief_line.text.begins_with(L10N.t("Next try: ")) and not opening.frame_panel.visible,"Defeat shows one tip and hides live metrics")
  audit(opening.result_cover,"Classic defeat debrief")
  print("Touch checks passed: ",checks," target rectangles on ",screens," screens, plus routed taps and camera gestures")
  quit(1 if failures else 0)

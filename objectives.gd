@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 
 const SIEGE=0
 const CONVOY=1
@@ -21,7 +22,7 @@ static func for_stage(stage: int) -> int:
 
 static func briefing(mission: int) -> String:
  match mission:
-  CONVOY: return "Three transports are crossing the sector. Get at least two through the green extraction marker. They sail on their own, so keep your fighting ships out in front."
-  NIGHT: return "Enemy waves are coming through after dark. Keep the harbor afloat for 60 seconds. Leave the far base alone and keep fighters or AA ready for the raids."
-  REPAIR: return "The harbor is damaged. Keep hostile surface ships and submarines outside the marked repair zone. Crews need 38 seconds of clear water; work stops while the zone is contested."
-  _: return "Our fleet is standing by. Build your economy and counter the enemy fleet. Sink the flagship before finishing the enemy base."
+  CONVOY: return L10N.t("Three transports are crossing the sector. Get at least two through the green extraction marker. They sail on their own, so keep your fighting ships out in front.")
+  NIGHT: return L10N.t("Enemy waves are coming through after dark. Keep the harbor afloat for 60 seconds. Leave the far base alone and keep fighters or AA ready for the raids.")
+  REPAIR: return L10N.t("The harbor is damaged. Keep hostile surface ships and submarines outside the marked repair zone. Crews need 38 seconds of clear water; work stops while the zone is contested.")
+  _: return L10N.t("Our fleet is standing by. Build your economy and counter the enemy fleet. Sink the flagship before finishing the enemy base.")

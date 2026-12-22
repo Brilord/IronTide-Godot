@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 # Fictional commanders have distinct radio voices; variants share their archetype.
 const LINES={
  "counter_air":["Enemy air-defense fleet has adapted.","They are bringing air cover.","Enemy escorts are changing formation.","They are reacting to our aircraft."],
@@ -16,7 +17,7 @@ const LINES={
 }
 
 static func line(event: String,commander: int) -> String:
- return LINES.get(event,LINES["launch"])[posmod(commander,4)]
+ return L10N.t(LINES.get(event,LINES["launch"])[posmod(commander,4)])
 
 # Short, actionable bubble copy. Existing longer voice recordings stay intact.
 const CHAT={
@@ -36,4 +37,4 @@ const CHAT={
 }
 
 static func chat(event: String,commander: int) -> String:
- return CHAT.get(event,CHAT["launch"])[posmod(commander,4)]
+ return L10N.t(CHAT.get(event,CHAT["launch"])[posmod(commander,4)])

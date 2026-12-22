@@ -1,4 +1,5 @@
 extends RefCounted
+const L10N=preload("res://localization.gd")
 
 const CHAPTERS = ["Coastal Dawn","Northern Waters","Silent Depths","Crimson Tide","Frozen Front","Carrier War","Storm Seas","Black Fleet","Abyssal War","Final Dominion"]
 const OPERATIONS = ["Patrol","Convoy","Intercept","Blockade","Counterattack","Reconnaissance","Siege","Breakthrough","Fleet Action","Flagship Assault"]
@@ -9,9 +10,9 @@ const SHIP_CLASSES = ["Patrol","Frigate","Destroyer","Cruiser","Battleship","Car
 static func chapter(st: int) -> int:
  return clampi(floori(float(st-1)/10.0),0,9)
 static func operation(st: int) -> String:
- return CHAPTERS[chapter(st)]+" / "+OPERATIONS[(st-1)%10]
+ return L10N.t(CHAPTERS[chapter(st)])+" / "+L10N.t(OPERATIONS[(st-1)%10])
 static func flagship(st: int) -> String:
- return CHAPTERS[chapter(st)]+" — "+["Sentinel","Vanguard","Leviathan","Citadel","Tempest","Sovereign","Phantom","Titan","Dreadnought","Imperator"][(st-1)%10]
+ return L10N.t(CHAPTERS[chapter(st)])+" — "+L10N.t(["Sentinel","Vanguard","Leviathan","Citadel","Tempest","Sovereign","Phantom","Titan","Dreadnought","Imperator"][(st-1)%10])
 static func unlocked_at(i: int) -> int:
  return 1 if i==0 else (4 if i==1 else (9 if i==2 else (16 if i==3 else 18+(i-4)*5)))
 static func skill_type(i: int) -> int:

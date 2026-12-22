@@ -1,4 +1,5 @@
 extends Node2D
+const L10N=preload("res://localization.gd")
 
 # Independent reconstruction: values are deliberately tunable, not extracted Flash data.
 const FLEET_CATALOG = preload("res://fleet_catalog.gd")
@@ -360,26 +361,26 @@ func make_ui():
  radio_button.add_theme_stylebox_override("normal",UI.frame(Color(0,0,0,0),UI.TEAL,4))
  radio_button.add_theme_stylebox_override("hover",UI.frame(Color(.14,.34,.40,.18),UI.TEAL,4))
  radio_button.add_theme_stylebox_override("pressed",UI.frame(Color(.14,.34,.40,.30),UI.GOLD,4))
- var comms=UI.label(layer,"TIPS",Rect2(18,48,56,18),10,UI.WHITE)
+ var comms=UI.label(layer,L10N.t("TIPS"),Rect2(18,48,56,18),10,UI.WHITE)
  comms.add_theme_constant_override("outline_size",4)
  comms.add_theme_color_override("font_outline_color",UI.INK)
  radio_button.add_theme_font_size_override("font_size",10)
- radio_button.tooltip_text="Show or hide officer tips"
- skill_button=button(layer,Vector2(745,8),Vector2(125,60),"Skill",use_skill,"skill")
+ radio_button.tooltip_text=L10N.t("Show or hide officer tips")
+ skill_button=button(layer,Vector2(745,8),Vector2(125,60),L10N.t("Skill"),use_skill,"skill")
  UI.action(skill_button,true,true)
- order_toggle=button(layer,Vector2(878,8),Vector2(94,60),"Orders",open_orders,"orders")
- pause_button=button(layer,Vector2(980,8),Vector2(77,60),"Pause",toggle_pause,"pause")
- more_toggle=button(layer,Vector2(1065,8),Vector2(75,60),"More",open_more,"more")
+ order_toggle=button(layer,Vector2(878,8),Vector2(94,60),L10N.t("Orders"),open_orders,"orders")
+ pause_button=button(layer,Vector2(980,8),Vector2(77,60),L10N.t("Pause"),toggle_pause,"pause")
+ more_toggle=button(layer,Vector2(1065,8),Vector2(75,60),L10N.t("More"),open_more,"more")
  UI.slab(layer,Rect2(0,462,W,186),Color("0c1d2b"),UI.LINE,0)
- fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),"Fleet",set_dock.bind(false),"fleet")
- harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),"Harbor",set_dock.bind(true),"harbor")
+ fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),L10N.t("Fleet"),set_dock.bind(false),"fleet")
+ harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),L10N.t("Harbor"),set_dock.bind(true),"harbor")
  for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
  dock_caption=UI.label(layer,"",Rect2(336,480,480,29),15,UI.DIM)
  dock_caption.clip_text=true
  queue_caption=UI.label(layer,"",Rect2(824,480,316,29),15,UI.ICE)
  queue_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  queue_caption.clip_text=true
- harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),"Defenses",swap_harbor_page,"shield")
+ harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),L10N.t("Defenses"),swap_harbor_page,"shield")
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
  scroll_slider.size = Vector2(910,45)
@@ -388,8 +389,8 @@ func make_ui():
  scroll_slider.value_changed.connect(set_camera)
  UI.touch_slider(scroll_slider)
  layer.add_child(scroll_slider)
- var home_button: Button=button(layer,Vector2(12,405),Vector2(101,54),"Home",jump_home,"harbor")
- var enemy_button: Button=button(layer,Vector2(1039,405),Vector2(101,54),"Enemy",jump_enemy,"campaign")
+ var home_button: Button=button(layer,Vector2(12,405),Vector2(101,54),L10N.t("Home"),jump_home,"harbor")
+ var enemy_button: Button=button(layer,Vector2(1039,405),Vector2(101,54),L10N.t("Enemy"),jump_enemy,"campaign")
  if training or projectile_drill:
   home_button.hide()
   enemy_button.hide()
@@ -416,8 +417,8 @@ func make_ui():
   b.icon = textures[DATA[i].art]
   if projectile_drill:
    var card: Array=SHOT_RANGE.CARDS[index]
-   b.text="%s\n%s"%[card[0],card[1]]
-   b.tooltip_text=card[3]
+   b.text="%s\n%s"%[L10N.t(card[0]),L10N.t(card[1])]
+   b.tooltip_text=L10N.t(card[3])
   b.expand_icon = true
   b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
   b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -442,7 +443,7 @@ func make_ui():
   b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
   b.add_theme_constant_override("icon_max_width",94)
   b.add_theme_font_size_override("font_size",12)
-  b.tooltip_text="Fixed harbor defense"
+  b.tooltip_text=L10N.t("Fixed harbor defense")
   defense_buttons.append(b)
  for i in range(6):
   var upgrade_card: Button=button(layer,Vector2(12+i*189,528),Vector2(181,110),"",upgrade.bind(i))
@@ -454,7 +455,7 @@ func make_ui():
  turret_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
  turret_button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
  turret_button.add_theme_constant_override("icon_max_width",91)
- aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),"Artillery aim",toggle_aim,"target")
+ aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),L10N.t("Artillery aim"),toggle_aim,"target")
  make_aim(layer)
  make_radio(layer)
  if not training and not projectile_drill:
@@ -468,8 +469,8 @@ func make_ui():
  if projectile_drill:
   for control in [skill_button,order_toggle,more_toggle,harbor_tab,home_meter,enemy_meter,radio_button,comms,field_drag]: control.hide()
   fleet_tab.hide()
-  UI.label(layer,"TEST SHOTS",Rect2(20,478,286,30),20,UI.TEAL)
-  button(layer,Vector2(1008,8),Vector2(132,60),"Back",request_menu,"back")
+  UI.label(layer,L10N.t("TEST SHOTS"),Rect2(20,478,286,30),20,UI.TEAL)
+  button(layer,Vector2(1008,8),Vector2(132,60),L10N.t("Back"),request_menu,"back")
   pause_button.position.x=913
  make_guide(layer)
  make_debrief(layer)
@@ -511,17 +512,17 @@ func training_copy():
   return
  match training_step:
   0:
-   training_title.text="1. Send out a Patrol boat"
-   training_hint.text="Tap the gold Patrol card. Your boat will sail by itself." if not dock_harbor else "Tap Fleet to see your boats."
+   training_title.text=L10N.t("1. Send out a Patrol boat")
+   training_hint.text=L10N.t("Tap the gold Patrol card. Your boat will sail by itself.") if not dock_harbor else L10N.t("Tap Fleet to see your boats.")
   1:
-   training_title.text="2. Get more coins"
-   training_hint.text="Tap Income to make coins come in faster." if dock_harbor else "Tap Harbor to see your base upgrades."
+   training_title.text=L10N.t("2. Get more coins")
+   training_hint.text=L10N.t("Tap Income to make coins come in faster.") if dock_harbor else L10N.t("Tap Harbor to see your base upgrades.")
   2:
-   training_title.text="3. Find the hidden submarine"
-   training_hint.text="Tap Fleet to go back to your boats." if dock_harbor else "Tap Destroyer. It can spot the submarine under the water."
+   training_title.text=L10N.t("3. Find the hidden submarine")
+   training_hint.text=L10N.t("Tap Fleet to go back to your boats.") if dock_harbor else L10N.t("Tap Destroyer. It can spot the submarine under the water.")
   _:
-   training_title.text="Watch your ships!"
-   training_hint.text="They do the rest. You can send another Destroyer if you want."
+   training_title.text=L10N.t("Watch your ships!")
+   training_hint.text=L10N.t("They do the rest. You can send another Destroyer if you want.")
  training_banner.show()
 
 func set_training_step(step: int):
@@ -554,46 +555,46 @@ func open_more():
 func make_orders(layer: CanvasLayer):
  order_cover=blocker(layer)
  var card=UI.slab(order_cover,Rect2(146,151,860,350),Color("102733"),UI.TEAL,11)
- UI.label(card,"FLEET ORDERS",Rect2(26,21,808,45),33,UI.WHITE)
- UI.label(card,"Set the movement of your surface ships.",Rect2(27,77,808,31),19,UI.DIM)
- var names=["ADVANCE","HOLD","FALL BACK"]
- var notes=["Push forward","Stop and keep firing","Return toward port"]
+ UI.label(card,L10N.t("FLEET ORDERS"),Rect2(26,21,808,45),33,UI.WHITE)
+ UI.label(card,L10N.t("Set the movement of your surface ships."),Rect2(27,77,808,31),19,UI.DIM)
+ var names=[L10N.t("ADVANCE"),L10N.t("HOLD"),L10N.t("FALL BACK")]
+ var notes=[L10N.t("Push forward"),L10N.t("Stop and keep firing"),L10N.t("Return toward port")]
  for i in range(3):
   var b=button(card,Vector2(25+i*274,134),Vector2(260,106),names[i],set_order.bind(i),["advance","hold","retreat"][i])
   b.toggle_mode=true
   b.add_theme_font_size_override("font_size",19)
   command_buttons.append(b)
   UI.label(card,notes[i],Rect2(27+i*274,248,260,27),16,UI.DIM)
- button(card,Vector2(611,280),Vector2(222,55),"Close",order_cover.hide,"close")
+ button(card,Vector2(611,280),Vector2(222,55),L10N.t("Close"),order_cover.hide,"close")
 
 func make_more(layer: CanvasLayer):
  more_cover=blocker(layer)
  var card=UI.slab(more_cover,Rect2(146,94,860,460),Color("102733"),UI.TEAL,11)
- UI.label(card,"BATTLE MENU",Rect2(26,15,808,44),33,UI.WHITE)
- speed_button=button(card,Vector2(25,75),Vector2(260,79),"Speed 1x",toggle_speed,"speed")
- auto_button=button(card,Vector2(299,75),Vector2(260,79),"Auto repair",toggle_auto_return,"refit")
+ UI.label(card,L10N.t("BATTLE MENU"),Rect2(26,15,808,44),33,UI.WHITE)
+ speed_button=button(card,Vector2(25,75),Vector2(260,79),L10N.t("Speed 1x"),toggle_speed,"speed")
+ auto_button=button(card,Vector2(299,75),Vector2(260,79),L10N.t("Auto repair"),toggle_auto_return,"refit")
  auto_button.toggle_mode=true
- button(card,Vector2(573,75),Vector2(260,79),"Fleet guide",show_fleet_guide,"book")
- next_button=button(card,Vector2(25,166),Vector2(260,79),"Restart battle",next_stage,"restart")
- difficulty_button=button(card,Vector2(299,166),Vector2(260,79),"Leave battle",request_menu,"exit")
+ button(card,Vector2(573,75),Vector2(260,79),L10N.t("Fleet guide"),show_fleet_guide,"book")
+ next_button=button(card,Vector2(25,166),Vector2(260,79),L10N.t("Restart battle"),next_stage,"restart")
+ difficulty_button=button(card,Vector2(299,166),Vector2(260,79),L10N.t("Leave battle"),request_menu,"exit")
  if hacked_mode:
-  wave_button=button(card,Vector2(573,166),Vector2(260,79),"Enemy wave",practice_wave,"air")
+  wave_button=button(card,Vector2(573,166),Vector2(260,79),L10N.t("Enemy wave"),practice_wave,"air")
  elif not training:
-  button(card,Vector2(573,166),Vector2(260,79),"Frame check",toggle_frame_check,"target")
+  button(card,Vector2(573,166),Vector2(260,79),L10N.t("Frame check"),toggle_frame_check,"target")
   frame_panel=UI.slab(layer,Rect2(752,80,388,78),Color("102733"),UI.TEAL,4)
   frame_note=UI.label(frame_panel,"",Rect2(12,5,364,20),15,UI.WHITE)
   frame_inputs=UI.label(frame_panel,"",Rect2(12,28,364,20),14,UI.ICE)
   frame_load=UI.label(frame_panel,"",Rect2(12,51,364,20),14,UI.ICE)
   frame_panel.hide()
  layout_button=button(card,Vector2(25,257),Vector2(260,79),"",toggle_controls,"settings")
- menu_orders=button(card,Vector2(299,257),Vector2(260,79),"Fleet orders",open_orders,"orders")
- button(card,Vector2(611,381),Vector2(222,57),"Close",more_cover.hide,"close")
+ menu_orders=button(card,Vector2(299,257),Vector2(260,79),L10N.t("Fleet orders"),open_orders,"orders")
+ button(card,Vector2(611,381),Vector2(222,57),L10N.t("Close"),more_cover.hide,"close")
  if training:
   speed_button.hide()
   auto_button.hide()
   layout_button.hide()
   menu_orders.hide()
-  difficulty_button.text="Back to Play"
+  difficulty_button.text=L10N.t("Back to Play")
 
 func apply_control_layout():
  if training:
@@ -604,15 +605,15 @@ func apply_control_layout():
  UI.touch_box(more_toggle,Vector2(1010 if simple_controls else 1065,8),Vector2(130 if simple_controls else 75,60))
  UI.pictogram(pause_button,"play" if paused else "pause")
  UI.pictogram(more_toggle,"more")
- UI.touch_text(pause_button,"Resume" if paused else "Pause",18 if simple_controls else 15)
- UI.touch_text(more_toggle,"Menu" if simple_controls else "More",18 if simple_controls else 15)
- UI.touch_text(layout_button,"Controls: Simple" if simple_controls else "Controls: Detailed",17)
+ UI.touch_text(pause_button,L10N.t("Resume") if paused else L10N.t("Pause"),18 if simple_controls else 15)
+ UI.touch_text(more_toggle,L10N.t("Menu") if simple_controls else L10N.t("More"),18 if simple_controls else 15)
+ UI.touch_text(layout_button,L10N.t("Controls: Simple") if simple_controls else L10N.t("Controls: Detailed"),17)
  UI.action(layout_button,simple_controls,true)
  hud.add_theme_font_size_override("font_size",22 if simple_controls else 18)
  message.add_theme_font_size_override("font_size",17 if simple_controls else 14)
  for meter in [home_meter,enemy_meter]: meter.size.y=7 if simple_controls else 5
- UI.touch_text(fleet_tab,"Fleet",18 if simple_controls else 15)
- UI.touch_text(harbor_tab,"Harbor",18 if simple_controls else 15)
+ UI.touch_text(fleet_tab,L10N.t("Fleet"),18 if simple_controls else 15)
+ UI.touch_text(harbor_tab,L10N.t("Harbor"),18 if simple_controls else 15)
  # A stored preference may disable the portrait's messages.
  radio_button.modulate=Color.WHITE if radio_enabled else Color(.65,.68,.70)
 
@@ -635,7 +636,7 @@ func update_frame_check():
  frame_note.text=frame_check.line()
  frame_check.record_load(units.size(),projectiles.size(),Performance.get_monitor(Performance.MEMORY_STATIC))
  frame_load.text=frame_check.load_line()
- frame_inputs.text="Fleet: %d swipes   •   %d accepted   •   %d blocked"%[frame_check.swipes,frame_check.accepted,frame_check.blocked]
+ frame_inputs.text=L10N.t("Fleet: %d swipes   •   %d accepted   •   %d blocked")%[frame_check.swipes,frame_check.accepted,frame_check.blocked]
 
 func practice_wave():
  if not active(): return
@@ -688,10 +689,10 @@ func make_aim(layer: CanvasLayer):
  aim_drawer=UI.slab(layer,Rect2(320,226,512,163),Color(.024,.065,.095,.98),UI.TEAL,9)
  aim_drawer.mouse_filter=Control.MOUSE_FILTER_STOP
  aim_note=UI.label(aim_drawer,"",Rect2(16,10,360,37),20,UI.GOLD)
- button(aim_drawer,Vector2(399,8),Vector2(100,57),"Close",toggle_aim,"close")
- artillery_button=button(aim_drawer,Vector2(15,76),Vector2(174,73),"Fire: ON",toggle_artillery,"target")
- button(aim_drawer,Vector2(200,76),Vector2(142,73),"−  Angle",change_angle.bind(-5.0),"down")
- button(aim_drawer,Vector2(352,76),Vector2(145,73),"+  Angle",change_angle.bind(5.0),"up")
+ button(aim_drawer,Vector2(399,8),Vector2(100,57),L10N.t("Close"),toggle_aim,"close")
+ artillery_button=button(aim_drawer,Vector2(15,76),Vector2(174,73),L10N.t("Fire: ON"),toggle_artillery,"target")
+ button(aim_drawer,Vector2(200,76),Vector2(142,73),L10N.t("−  Angle"),change_angle.bind(-5.0),"down")
+ button(aim_drawer,Vector2(352,76),Vector2(145,73),L10N.t("+  Angle"),change_angle.bind(5.0),"up")
  aim_drawer.hide()
 
 func blocker(layer: CanvasLayer) -> ColorRect:
@@ -706,12 +707,12 @@ func blocker(layer: CanvasLayer) -> ColorRect:
 func make_guide(layer: CanvasLayer):
  guide_cover=blocker(layer)
  var card=UI.slab(guide_cover,Rect2(160,102,832,445),Color("102733"),UI.TEAL,12)
- UI.label(card,"FLEET & TOUCH GUIDE",Rect2(27,18,778,45),28,UI.GOLD)
+ UI.label(card,L10N.t("FLEET & TOUCH GUIDE"),Rect2(27,18,778,45),28,UI.GOLD)
  var copy: Label=UI.label(card,"",Rect2(27,79,778,260),19,UI.WHITE)
  copy.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  copy.size=Vector2(778,270)
- copy.text="Tap a friendly ship to see why it is firing or waiting. Swipe water or drag the map to move the camera.\n\nFleet is for deploying ships. Swipe the ship row to see more. Gold highlights a suggested ship. Harbor improves your base.\n\nSonar finds submarines. Air defense stops planes. Tenders repair damaged ships. Fleet orders and detailed controls are in the battle menu."
- var close: Button=button(card,Vector2(563,361),Vector2(242,66),"BACK TO BATTLE",close_guide,"back")
+ copy.text=L10N.t("Tap a friendly ship to see why it is firing or waiting. Swipe water or drag the map to move the camera.\n\nFleet is for deploying ships. Swipe the ship row to see more. Gold highlights a suggested ship. Harbor improves your base.\n\nSonar finds submarines. Air defense stops planes. Tenders repair damaged ships. Fleet orders and detailed controls are in the battle menu.")
+ var close: Button=button(card,Vector2(563,361),Vector2(242,66),L10N.t("BACK TO BATTLE"),close_guide,"back")
  UI.action(close,true,true)
 
 func close_guide():
@@ -803,7 +804,7 @@ func refresh_dock():
  harbor_page_button.visible=dock_harbor and not training
  aim_toggle.visible=dock_harbor and not training
  UI.pictogram(harbor_page_button,"up" if harbor_defenses else "shield")
- UI.touch_text(harbor_page_button,("Upgrades" if harbor_defenses else "Defenses")+"  ▶")
+ UI.touch_text(harbor_page_button,(L10N.t("Upgrades") if harbor_defenses else L10N.t("Defenses"))+"  ▶")
  refresh_dock_copy()
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
  for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
@@ -838,11 +839,11 @@ func show_fleet_notice(hint: String):
  fleet_notice_time=3.25 if hint!="" else 0.0
 
 func deploy_block(i: int) -> String:
- if paused: return "Resume the battle to build ships."
- if hacked_mode and units.size()>=regular_unit_limit(): return "The battlefield is full."
- if classic_pacing.is_empty() and stage<UNLOCK[i]: return "%s unlocks at Stage %d."%[DATA[i].name,UNLOCK[i]]
- if orders.size()>=18: return "Shipyard full. Wait for a ship to launch."
- if cash<DATA[i].cost: return "Need %d more coins for %s."%[ceili(DATA[i].cost-cash),DATA[i].name]
+ if paused: return L10N.t("Resume the battle to build ships.")
+ if hacked_mode and units.size()>=regular_unit_limit(): return L10N.t("The battlefield is full.")
+ if classic_pacing.is_empty() and stage<UNLOCK[i]: return L10N.t("%s unlocks at Stage %d.")%[L10N.t(DATA[i].name),UNLOCK[i]]
+ if orders.size()>=18: return L10N.t("Shipyard full. Wait for a ship to launch.")
+ if cash<DATA[i].cost: return L10N.t("Need %d more coins for %s.")%[ceili(DATA[i].cost-cash),L10N.t(DATA[i].name)]
  return ""
 
 func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callable, icon_key: String="") -> Button:
@@ -858,7 +859,7 @@ func button(parent: Node, p: Vector2, s: Vector2, label: String, action: Callabl
  return b
 
 func make_radio(layer: CanvasLayer):
- var parts: Dictionary=BUBBLE.build(layer,portrait.texture,EXP.OFFICERS[commander])
+ var parts: Dictionary=BUBBLE.build(layer,portrait.texture,L10N.t(EXP.OFFICERS[commander]))
  radio_card=parts.card
  radio_text=parts.text
 
@@ -893,7 +894,7 @@ func make_debrief(layer: CanvasLayer):
  result_cover=blocker(layer)
  debrief=UI.slab(result_cover,Rect2(294,121,564,330),Color(.025,.074,.108,.98),UI.TEAL,12)
  debrief.mouse_filter=Control.MOUSE_FILTER_STOP
- UI.label(debrief,"AFTER ACTION  /  FLEET COMMAND",Rect2(24,14,510,24),14,UI.GOLD)
+ UI.label(debrief,L10N.t("AFTER ACTION  /  FLEET COMMAND"),Rect2(24,14,510,24),14,UI.GOLD)
  debrief_header=UI.label(debrief,"",Rect2(24,37,516,55),39,UI.WHITE)
  debrief_medal=UI.label(debrief,"",Rect2(24,99,445,30),24,UI.GOLD)
  debrief_badge=TextureRect.new()
@@ -907,8 +908,8 @@ func make_debrief(layer: CanvasLayer):
  debrief_line=UI.label(debrief,"",Rect2(24,182,516,54),16,UI.DIM)
  debrief_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  debrief_line.clip_text=true
- button(debrief,Vector2(24,248),Vector2(236,62),"REPLAY",restart.bind(false),"restart")
- var exit_button: Button=button(debrief,Vector2(279,248),Vector2(261,62),"RETURN TO MENU",request_menu,"back")
+ button(debrief,Vector2(24,248),Vector2(236,62),L10N.t("REPLAY"),restart.bind(false),"restart")
+ var exit_button: Button=button(debrief,Vector2(279,248),Vector2(261,62),L10N.t("RETURN TO MENU"),request_menu,"back")
  UI.action(exit_button,true)
  debrief.hide()
 
@@ -917,17 +918,17 @@ func show_debrief():
  radio_card.hide()
  inspect_uid=-1
  if is_instance_valid(inspect_panel): inspect_panel.hide()
- debrief_header.text="NICE WORK!" if training else (("YOU WIN!" if result=="Victory" else "TRY AGAIN!") if simple_controls else ("OPERATION CLEAR" if result=="Victory" else "MISSION LOST"))
+ debrief_header.text=L10N.t("NICE WORK!") if training else ((L10N.t("YOU WIN!") if result=="Victory" else L10N.t("TRY AGAIN!")) if simple_controls else (L10N.t("OPERATION CLEAR") if result=="Victory" else L10N.t("MISSION LOST")))
  debrief_header.modulate=UI.WHITE if result=="Victory" else Color("efa39a")
  var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
- debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else ("PRACTICE COMPLETE" if hacked_mode and result=="Victory" else "FLEET STATUS")
+ debrief_medal.text=("★".repeat(stars)+"☆".repeat(3-stars)) if result=="Victory" and not hacked_mode else (L10N.t("PRACTICE COMPLETE") if hacked_mode and result=="Victory" else L10N.t("FLEET STATUS"))
  debrief_badge.texture=VISUAL.texture("ui/medal_%d"%stars) if result=="Victory" else null
- if survival: debrief_medal.text="WAVE %02d"%wave_number
- if training: debrief_medal.text="FIRST BATTLE COMPLETE"
+ if survival: debrief_medal.text=L10N.t("WAVE %02d")%wave_number
+ if training: debrief_medal.text=L10N.t("FIRST BATTLE COMPLETE")
  var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
- debrief_stats.text="%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d"%[clock,battle_ships,battle_sinks,repaired_ships]
- debrief_line.text="Try Campaign on Easy for your next battle." if training else (RADIO.chat("victory",commander) if simple_controls else RADIO.line("victory",commander))
- if result=="Defeat": debrief_line.text="Next try: "+defeat_tip()
+ debrief_stats.text=L10N.t("%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d")%[clock,battle_ships,battle_sinks,repaired_ships]
+ debrief_line.text=L10N.t("Try Campaign on Easy for your next battle.") if training else (RADIO.chat("victory",commander) if simple_controls else RADIO.line("victory",commander))
+ if result=="Defeat": debrief_line.text=L10N.t("Next try: ")+defeat_tip()
  if is_instance_valid(frame_panel): frame_panel.hide()
  result_cover.show()
  debrief.show()
@@ -942,7 +943,7 @@ func defeat_tip() -> String:
  var aa: String=""
  for kind in [13,18,9]:
   if kind in fleet_ids() and (not classic_pacing.is_empty() or stage>=UNLOCK[kind]):
-   aa=DATA[kind].name
+   aa=L10N.t(DATA[kind].name)
    break
  return battle_advice.tip({"aa":aa,"convoy":mission==OBJ.CONVOY and convoy_lost>OBJ.CONVOY_TOTAL-OBJ.CONVOY_GOAL,
   "idle":not hacked_mode and cash>=200.0 and orders.is_empty()})
@@ -986,14 +987,14 @@ func deploy(i: int):
  if not can_deploy(i): return
  if hacked_mode:
   spawn(i,1)
-  show_fleet_notice("%s sent!"%DATA[i].name)
+  show_fleet_notice(L10N.t("%s sent!")%L10N.t(DATA[i].name))
   if battle_ships==1: radio("send")
   return
  cash -= DATA[i].cost
  var build_time: float=.95 if training else DATA[i].build
  orders.append({"kind":i,"left":build_time,"total":build_time})
  if not training:
-  show_fleet_notice("%s queued. It sails when ready."%DATA[i].name)
+  show_fleet_notice(L10N.t("%s queued. It sails when ready.")%L10N.t(DATA[i].name))
   if battle_ships==0 and orders.size()==1: radio("send")
  if training and training_step==0: set_training_step(1)
  elif training and training_step==2:
@@ -1012,7 +1013,7 @@ func build_defense(index: int):
   units[-1].last_x=units[-1].x
   units[-1].depth=.88 if index==4 else 0.0
   if index==4: units[-1].visual_y=SEA+64
- harbor_notice=d.name+" deployed"
+ harbor_notice=L10N.t(d.name)+L10N.t(" deployed")
  harbor_notice_time=2.1
 
 func defense_price(index: int) -> int:
@@ -1046,7 +1047,7 @@ func set_order(value: int):
  command=clampi(value,ADVANCE,FALL_BACK)
  order_cover.hide()
  refresh_orders()
- harbor_notice=["Fleet advancing","Fleet holding position","Fleet falling back to the harbor"][command]
+ harbor_notice=[L10N.t("Fleet advancing"),L10N.t("Fleet holding position"),L10N.t("Fleet falling back to the harbor")][command]
  harbor_notice_time=1.6
 
 func refresh_orders():
@@ -1055,8 +1056,8 @@ func refresh_orders():
   command_buttons[i].disabled=result!=""
  auto_button.set_pressed_no_signal(auto_return)
  auto_button.disabled=result!=""
- UI.touch_text(auto_button,"Auto repair: ON" if auto_return else "Auto repair: OFF",17)
- UI.touch_text(order_toggle,["Orders","Orders\nHold","Orders\nFall back"][command],14)
+ UI.touch_text(auto_button,L10N.t("Auto repair: ON") if auto_return else L10N.t("Auto repair: OFF"),17)
+ UI.touch_text(order_toggle,[L10N.t("Orders"),L10N.t("Orders\nHold"),L10N.t("Orders\nFall back")][command],14)
  auto_button.add_theme_font_size_override("font_size",13)
 
 func toggle_auto_return():
@@ -1065,7 +1066,7 @@ func toggle_auto_return():
   return
  auto_return=not auto_return
  refresh_orders()
- harbor_notice="Critical ships will return for repairs" if auto_return else "Automatic return disabled"
+ harbor_notice=L10N.t("Critical ships will return for repairs") if auto_return else L10N.t("Automatic return disabled")
  harbor_notice_time=2.0
 
 func should_return(u: Dictionary) -> bool:
@@ -1152,7 +1153,7 @@ func upgrade(i: int):
  if not hacked_mode: cash -= up_cost(i)
  lv[i]+=1
  if i==5: home_hp+=600.0
- harbor_notice = "%s expanded to level %d" % [UPGRADE_NAMES[i],lv[i]]
+ harbor_notice = L10N.t("%s expanded to level %d") % [L10N.t(UPGRADE_NAMES[i]),lv[i]]
  harbor_notice_time = 2.4
  if training: set_training_step(2)
 
@@ -1160,7 +1161,7 @@ func buy_turret():
  if not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost()): return
  if not hacked_mode: cash-=turret_cost()
  turrets+=1
- harbor_notice = "New harbor battery is online"
+ harbor_notice = L10N.t("New harbor battery is online")
  harbor_notice_time = 2.4
 
 func toggle_artillery():
@@ -1333,7 +1334,7 @@ func seed_fleet_drill():
    units[-1].hp=units[-1].max_hp*.23
    units[-1].condition=.58
    units[-1].quiet=1.0
- harbor_notice="Watch the damaged battleship return to the tender."
+ harbor_notice=L10N.t("Watch the damaged battleship return to the tender.")
  harbor_notice_time=7.0
  enemy_timer=13.0
 
@@ -1504,7 +1505,7 @@ func advance_flagship(t: Dictionary):
  if flagship_phase!=1 or (encounter==ENCOUNTER.STOCK and classic_index<0) or t.hp<=0 or t.hp/t.max_hp>.50: return
  flagship_phase=2
  spawn_boss_guards(1,t.x)
- harbor_notice=(boss_name+" calls in a second escort.") if classic_index>=0 else ["","Breakwater sheds its armor; escorts inbound.","Stormglass launches the second air wave.","Soundless has submerged. Bring up sonar."][encounter]
+ harbor_notice=(boss_name+L10N.t(" calls in a second escort.")) if classic_index>=0 else ["",L10N.t("Breakwater sheds its armor; escorts inbound."),L10N.t("Stormglass launches the second air wave."),L10N.t("Soundless has submerged. Bring up sonar.")][encounter]
  harbor_notice_time=4.5
  if encounter==ENCOUNTER.STORMGLASS: radio("air",true)
  elif encounter==ENCOUNTER.SOUNDLESS: radio("sonar",true)

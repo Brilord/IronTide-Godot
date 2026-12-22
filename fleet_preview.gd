@@ -1,4 +1,5 @@
 extends Control
+const L10N=preload("res://localization.gd")
 ## Side-view, looping examples of fictional game roles. Tap to replay.
 const LENGTH := 5.2
 const SIZE := Vector2(580.0, 305.0)
@@ -19,19 +20,19 @@ var hull: Texture2D
 var foe: Texture2D
 var wing: Texture2D
 var seascape: Texture2D=preload("res://assets/sea_v10.webp")
-var hull_name := "Fleet unit"
+var hull_name := L10N.t("Fleet unit")
 var lane := 0
 var mode := 0
 var is_dive := false
 
 func setup(ship_kind: int, data: Dictionary) -> void:
- hull_name=str(data.get("name","Fleet unit"))
+ hull_name=L10N.t(str(data.get("name","Fleet unit")))
  lane=int(data.get("lane",0))
  is_dive=ship_kind==15
  shallow=ship_kind==19
  mouse_filter=Control.MOUSE_FILTER_STOP
  mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
- tooltip_text="Tap to replay"
+ tooltip_text=L10N.t("Tap to replay")
  mode=0
  if ship_kind==21: mode=7
  elif ship_kind in [2,8,10]: mode=1
@@ -150,17 +151,17 @@ func _draw() -> void:
  if lane==0: draw_water_ship(hull_skin,ally_pos.x,width,1,shallow)
  else: paint(hull,ally_pos,width,Color(.67,.85,1.0,.91) if lane==1 else Color.WHITE)
  if mode==4 and clock>.64 and clock<4.3:
-  draw_string(ThemeDB.fallback_font,foe_pos+Vector2(-39,-70),"REPAIRING",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("a0e4bc"))
+  draw_string(L10N.font(),foe_pos+Vector2(-39,-70),L10N.t("REPAIRING"),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("a0e4bc"))
  draw_rect(Rect2(0,0,580,47),Color("102a3e"))
  draw_rect(Rect2(0,245,580,60),Color("102a3e"))
  draw_rect(Rect2(Vector2.ZERO,SIZE),Color("44768a"),false,1.2)
  draw_line(Vector2(0,47),Vector2(580,47),Color("426e81"))
  draw_rect(Rect2(17,60,5,5),CYAN)
- draw_string(ThemeDB.fallback_font,Vector2(29,66),"DEMONSTRATION",HORIZONTAL_ALIGNMENT_LEFT,-1,12,SKY)
- draw_string(ThemeDB.fallback_font,Vector2(17,31),hull_name,HORIZONTAL_ALIGNMENT_LEFT,-1,24,SKY)
- draw_string(ThemeDB.fallback_font,Vector2(373,29),MODE_NAMES[mode],HORIZONTAL_ALIGNMENT_RIGHT,188,13,GOLD)
- draw_string(ThemeDB.fallback_font,Vector2(17,270),MODE_NOTES[mode],HORIZONTAL_ALIGNMENT_LEFT,-1,14,SKY)
- draw_string(ThemeDB.fallback_font,Vector2(415,271),"Tap to replay",HORIZONTAL_ALIGNMENT_RIGHT,147,12,Color(.62,.8,.88))
+ draw_string(L10N.font(),Vector2(29,66),L10N.t("DEMONSTRATION"),HORIZONTAL_ALIGNMENT_LEFT,-1,12,SKY)
+ draw_string(L10N.font(),Vector2(17,31),hull_name,HORIZONTAL_ALIGNMENT_LEFT,-1,24,SKY)
+ draw_string(L10N.font(),Vector2(373,29),L10N.t(MODE_NAMES[mode]),HORIZONTAL_ALIGNMENT_RIGHT,188,13,GOLD)
+ draw_string(L10N.font(),Vector2(17,270),L10N.t(MODE_NOTES[mode]),HORIZONTAL_ALIGNMENT_LEFT,-1,14,SKY)
+ draw_string(L10N.font(),Vector2(415,271),L10N.t("Tap to replay"),HORIZONTAL_ALIGNMENT_RIGHT,147,12,Color(.62,.8,.88))
  draw_rect(Rect2(17,287,546,2),Color("315367"))
  draw_rect(Rect2(17,287,546*clock/LENGTH,2),CYAN)
  draw_set_transform(Vector2.ZERO)

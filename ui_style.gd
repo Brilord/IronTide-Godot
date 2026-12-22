@@ -27,6 +27,16 @@ static func slab(parent: Node,area: Rect2,fill: Color,border: Color=LINE,corner:
  parent.add_child(box)
  return box
 
+# Fit short captions in their assigned width, with a readable lower bound.
+# Multi-line paragraphs are sized and wrapped by their caller.
+static func fit_caption(node: Label, width: float, default_size: int):
+ if node.text.is_empty() or node.text.contains("\n"): return
+ var font: Font=node.get_theme_font("font")
+ var candidate: int=default_size
+ while candidate>14 and font.get_string_size(node.text,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>width:
+  candidate-=1
+ node.add_theme_font_size_override("font_size",candidate)
+
 static func label(parent: Node,text: String,area: Rect2,font_size: int,tint: Color=WHITE) -> Label:
  var node=Label.new()
  node.text=text
@@ -36,6 +46,7 @@ static func label(parent: Node,text: String,area: Rect2,font_size: int,tint: Col
  node.add_theme_font_size_override("font_size",font_size)
  node.add_theme_color_override("font_color",tint)
  parent.add_child(node)
+ if area.size.y <= font_size*2: fit_caption(node,area.size.x,font_size)
  return node
 
 static func action(b: Button,featured: bool=false,tactical: bool=false):

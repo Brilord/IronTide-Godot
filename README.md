@@ -1,4 +1,4 @@
-# Iron Tide — Fleet Command v3.1.0 development build
+# Iron Tide — Fleet Command v3.2.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
 
@@ -131,3 +131,10 @@ This remains a development build. Automated headless regression suites and Andro
 - MUSIC adjusts the `IronMusic` bus independently; MUTE ALL mutes music, effects and comms, and pauses the music transport without resetting the saved slider levels. Commander voice and the menu comms preview duck music via the existing mixer. Battery Saver retains music and sea/weather ambience while skipping the additional engine layer.
 - Battle Pause/Resume preserves playback positions. Application focus loss, application suspension and SceneTree pause independently suspend audio; the game resumes when all suspension reasons clear, except an intentionally paused battle stays paused. Audio loops, comms and effects respect these transitions.
 - `tests/soundtrack.gd` exercises the imported asset, native loop wrap, music-bus controls, comms ducking, pause positions, application notifications, replay/return, all battle launch paths and low-power behavior. CI runs every suite with fresh user:// data, independently of other tests. Headless verifies transport state and timing, not the subjective quality of the audible loop seam or Android device-specific interruption behavior.
+
+### 3.2.0 — 한국어 / Korean language support
+
+- Korean is selected automatically on Korean-locale devices; other locales default to English. Open **More → Settings → 한국어 / ENGLISH** to change language immediately. The choice is stored in the existing campaign config (`settings/language`), independently of progress.
+- The bilingual display catalog covers the command deck, fleet and officer management, missions, battle HUD, all practice modes, dynamic orders and timers, briefings, advice, results, and save backup. English source keys and gameplay identifiers remain stable. Synthesized commander audio remains unchanged; its on-screen dialogue is localized.
+- Bundled Noto Sans CJK KR UI subset (SIL OFL 1.1) provides every modern Hangul syllable plus Korean jamo, Latin and interface symbols. The project's default theme and custom canvas labels use the bundled font with system fallback enabled.
+- Korean touch checks at both phone viewport sizes and a dedicated localization regression verify catalog parity, format placeholders, glyph coverage, language switching and saved preference. Run `godot --headless --path . --script tests/localization.gd` or `godot --headless --path . --script tests/touch.gd -- --small --finger --ko`.
