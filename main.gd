@@ -1,5 +1,15 @@
 extends Node2D
 const L10N=preload("res://localization.gd")
+const DEVICE=preload("res://device_policy.gd")
+const FEEDBACK=preload("res://battle_feedback.gd")
+signal checkpoint_requested
+var feedback=FEEDBACK.new()
+var haptics_enabled=true
+var reduced_effects=false
+var keep_awake_requested=false
+var feedback_live=false
+var safe_refresh=0.0
+var restart_completed=false
 
 # Independent reconstruction: values are deliberately tunable, not extracted Flash data.
 const FLEET_CATALOG = preload("res://fleet_catalog.gd")
@@ -291,6 +301,8 @@ var scroll_slider: HSlider
 var rng = RandomNumberGenerator.new()
 
 func _ready():
+ get_tree().set_quit_on_go_back(false)
+ get_tree().set_auto_accept_quit(false)
  rng.randomize()
  weather=EXP.chapter(stage)%4
  init_audio()
@@ -644,12 +656,48 @@ func practice_wave():
  more_cover.hide()
 
 func _notification(what: int):
- if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
-  pointer_scrolling=false
-  fleet_press=false
+ match what:
+  NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_WM_CLOSE_REQUEST:
+   # Campaign is the sole owner of Back dispatch for its child battle.
+   if not configured and is_instance_valid(ui_layer): handle_back()
+  NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+   pointer_scrolling=false
+   fleet_press=false
+   fleet_drag=false
+   feedback.suspended=true
+   keep_awake_requested=false
+   DEVICE.keep_awake(self,false)
+  NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+   if is_instance_valid(ui_layer): fit_ui.call_deferred()
 
 func fit_ui():
  MOBILE.apply_to(ui_layer,get_tree().root)
+ queue_redraw()
+
+func update_keep_awake():
+ var desired: bool=is_inside_tree() and result=="" and not app_suspended
+ keep_awake_requested=desired
+ DEVICE.keep_awake(self,desired)
+
+func handle_back():
+ if not is_instance_valid(more_cover): return
+ if result!="":
+  request_menu()
+  return
+ if guide_cover.visible: close_guide()
+ elif aim_drawer.visible: aim_drawer.hide()
+ elif order_cover.visible: order_cover.hide()
+ elif more_cover.visible: more_cover.hide()
+ elif is_instance_valid(inspect_panel) and inspect_panel.visible:
+  inspect_uid=-1
+  inspect_panel.hide()
+  queue_redraw()
+ elif is_instance_valid(frame_panel) and frame_panel.visible: frame_panel.hide()
+ else:
+  paused=true
+  open_more()
+  update_hud()
+  checkpoint_requested.emit()
 
 func battlefield_pointer(event: InputEvent):
  if training or projectile_drill or result!="": return
@@ -664,7 +712,7 @@ func battlefield_pointer(event: InputEvent):
    pointer_scrolling=false
    if not pointer_dragged and event.position.distance_to(pointer_origin)<10.0:
     var screen_pos: Vector2=field_drag.get_global_transform_with_canvas()*event.position
-    var world_pos: Vector2=get_global_transform_with_canvas().affine_inverse()*screen_pos+Vector2(camera_x,0.0)
+    var world_pos: Vector2=get_global_transform_with_canvas().affine_inverse()*screen_pos+Vector2(camera_x,0.0)-feedback.shake_offset()
     inspect_uid=INSPECT.pick(self,world_pos)
     INSPECT.refresh(self)
     queue_redraw()
@@ -915,6 +963,8 @@ func make_debrief(layer: CanvasLayer):
 
 func show_debrief():
  if not is_instance_valid(debrief) or debrief.visible: return
+ update_keep_awake()
+ feedback.vibrate(72 if result=="Victory" else 50,true)
  radio_card.hide()
  inspect_uid=-1
  if is_instance_valid(inspect_panel): inspect_panel.hide()
@@ -938,6 +988,7 @@ func show_debrief():
  more_cover.hide()
  if training: training_banner.hide()
  if result=="Victory": play_voice("victory")
+ checkpoint_requested.emit()
 
 func defeat_tip() -> String:
  var aa: String=""
@@ -985,6 +1036,7 @@ func sandbox_wave():
 
 func deploy(i: int):
  if not can_deploy(i): return
+ feedback.vibrate(19)
  if hacked_mode:
   spawn(i,1)
   show_fleet_notice(L10N.t("%s sent!")%L10N.t(DATA[i].name))
@@ -1177,7 +1229,9 @@ func show_fleet_guide():
  guide_cover.show()
 
 func request_menu():
- menu_requested.emit()
+ if not configured and menu_requested.get_connections().is_empty():
+  get_tree().change_scene_to_file("res://Campaign.tscn")
+ else: menu_requested.emit()
 
 func use_skill():
  if not active() or skill_cd>0.0: return
@@ -1196,6 +1250,7 @@ func use_skill():
 
 func toggle_pause():
  paused = not paused
+ if paused: checkpoint_requested.emit()
 func toggle_speed():
  speed = 2.0 if speed==1.0 else 1.0
 func set_camera(v: float):
@@ -1211,6 +1266,10 @@ func next_stage():
   restart(false)
 
 func restart(_unused: bool):
+ feedback_live=false
+ feedback.configure(haptics_enabled,reduced_effects,low_power)
+ feedback.reset()
+ feedback.suspended=app_suspended
  battle_advice.reset()
  frame_check.reset()
  if is_instance_valid(frame_panel): frame_panel.hide()
@@ -1323,6 +1382,10 @@ func restart(_unused: bool):
  update_hud()
  if not training and not projectile_drill: radio("repair" if fleet_drill else "launch",true)
  if training: training_copy()
+ feedback_live=true
+ update_keep_awake()
+ if restart_completed: checkpoint_requested.emit()
+ restart_completed=true
 
 func seed_fleet_drill():
  # Starts with a crippled flagship substitute, an escort, and a tender.
@@ -1415,6 +1478,8 @@ func nearest_target(u: Dictionary, mask: int, reach: float) -> Dictionary:
 func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: float,kind: int,delay: float=0.0,blast: float=0.0,pattern: Dictionary={}):
  if projectiles.size()>=MAX_PROJECTILES: return
  var flight=clampf(a.distance_to(b)/SHOT_SPEED[kind],0.09,1.6)
+ if feedback_live and delay==0.0 and kind in [FX_SHELL,FX_FLAK,FX_MACHINE_GUN,FX_TRACER,FX_ROCKET] and shot_in_view(a.x):
+  feedback.muzzle(a,a.direction_to(b))
  projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"blast":blast,"pattern":pattern,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
 
 func projectile_endpoint(p: Dictionary, blend: float) -> Vector2:
@@ -1440,6 +1505,8 @@ func projectile_burst_size(attacker: int, style: int) -> int:
 
 func add_impact(p: Vector2, kind: int, size: float, duration: float):
  if p.x<camera_x-250.0 or p.x>camera_x+W+250.0: return
+ if feedback_live and kind in [FX_DECK_BLAST,FX_SHELL,FX_BOMB,FX_ROCKET] and result=="":
+  feedback.blast(p,size)
  if effects.size()>=MAX_DRAW_IMPACTS and size>=45.0:
   var weakest:=0
   for i in range(1,effects.size()):
@@ -1459,6 +1526,7 @@ func add_impact(p: Vector2, kind: int, size: float, duration: float):
 func damage_base(side: int, amount: float):
  if training or amount<=0.0: return
  if (survival or mission!=OBJ.SIEGE) and side==1: return
+ var before: float=enemy_hp if side==1 else home_hp
  if side==1:
   if enemy_hp<=0.0: return
   var threshold: float=max_enemy()*(0.2 if classic_pacing.is_empty() else float(classic_pacing.flag))
@@ -1478,6 +1546,10 @@ func damage_base(side: int, amount: float):
  elif not hacked_mode and home_hp>0.0:
   home_hp-=amount
   if home_hp<=0.0: base_destruction(90.0)
+ var at:=Vector2(FIELD-90.0 if side==1 else 90.0,SEA-49.0)
+ var after: float=enemy_hp if side==1 else home_hp
+ if feedback_live and shot_in_view(at.x):
+  feedback.hit(at,maxf(0.0,before-maxf(0.0,after)),side==1,true)
 
 func base_destruction(x: float):
  add_impact(Vector2(x,SEA-52.0),FX_DECK_BLAST,104.0,1.65)
@@ -1632,6 +1704,8 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  if t.boss and encounter==ENCOUNTER.BREAKWATER and flagship_phase==1: armor+=.20
  var applied: float=damage*(1.0-armor)
  var was_alive: bool=t.hp>0
+ if feedback_live and shot_in_view(t.x) and contact_visible(t):
+  feedback.hit(Vector2(t.x,t.visual_y-22.0),minf(t.hp,applied),t.side==-1)
  t.hp-=applied
  if was_alive and t.hp<=0 and t.side==1 and DATA[t.kind].lane!=2 and t.kind!=TRANSPORT and not t.fixed:
   var cause: int=ADVICE.Cause.AIR if style in [FX_BOMB,FX_AIR_TORP] else (ADVICE.Cause.TORPEDO if style==FX_TORPEDO else ADVICE.Cause.OTHER)
@@ -1742,6 +1816,15 @@ func tick_objective(dt: float) -> String:
 
 func _process(delta: float):
  if app_suspended: return
+ if OS.has_feature("mobile"):
+  safe_refresh+=delta
+  if safe_refresh>=.5:
+   safe_refresh=0.0
+   fit_ui()
+ feedback.configure(haptics_enabled,reduced_effects,low_power)
+ feedback.tick(delta)
+ update_keep_awake()
+
  if is_instance_valid(frame_panel) and frame_panel.visible:
   if frame_check.tick(Time.get_ticks_usec(),active() and not more_cover.visible and not order_cover.visible and not guide_cover.visible and not aim_drawer.visible):
    update_frame_check()
@@ -1769,29 +1852,24 @@ func _process(delta: float):
  if hud_due:
   update_hud()
   hud_timer=0.0
- if active() or hud_due or not sinking.is_empty() or not wrecks.is_empty() or atmosphere.busy() or shot_art.busy(): queue_redraw()
+ if active() or hud_due or not sinking.is_empty() or not wrecks.is_empty() or atmosphere.busy() or shot_art.busy() or feedback.busy(): queue_redraw()
 
 func update_hud():
  BATTLE_HUD.update_hud(self)
  INSPECT.refresh(self)
 
 func _unhandled_input(event: InputEvent):
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+  handle_back()
+  get_viewport().set_input_as_handled()
+  return
  if projectile_drill and event is InputEventKey and event.pressed and not event.echo:
-  if event.keycode==KEY_ESCAPE: request_menu()
   if event.keycode==KEY_TAB:
    scroll_fleet(0.0 if is_equal_approx(fleet_offset,fleet_max_offset()) else fleet_offset+SHIP_PITCH*5.0)
   if event.keycode>=KEY_1 and event.keycode<=KEY_6:
    var first: int=maxi(0,ceili((fleet_offset-SHIP_CARD.x*.5)/SHIP_PITCH))
    var index: int=first+event.keycode-KEY_1
    if index<SHOT_RANGE.CARDS.size() and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x: SHOT_RANGE.fire_card(self,index)
-  return
- if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-  if guide_cover.visible: close_guide()
-  elif aim_drawer.visible: aim_drawer.hide()
-  elif order_cover.visible: order_cover.hide()
-  elif more_cover.visible: more_cover.hide()
-  elif result=="": open_more()
-  else: request_menu()
   return
  if event is InputEventKey and event.pressed and not event.echo:
   if guide_cover.visible or more_cover.visible or order_cover.visible or result_cover.visible: return
@@ -1861,7 +1939,10 @@ func start_ambience():
 
 func on_audio_suspension(suspended: bool):
  app_suspended=suspended
+ feedback.suspended=suspended
+ update_keep_awake()
  sync_audio_pause()
+ if not suspended and is_instance_valid(ui_layer): fit_ui.call_deferred()
 
 func sync_audio_pause():
  if not is_instance_valid(soundtrack): return
@@ -1943,6 +2024,8 @@ func update_audio(dt: float):
   engines.volume_db=engine_gain
 
 func _exit_tree():
+ keep_awake_requested=false
+ DEVICE.keep_awake(self,false)
  if is_instance_valid(soundtrack): soundtrack.leave_battle(self)
 
 func hull_width(u: Dictionary) -> float:

@@ -9,9 +9,9 @@ static func sprite(canvas: Node2D,battle,key: String,side: int,x: float,y: float
  var tex: Texture2D=battle.textures[key+("_enemy" if side==-1 else "")]
  var h: float=width*float(tex.get_height())/float(tex.get_width())
  if reverse:
-  canvas.draw_set_transform(Vector2(x-battle.camera_x,y),0.0,Vector2(-1,1))
+  canvas.draw_set_transform(Vector2(x-battle.camera_x,y)+battle.feedback.shake_offset(),0.0,Vector2(-1,1))
   canvas.draw_texture_rect(tex,Rect2(-width/2,-h,width,h),false,tint)
-  canvas.draw_set_transform(Vector2(-battle.camera_x,0))
+  canvas.draw_set_transform(Vector2(-battle.camera_x,0)+battle.feedback.shake_offset())
  else:
   canvas.draw_texture_rect(tex,Rect2(x-width/2,y-h,width,h),false,tint)
 
@@ -39,7 +39,7 @@ static func draw_seascape(canvas: Node2D,battle):
 static func draw_frame(canvas: Node2D,battle):
  if not battle.textures.has("background"): return
  draw_background(canvas,battle)
- canvas.draw_set_transform(Vector2(-battle.camera_x,0))
+ canvas.draw_set_transform(Vector2(-battle.camera_x,0)+battle.feedback.shake_offset())
  battle.atmosphere.draw_water(canvas,battle.camera_x-120.0,battle.camera_x+battle.W+120.0)
  battle.shot_art.draw(canvas,battle.camera_x-105.0,battle.camera_x+battle.W+105.0)
  # Draw trajectories behind hull silhouettes and the effects layer above them.
@@ -47,8 +47,11 @@ static func draw_frame(canvas: Node2D,battle):
  draw_harbors(canvas,battle)
  draw_fleets(canvas,battle)
  draw_battle_effects(canvas,battle)
- canvas.draw_set_transform(Vector2.ZERO)
+ battle.feedback.draw(canvas,battle.camera_x-80.0,battle.camera_x+battle.W+80.0)
+ # The tactical overview stays aligned with the safe-area HUD, not the shake.
+ canvas.draw_set_transform_matrix(battle.ui_layer.transform if is_instance_valid(battle.ui_layer) else Transform2D.IDENTITY)
  draw_tactical_map(canvas,battle)
+ canvas.draw_set_transform(Vector2.ZERO)
 
 static func draw_background(canvas: Node2D,battle):
  canvas.draw_rect(Rect2(0,0,battle.W,648),battle.UI.INK)

@@ -1,4 +1,4 @@
-# Iron Tide — Fleet Command v3.2.0 development build
+# Iron Tide — Fleet Command v3.3.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
 
@@ -138,3 +138,12 @@ This remains a development build. Automated headless regression suites and Andro
 - The bilingual display catalog covers the command deck, fleet and officer management, missions, battle HUD, all practice modes, dynamic orders and timers, briefings, advice, results, and save backup. English source keys and gameplay identifiers remain stable. Synthesized commander audio remains unchanged; its on-screen dialogue is localized.
 - Bundled Noto Sans CJK KR UI subset (SIL OFL 1.1) provides every modern Hangul syllable plus Korean jamo, Latin and interface symbols. The project's default theme and custom canvas labels use the bundled font with system fallback enabled.
 - Korean touch checks at both phone viewport sizes and a dedicated localization regression verify catalog parity, format placeholders, glyph coverage, language switching and saved preference. Run `godot --headless --path . --script tests/localization.gd` or `godot --headless --path . --script tests/touch.gd -- --small --finger --ko`.
+
+### v3.3.0 — Real-phone touch and device polish (휴대폰 조작 개선)
+
+- Android Back is routed through open battle overlays before opening the paused battle menu; menu Back returns to the previous screen. The command deck asks before exiting (게임을 종료할까요? in Korean). Desktop Escape follows the same route.
+- Battles request screen keep-awake, including intentional pauses, and release it on backgrounding, debrief or leaving the battle. Menu and battle controls fit the device's safe display rectangle, accounting for screen scaling and letterboxing. Resize and foreground events refresh the fit.
+- Campaign writes are atomic. Android pause/focus loss, manual battle pause and confirmed exit save immediately; active battles also checkpoint every 15 seconds. Relaunch restores the last saved live battle in a paused state, including production queues, ship state, projectile references, objective progress and combat RNG. Explicitly leaving or finishing a match clears the checkpoint. A sudden kill before the next checkpoint can still lose recent unsaved seconds.
+- Settings → Haptics / Reduced Effects (진동 / 효과 줄이기) persist with the campaign. Deployment, strong impacts and results request short, rate-limited vibration. Major explosions and harbor hits add brief shake and impact flash; significant hits display damage numbers and visible weapons add muzzle flashes. Extra visuals are bounded (18 numbers, 14 flashes, 24 muzzle flashes, 5 design-pixel shake amplitude). Battery Saver disables these new effects and vibration without changing saved preferences.
+- `tests/device_polish.gd` covers Back routing, screen-awake ownership, safe-area transforms, settings, atomic save and cold battle restoration, capped feedback and a seeded match comparison across all three effect modes. The CI also runs both Korean and English touch checks at wide and small resolutions.
+- Native gesture delivery, actual cutout/gesture-bar geometry, tactile feedback and Android process lifecycle still need a Galaxy hardware check. The debug and preview builds use a CI-generated signing key; a stable signing key is required for seamless upgrades over a previously installed build.

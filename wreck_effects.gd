@@ -118,6 +118,6 @@ static func draw(canvas: Node2D,b,w: Dictionary):
  var p:=pose(w,b.SEA)
  var tex: Texture2D=b.textures[CAT.DATA[w.kind].art+("_enemy" if w.side==-1 else "")]
  var reversed: bool=w.heading!=w.side and w.lane==0
- canvas.draw_set_transform(Vector2(p.at.x-b.camera_x,p.at.y),p.roll,Vector2(-1.0 if reversed else 1.0,1.0))
+ canvas.draw_set_transform(Vector2(p.at.x-b.camera_x,p.at.y)+b.feedback.shake_offset(),p.roll,Vector2(-1.0 if reversed else 1.0,1.0))
  canvas.draw_texture_rect(tex,Rect2(-w.width*.5,-w.height,w.width,w.height),false,p.tint)
- canvas.draw_set_transform(Vector2(-b.camera_x,0))
+ canvas.draw_set_transform(Vector2(-b.camera_x,0)+b.feedback.shake_offset())

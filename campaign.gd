@@ -7,6 +7,18 @@ const EXP = preload("res://expansion.gd")
 const OBJ = preload("res://objectives.gd")
 const UI = preload("res://ui_style.gd")
 const MOBILE=preload("res://mobile_fit.gd")
+const DEVICE=preload("res://device_policy.gd")
+const CHECKPOINT=preload("res://battle_checkpoint.gd")
+var haptics_enabled=true
+var reduced_effects=false
+var back_action: Callable
+var current_screen=""
+var active_dialog: ConfirmationDialog
+var ready_for_device=false
+var pending_checkpoint: Dictionary={}
+var checkpoint_clock=0.0
+var safe_refresh=0.0
+var save_count=0
 var low_power=false
 var simple_controls=true
 var officer_tips=true
@@ -67,6 +79,9 @@ var battle: GAME
 var bg: Texture2D = preload("res://assets/battlefield.png")
 
 func _ready():
+ get_tree().set_quit_on_go_back(false)
+ get_tree().set_auto_accept_quit(false)
+ DEVICE.menu_idle()
  read_save()
  apply_frame_limit()
  soundtrack=get_node("/root/Soundtrack")
@@ -79,6 +94,8 @@ func _ready():
  get_tree().root.size_changed.connect(fit_menu)
  fit_menu.call_deferred()
  show_main()
+ ready_for_device=true
+ if not pending_checkpoint.is_empty(): restore_saved_battle.call_deferred()
 
 func officer_portrait(index: int) -> Texture2D:
  var new_portrait: Texture2D=VISUAL.texture("crew/commander_%d"%index,"webp")
@@ -104,6 +121,10 @@ func read_save():
   survival_best=int(cfg.get_value("meta","survival_best",0))
   muted=bool(cfg.get_value("settings","muted",false))
   low_power=bool(cfg.get_value("settings","low_power",false))
+  haptics_enabled=bool(cfg.get_value("settings","haptics",true))
+  reduced_effects=bool(cfg.get_value("settings","reduced_effects",false))
+  var active_save: Variant=cfg.get_value("session","active_battle",{})
+  if active_save is Dictionary and CHECKPOINT.valid(active_save.get("state",{})): pending_checkpoint=active_save
   simple_controls=bool(cfg.get_value("settings","simple_controls",true))
   officer_tips=bool(cfg.get_value("settings","officer_tips",true))
   for i in range(3):
@@ -119,7 +140,7 @@ func read_save():
    opened[1] = clampi(int(cfg.get_value("campaign","unlocked",1)),1,100)
  if highest_unlock() < EXP.unlocked_at(commander): commander=0
 
-func write_save():
+func write_save(save_live: bool=true):
  var cfg = ConfigFile.new()
  for i in range(3): cfg.set_value("campaign",str(i),opened[i])
  cfg.set_value("campaign","ratings",ratings)
@@ -134,17 +155,49 @@ func write_save():
  cfg.set_value("meta","survival_best",survival_best)
  cfg.set_value("settings","muted",muted)
  cfg.set_value("settings","low_power",low_power)
+ cfg.set_value("settings","haptics",haptics_enabled)
+ cfg.set_value("settings","reduced_effects",reduced_effects)
  cfg.set_value("settings","simple_controls",simple_controls)
  cfg.set_value("settings","officer_tips",officer_tips)
  for i in range(3): cfg.set_value("audio",str(i),audio_mix[i])
  for i in range(research.size()): cfg.set_value("research",str(i),research[i])
  for i in range(ship_levels.size()): cfg.set_value("shipyard",str(i),ship_levels[i])
- cfg.save(SAVE)
+ if save_live and is_instance_valid(battle) and battle.result=="" and battle.restart_completed:
+  cfg.set_value("session","active_battle",{"mode":mode,"stage":selected_stage,"classic":classic_selection,"encounter":encounter_drill,"drill":drill,"fleet":drill_fleet,"range":battle.projectile_drill,"state":CHECKPOINT.capture(battle)})
+ elif not pending_checkpoint.is_empty(): cfg.set_value("session","active_battle",pending_checkpoint)
+ # Write then atomically replace the prior save. A failed write cannot truncate
+ # the existing campaign or checkpoint.
+ var err: int=cfg.save(SAVE+".tmp")
+ if err==OK: err=DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE+".tmp"),ProjectSettings.globalize_path(SAVE))
+ if err!=OK: push_error("Iron Tide save failed: %s"%error_string(err))
+ else:
+  save_count+=1
+  checkpoint_clock=0.0
+
+func restore_saved_battle():
+ if pending_checkpoint.is_empty() or is_instance_valid(battle): return
+ var saved: Dictionary=pending_checkpoint
+ pending_checkpoint={}
+ var saved_mode: String=str(saved.get("mode",""))
+ if saved_mode not in ["campaign","survival","training","hacked","classic_opening","story"]: return
+ mode=saved_mode
+ selected_stage=clampi(int(saved.get("stage",1)),1,100)
+ classic_selection=clampi(int(saved.get("classic",-1)),-1,CLASSIC.BOSSES.size()-1)
+ if mode=="classic_opening" and (classic_selection<0 or classic_selection>=OPENINGS.STAGES.size()): return
+ encounter_drill=clampi(int(saved.get("encounter",0)),0,3)
+ drill=clampi(int(saved.get("drill",0)),0,3)
+ drill_fleet=bool(saved.get("fleet",false))
+ pending_projectile_drill=bool(saved.get("range",false))
+ start_battle()
+ if is_instance_valid(battle): CHECKPOINT.restore(battle,saved.state)
 
 func highest_unlock() -> int:
  return maxi(opened[0],maxi(opened[1],opened[2]))
 
-func screen():
+func screen(id: String="", previous: Callable=Callable()):
+ current_screen=id
+ back_action=previous
+ close_active_dialog()
  stop_preview()
  lobby_portrait=null
  bridge=null
@@ -219,6 +272,15 @@ func picture(tex: Texture2D,x: float,y: float,w: float,h: float) -> TextureRect:
  return t
 
 func _process(delta: float):
+ if OS.has_feature("mobile"):
+  safe_refresh+=delta
+  if safe_refresh>=.5:
+   safe_refresh=0.0
+   fit_menu()
+ if is_instance_valid(battle) and battle.active():
+  checkpoint_clock+=delta
+  if checkpoint_clock>=15.0: write_save()
+
  if is_instance_valid(soundtrack) and soundtrack.battle_id==0 and not soundtrack.suspended:
   var target: float=9.0 if is_instance_valid(preview_player) and preview_player.playing and preview_player.bus=="IronComms" else 0.0
   preview_duck=move_toward(preview_duck,target,delta*(72.0 if target>preview_duck else 19.0))
@@ -234,7 +296,7 @@ func _process(delta: float):
    bridge.size=root.size+Vector2(34,28)
 
 func show_main():
- screen()
+ screen("main")
  mode="campaign"
  var scrim: ColorRect=root.get_child(1) as ColorRect
  scrim.color=Color(.014,.035,.06,.53)
@@ -267,15 +329,15 @@ func show_main():
  UI.label(band,L10N.t(EXP.OFFICERS[commander]),Rect2(14,28,339,34),28,UI.WHITE)
  UI.label(band,L10N.upper(ROLES[commander%4]),Rect2(14,75,339,19),14,UI.DIM)
 
-func hub(title: String,subtitle: String):
- screen()
+func hub(id: String,title: String,subtitle: String):
+ screen(id,show_main)
  label_at(L10N.t("IRON TIDE   /   COMMAND"),49,32,1045,15,UI.GOLD)
  label_at(title,46,58,1050,47,UI.WHITE)
  label_at(subtitle,49,121,1045,21,UI.DIM)
  btn(L10N.t("COMMAND DECK"),48,561,229,60,show_main,false,"back")
 
 func show_play():
- hub(L10N.t("OPERATIONS"),L10N.t("New here? Start with one short practice battle."))
+ hub("play",L10N.t("OPERATIONS"),L10N.t("New here? Start with one short practice battle."))
  var art: Texture2D=VISUAL.texture("campaign/art_0","webp")
  if art!=null: bridge.texture=art
  btn(L10N.t("LEARN TO PLAY"),48,203,461,269,launch_training,true,"learn")
@@ -291,14 +353,14 @@ func launch_training():
  start_battle()
 
 func show_fleet_hub():
- hub(L10N.t("FLEET"),L10N.t("Inspect your ships, choose an officer, or improve your fleet."))
+ hub("fleet",L10N.t("FLEET"),L10N.t("Inspect your ships, choose an officer, or improve your fleet."))
  btn(L10N.t("SHIPYARD"),48,194,516,133,show_shipyard,true,"shipyard")
  btn(L10N.t("COMMANDERS"),588,194,516,133,show_commanders,false,"officer")
  btn(L10N.t("RESEARCH"),48,350,516,133,show_research,false,"research")
  btn(L10N.t("DORMITORY"),588,350,516,133,show_dorm,false,"dorm")
 
 func show_system_hub():
- hub(L10N.t("MORE"),L10N.t("Manage your save, game settings, and mission rewards."))
+ hub("more",L10N.t("MORE"),L10N.t("Manage your save, game settings, and mission rewards."))
  btn(L10N.t("SETTINGS"),48,202,335,123,show_audio,true,"settings")
  btn(L10N.t("SAVE BACKUP"),408,202,335,123,show_backup,false,"save")
  btn(L10N.t("HOW TO PLAY"),768,202,335,123,show_help,false,"book")
@@ -318,15 +380,15 @@ func set_language(code: String):
  show_audio()
 
 func show_audio():
- screen()
+ screen("settings",save_audio_back)
  label_at(L10N.t("AUDIO & PERFORMANCE"),48,30,650,42)
  btn("한국어",780,24,150,52,set_language.bind("ko"),L10N.language=="ko")
  btn("ENGLISH",945,24,155,52,set_language.bind("en"),L10N.language=="en")
  label_at(L10N.t("Music, battle effects, and synthesized commander comms each have their own volume."),50,83,1050,20,UI.DIM)
  var names: Array=[L10N.t("MUSIC"),L10N.t("BATTLE SOUNDS"),L10N.t("COMMANDER VOICE")]
  for i in range(3):
-  var y: float=154.0+i*106.0
-  UI.slab(root,Rect2(50,y,1050,86),UI.PANEL,UI.LINE,7)
+  var y: float=119.0+i*86.0
+  UI.slab(root,Rect2(50,y,1050,76),UI.PANEL,UI.LINE,7)
   label_at(names[i],70,y+17,250,19,UI.ICE)
   var amount: Label=label_at("%d%%"%roundi(float(audio_mix[i])*100.0),938,y+17,140,19)
   var slider=HSlider.new()
@@ -340,15 +402,29 @@ func show_audio():
   slider.value_changed.connect(set_mix_level.bind(i,amount))
   slider.drag_ended.connect(func(_changed: bool):write_save())
   root.add_child(slider)
- btn(L10N.t("MUTE ALL") if not muted else L10N.t("UNMUTE"),50,492,230,62,toggle_audio_here,false,"audio" if not muted else "mute")
- btn(L10N.t("BATTERY SAVER: 30 FPS") if low_power else L10N.t("STANDARD: 60 FPS"),316,492,382,62,toggle_low_power,true,"battery")
- var power_note: Label=label_at("",726,490,385,16,UI.DIM)
+ btn(L10N.t("MUTE ALL") if not muted else L10N.t("UNMUTE"),50,390,230,56,toggle_audio_here,false,"audio" if not muted else "mute")
+ btn(L10N.t("BATTERY SAVER: 30 FPS") if low_power else L10N.t("STANDARD: 60 FPS"),300,390,385,56,toggle_low_power,true,"battery")
+ btn(L10N.t("HAPTICS: OFF (SAVER)" if low_power else ("HAPTICS: ON" if haptics_enabled else "HAPTICS: OFF")),705,390,395,56,toggle_haptics,haptics_enabled and not low_power).disabled=low_power
+ btn(L10N.t("REDUCED EFFECTS: ON (SAVER)" if low_power else ("REDUCED EFFECTS: ON" if reduced_effects else "REDUCED EFFECTS: OFF")),50,457,475,56,toggle_reduced_effects,reduced_effects or low_power).disabled=low_power
+ var power_note: Label=label_at("",545,460,554,16,UI.DIM)
  power_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- power_note.size=Vector2(385,59)
- power_note.text=L10N.t("Tap to switch between smoother motion and lower power use.")
+ power_note.size=Vector2(554,56)
+ power_note.text=L10N.t("Battery Saver disables vibrations and extra hit effects.")
  btn(L10N.t("BACK"),50,573,180,52,save_audio_back,false,"back")
  btn(L10N.t("TEST BATTLE SOUND"),629,573,223,52,preview_effect.bind(false),false,"audio")
  btn(L10N.t("TEST COMMANDER"),875,573,225,52,preview_effect.bind(true),true,"radio")
+
+func toggle_haptics():
+ if low_power: return
+ haptics_enabled=not haptics_enabled
+ write_save()
+ show_audio()
+
+func toggle_reduced_effects():
+ if low_power: return
+ reduced_effects=not reduced_effects
+ write_save()
+ show_audio()
 
 func apply_frame_limit():
  Engine.max_fps=30 if low_power else 60
@@ -435,7 +511,7 @@ func apply_backup(data: Variant) -> bool:
  return true
 
 func show_backup():
- screen()
+ screen("backup",show_system_hub)
  label_at(L10N.t("CAMPAIGN BACKUP"),48,30,1060,42)
  label_at(L10N.t("Copy your save code somewhere private. Paste a saved code here when moving installs."),50,86,1050,20,UI.DIM)
  var edit=TextEdit.new()
@@ -467,7 +543,9 @@ func confirm_backup(edit: TextEdit,status: Label):
  if not data is Dictionary or data.get("iron_tide")!=1:
   status.text=L10N.t("That is not a valid Iron Tide save code.")
   return
+ close_active_dialog()
  var confirm=ConfirmationDialog.new()
+ active_dialog=confirm
  confirm.title=L10N.t("Import campaign save?")
  confirm.dialog_text=L10N.t("This replaces the progress in this install. Copy your current save first if you want to keep it.")
  add_child(confirm)
@@ -481,11 +559,58 @@ func confirm_backup(edit: TextEdit,status: Label):
  confirm.canceled.connect(confirm.queue_free)
  confirm.popup_centered(Vector2i(510,165))
 
+func close_active_dialog():
+ if is_instance_valid(active_dialog):
+  active_dialog.hide()
+  active_dialog.queue_free()
+ active_dialog=null
+
+func handle_back():
+ if is_instance_valid(active_dialog) and active_dialog.visible:
+  close_active_dialog()
+  return
+ if is_instance_valid(battle):
+  battle.handle_back()
+  return
+ if back_action.is_valid():
+  write_save()
+  back_action.call()
+ else: quit_game()
+
+func _notification(what: int):
+ if not ready_for_device: return
+ match what:
+  NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_WM_CLOSE_REQUEST: handle_back()
+  NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT: write_save()
+  NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN: fit_menu.call_deferred()
+
+func _unhandled_input(event: InputEvent):
+ if not is_instance_valid(battle) and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+  handle_back()
+  get_viewport().set_input_as_handled()
+
 func quit_game():
+ if is_instance_valid(active_dialog) and active_dialog.visible: return
+ close_active_dialog()
+ var confirm=ConfirmationDialog.new()
+ active_dialog=confirm
+ confirm.title=L10N.t("EXIT GAME")
+ confirm.dialog_text=L10N.t("Exit game?")
+ add_child(confirm)
+ confirm.get_ok_button().text=L10N.t("EXIT")
+ confirm.get_cancel_button().text=L10N.t("Cancel")
+ confirm.get_ok_button().custom_minimum_size=Vector2(155,60)
+ confirm.get_cancel_button().custom_minimum_size=Vector2(155,60)
+ confirm.confirmed.connect(confirm_exit)
+ confirm.canceled.connect(close_active_dialog)
+ confirm.popup_centered(Vector2i(440,175))
+
+func confirm_exit():
+ write_save()
  get_tree().quit()
 
 func show_difficulty():
- screen()
+ screen("difficulty",show_play)
  label_at(L10N.t("SELECT DIFFICULTY"),48,45,1000,42)
  var descriptions=[L10N.t("More room to learn"),L10N.t("Standard campaign balance"),L10N.t("Stronger enemy fleet")]
  for i in range(3):
@@ -503,7 +628,7 @@ func choose_difficulty(i: int):
  show_stages()
 
 func show_stages():
- screen()
+ screen("stages",show_difficulty)
  label_at(L10N.t("SELECT STAGE  /  ")+L10N.upper(DIFFICULTIES[difficulty]),38,22,1080,34)
  label_at(L10N.t("Complete each operation’s objective to unlock the next stage."),38,67,1076,18,Color("aab9c8"))
  for i in range(10):
@@ -539,7 +664,7 @@ func show_commanders_from_stages():
  commander_screen(true)
 
 func commander_screen(from_stages: bool):
- screen()
+ screen("commanders",show_stages if from_stages else show_fleet_hub)
  label_at(L10N.t("OFFICER ROSTER  /  %d–%d")%[officer_page*4+1,officer_page*4+4],38,24,1080,34)
  label_at(L10N.t("Recruit officers by advancing the campaign. Alternate commissions use variant portraits."),38,70,1080,18,Color("aab9c8"))
  for j in range(4):
@@ -549,7 +674,7 @@ func commander_screen(from_stages: bool):
   picture(officer_portrait(i),x,115,250,250)
   label_at(L10N.t(EXP.OFFICERS[i]),x,369,250,18,Color("c8ab6d"))
   label_at(L10N.t("Lv %d  |  Bond %d")%[officer_level(i),int(bonds.get(str(i),0))],x,402,250,17)
-  label_at(EXP.SKILLS[i%4],x,433,250,16)
+  label_at(L10N.t(EXP.SKILLS[i%4]),x,433,250,16)
   btn((L10N.t("Unlock at %d")%EXP.unlocked_at(i)) if locked else (L10N.t("SELECTED") if i==commander else L10N.t("SELECT")),x,473,250,55,choose_commander.bind(i,from_stages),i==commander).disabled=locked
  btn(L10N.t("PREV"),250,558,160,58,roster_page.bind(-1,from_stages),false,"back").disabled=officer_page==0
  btn(L10N.t("NEXT"),430,558,160,58,roster_page.bind(1,from_stages),false,"next").disabled=officer_page==4
@@ -570,7 +695,7 @@ func officer_level(i: int) -> int:
  return mini(30,1+floori(float(officer_xp.get(str(i),0))/100.0))
 
 func show_research():
- screen()
+ screen("research",show_fleet_hub)
  label_at(L10N.t("RESEARCH LAB  /  %d credits")%credits,38,25,1080,34)
  label_at(L10N.t("Permanent combat bonuses. Advanced programs require Lv 3 in their parent branch."),38,70,1080,18)
  for i in range(9):
@@ -593,7 +718,7 @@ func buy_research(i: int):
  show_research()
 
 func show_shipyard():
- screen()
+ screen("shipyard",show_fleet_hub)
  label_at(L10N.t("SHIPYARD  /  %d credits")%credits,38,25,1080,34)
  label_at(L10N.t("Refit your ships for +8% hull and +5% damage per level. Construction uses credits."),38,68,1080,18)
  for slot in range(10):
@@ -611,7 +736,7 @@ func show_shipyard():
 func show_ship_preview(index: int):
  var i: int=index if index in GAME.DEPLOY_IDS else GAME.DEPLOY_IDS.front()
  var d: Dictionary=GAME.DATA[i]
- screen()
+ screen("ship_preview",show_shipyard)
  label_at(L10N.t("FLEET DOSSIER  /  %02d")%[i+1],38,27,1076,21,UI.GOLD)
  label_at(L10N.upper(d.name),37,66,1080,40)
  var visual=PREVIEW.new()
@@ -649,7 +774,7 @@ func refit(i: int):
  show_ship_preview(i)
 
 func show_dorm():
- screen()
+ screen("dorm",show_fleet_hub)
  var key: String=str(commander)
  picture(officer_portrait(commander),38,94,400,400)
  label_at(L10N.t("DORMITORY  /  OFFICER PROFILE"),38,25,1080,34)
@@ -696,7 +821,7 @@ func personal_story():
  show_briefing()
 
 func show_missions():
- screen()
+ screen("missions",show_system_hub)
  label_at(L10N.t("MISSIONS & ACHIEVEMENTS"),38,25,1080,34)
  var goals=[1,5,15,30,60,100]
  var completed: int=ratings.size()
@@ -719,7 +844,7 @@ func claim(n: int):
  show_missions()
 
 func show_sandbox():
- screen()
+ screen("sandbox",show_play)
  label_at(L10N.t("PRACTICE"),48,38,1050,48,UI.GOLD)
  label_at(L10N.t("All ships unlocked. No practice battle changes your campaign."),50,119,1030,24,UI.DIM)
  btn(L10N.t("OPEN BATTLE"),50,200,325,148,show_skirmishes,true,"play")
@@ -729,7 +854,7 @@ func show_sandbox():
  btn(L10N.t("BACK"),50,548,178,61,show_play,false,"back")
 
 func show_skirmishes():
- screen()
+ screen("skirmishes",show_sandbox)
  label_at(L10N.t("OPEN BATTLE"),48,38,1050,48,UI.GOLD)
  label_at(L10N.t("Free builds, instant deployments, and an invulnerable harbor."),50,119,1030,23,UI.DIM)
  btn(L10N.t("HARBOR"),50,194,510,112,launch_sandbox.bind(1),true,"harbor")
@@ -739,7 +864,7 @@ func show_skirmishes():
  btn(L10N.t("BACK"),50,548,178,61,show_sandbox,false,"back")
 
 func show_objective_drills():
- screen()
+ screen("objectives",show_sandbox)
  label_at(L10N.t("OBJECTIVE DRILLS"),48,38,1050,48,UI.GOLD)
  label_at(L10N.t("Practice a mission or watch a damaged ship return for repairs."),50,119,1030,23,UI.DIM)
  btn(L10N.t("CONVOY ESCORT"),50,201,510,135,launch_drill.bind(2,OBJ.CONVOY),true,"shield")
@@ -749,7 +874,7 @@ func show_objective_drills():
  btn(L10N.t("BACK"),50,548,178,61,show_sandbox,false,"back")
 
 func show_boss_drills():
- screen()
+ screen("boss_drills",show_sandbox)
  label_at(L10N.t("FLAGSHIP DRILLS"),50,48,1020,41,UI.GOLD)
  label_at(L10N.t("Practice each bespoke encounter without changing your campaign."),50,108,1020,21,UI.DIM)
  btn(L10N.t("CLASSIC FLAGSHIPS  /  12 ENCOUNTERS"),50,363,1025,79,show_classic_drills,true,"trophy")
@@ -759,7 +884,7 @@ func show_boss_drills():
  btn(L10N.t("BACK"),50,549,178,57,show_sandbox,false,"back")
 
 func show_classic_openings():
- screen()
+ screen("classic_openings",show_sandbox)
  label_at(L10N.t("CLASSIC OPENINGS"),50,31,1030,42,UI.GOLD)
  label_at(L10N.t("Six full battles. Earn coins, build a fleet, and draw out the flagship."),50,104,1050,22,UI.DIM)
  for index in range(OPENINGS.STAGES.size()):
@@ -781,7 +906,7 @@ func launch_classic_opening(index: int):
  show_briefing()
 
 func show_classic_drills():
- screen()
+ screen("classic_drills",show_boss_drills)
  label_at(L10N.t("CLASSIC FLAGSHIPS"),50,31,1030,42,UI.GOLD)
  label_at(L10N.t("Twelve enemy flagships in original stage order. Iron Tide ships and rules."),50,85,1020,21,UI.DIM)
  for k in range(CLASSIC.BOSSES.size()):
@@ -870,8 +995,18 @@ func selected_encounter() -> int:
  if mode=="hacked": return encounter_drill
  return ENCOUNTER.STOCK
 
+func briefing_back() -> Callable:
+ if mode=="story": return show_dorm
+ if mode=="classic_opening": return show_classic_openings
+ if mode=="hacked":
+  if classic_selection>=0: return show_classic_drills
+  if encounter_drill!=ENCOUNTER.STOCK: return show_boss_drills
+  if drill!=OBJ.SIEGE: return show_objective_drills
+  return show_sandbox
+ return show_stages
+
 func show_briefing():
- screen()
+ screen("briefing",briefing_back())
  var art: Texture2D=VISUAL.texture("campaign/art_%d"%posmod(EXP.chapter(selected_stage),3),"webp")
  if art!=null: bridge.texture=art
  var st=selected_stage
@@ -900,11 +1035,7 @@ func show_briefing():
  typing_clock=0.13
  briefing_label.mouse_filter=Control.MOUSE_FILTER_STOP
  briefing_label.gui_input.connect(briefing_tap)
- var back: Callable=show_stages
- if mode=="story": back=show_dorm
- elif mode=="classic_opening": back=show_classic_openings
- elif mode=="hacked": back=show_classic_drills if classic>=0 else show_sandbox
- btn(L10N.t("BACK"),38,558,175,58,back,false,"back")
+ btn(L10N.t("BACK"),38,558,175,58,briefing_back(),false,"back")
  skip_button=btn(L10N.t("SHOW TEXT"),552,558,223,58,skip_typing)
  btn(L10N.t("START BATTLE"),795,558,319,58,start_battle,true,"play")
 
@@ -973,6 +1104,9 @@ func start_battle():
  battle.mission=selected_mission()
  battle.muted=muted
  battle.low_power=low_power
+ battle.haptics_enabled=haptics_enabled
+ battle.reduced_effects=reduced_effects
+ battle.checkpoint_requested.connect(write_save)
  battle.simple_controls=simple_controls or battle.training
  battle.radio_enabled=officer_tips
  battle.controls_changed.connect(set_controls_preference)
@@ -1019,6 +1153,8 @@ func finish_leave():
  remove_child(battle)
  battle.queue_free()
  battle=null
+ write_save(false)
+ DEVICE.menu_idle()
  soundtrack.set_settings(audio_mix,muted)
  if mode=="classic_opening":
   show_classic_openings()
@@ -1039,7 +1175,7 @@ func finish_leave():
  show_stages()
 
 func show_help():
- screen()
+ screen("help",show_system_hub)
  label_at(L10N.t("HOW TO PLAY"),38,35,1080,40)
  var instructions=label_at(L10N.t("1. Select a difficulty and an unlocked operation.\n2. Tap ship buttons to spend resources and queue units.\n3. Upgrade income, production, storage, repairs and base defenses.\n4. Counter surface ships, submarines and aircraft with suitable units.\n5. Use your commander's skill when ready (45-second cooldown).\n6. Follow the briefing: sink the flagship, escort transports, or defend the harbor.\n7. Win to unlock the next stage. Preserve base HP to earn up to three stars.\n\nDrag the battlefield or use the slider to scroll. Pause and 2x speed are available."),38,107,1060,24)
  instructions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

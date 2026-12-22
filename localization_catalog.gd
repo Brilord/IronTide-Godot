@@ -1,6 +1,16 @@
 extends RefCounted
 ## English source keys and concise Korean UI equivalents.
 const KO = {
+ "Exit game?": "게임을 종료할까요?",
+ "EXIT": "종료",
+ "HAPTICS: ON": "진동: 켜짐",
+ "HAPTICS: OFF": "진동: 꺼짐",
+ "HAPTICS: OFF (SAVER)": "진동: 꺼짐 (절전)",
+ "REDUCED EFFECTS: ON": "효과 줄이기: 켜짐",
+ "REDUCED EFFECTS: OFF": "효과 줄이기: 꺼짐",
+ "REDUCED EFFECTS: ON (SAVER)": "효과 줄이기: 켜짐 (절전)",
+ "Battery Saver disables vibrations and extra hit effects.": "절전 모드는 진동과 추가 타격 효과를 끕니다.",
+ "Battle restored. Resume when ready.": "전투 복원 완료. 준비되면 계속하세요.",
  "OK": "확인",
  "Cancel": "취소",
  "\nLv %d  %s": "\n레벨 %d %s",
