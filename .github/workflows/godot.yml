@@ -32,23 +32,32 @@ jobs:
       - name: Import and smoke test
         run: |
           godot --headless --editor --path . --import --quit
-          timeout 60 godot --headless --path . --script tests/smoke.gd
-          timeout 60 godot --headless --path . --script tests/balance.gd
-          timeout 90 godot --headless --path . --script tests/combat_matrix.gd
-          timeout 180 godot --headless --path . --script tests/fleet_stress.gd
-          timeout 60 godot --headless --path . --script tests/atmosphere.gd
-          timeout 60 godot --headless --path . --script tests/waterline.gd
-          timeout 60 godot --headless --path . --script tests/visual_pack.gd
-          timeout 60 godot --headless --path . --script tests/fire_and_simple.gd
-          timeout 60 godot --headless --path . --script tests/adaptive_combat.gd
-          timeout 60 godot --headless --path . --script tests/soundtrack.gd
-          timeout 60 godot --headless --path . --script tests/siege_combat.gd
-          timeout 60 godot --headless --path . --script tests/explosion_feedback.gd
-          timeout 60 godot --headless --path . --script tests/ordnance.gd
-          timeout 100 godot --headless --path . --script tests/classic_openings.gd
-          timeout 40 godot --headless --path . --script tests/advice_and_frames.gd
-          timeout 60 godot --headless --path . --script tests/touch.gd -- --wide --finger
-          timeout 60 godot --headless --path . --script tests/touch.gd -- --small --finger
+          # Every suite gets fresh user:// data: settings/progression changes
+          # in one suite must not leak into later suites.
+          test_data="$(mktemp -d)"
+          trap 'rm -rf "$test_data"' EXIT
+          run_test() {
+            local data
+            data="$(mktemp -d "$test_data/suite.XXXXXX")"
+            XDG_DATA_HOME="$data" timeout "$@"
+          }
+          run_test 60 godot --headless --path . --script tests/smoke.gd
+          run_test 60 godot --headless --path . --script tests/balance.gd
+          run_test 90 godot --headless --path . --script tests/combat_matrix.gd
+          run_test 180 godot --headless --path . --script tests/fleet_stress.gd
+          run_test 60 godot --headless --path . --script tests/atmosphere.gd
+          run_test 60 godot --headless --path . --script tests/waterline.gd
+          run_test 60 godot --headless --path . --script tests/visual_pack.gd
+          run_test 60 godot --headless --path . --script tests/fire_and_simple.gd
+          run_test 60 godot --headless --path . --script tests/adaptive_combat.gd
+          run_test 60 godot --headless --path . --script tests/soundtrack.gd
+          run_test 60 godot --headless --path . --script tests/siege_combat.gd
+          run_test 60 godot --headless --path . --script tests/explosion_feedback.gd
+          run_test 60 godot --headless --path . --script tests/ordnance.gd
+          run_test 100 godot --headless --path . --script tests/classic_openings.gd
+          run_test 40 godot --headless --path . --script tests/advice_and_frames.gd
+          run_test 60 godot --headless --path . --script tests/touch.gd -- --wide --finger
+          run_test 60 godot --headless --path . --script tests/touch.gd -- --small --finger
       - name: Configure Android debug signing
         run: |
           mkdir -p "$HOME/.android" "$HOME/.config/godot" build

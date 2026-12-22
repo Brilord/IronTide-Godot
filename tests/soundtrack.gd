@@ -196,5 +196,7 @@ func run():
  await process_frame
  await process_frame
  check(not player.playing and not music.transport_started,"standalone exit stops music")
+ # Give the audio mixer a few ticks to release stopped playback resources.
+ await wait_audio(.20)
  print("Soundtrack checks: %d assertions, %d failures."%[checks,failures])
  quit(1 if failures else 0)

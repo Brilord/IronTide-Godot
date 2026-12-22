@@ -90,7 +90,7 @@ func ensure_playing():
   transport_started=true
 
 func stop_transport():
- if is_instance_valid(player):
+ if is_instance_valid(player) and player.is_inside_tree():
   player.stream_paused=false
   player.stop()
  transport_started=false
