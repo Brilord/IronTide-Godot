@@ -11,3 +11,4 @@ build/
 *.uid
 
 !assets/combat_audio/*.wav.import
+!assets/audio/iron_tide_steel_horizon.ogg.import

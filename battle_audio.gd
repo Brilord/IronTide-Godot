@@ -10,7 +10,7 @@ static var samples: Dictionary={}
 static var volumes: Array[float]=[0.72,0.90,0.85]
 static var duck_db: float=0.0
 
-static func set_mix(mix: Array):
+static func set_mix(mix: Array,muted: bool=false):
  for i in range(3):
   if AudioServer.get_bus_index(MIX_NAMES[i])==-1:
    AudioServer.add_bus()
@@ -25,7 +25,7 @@ static func set_mix(mix: Array):
    limiter.threshold_db=-3.0
    AudioServer.add_bus_effect(idx,limiter)
   AudioServer.set_bus_volume_db(idx,linear_to_db(maxf(volumes[i],.0001))-(duck_db if i==0 else 0.0))
-  AudioServer.set_bus_mute(idx,volumes[i]<=.001)
+  AudioServer.set_bus_mute(idx,muted or volumes[i]<=.001)
 
 static func duck(db: float):
  duck_db=clampf(db,0.0,12.0)

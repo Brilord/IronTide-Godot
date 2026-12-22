@@ -1,4 +1,4 @@
-# Iron Tide — Fleet Command v0.4 development build
+# Iron Tide — Fleet Command v3.1.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
 
@@ -15,10 +15,10 @@ Open project.godot in Godot 4.3 or later and press F5. All assets are included i
 ## Test and export
 `godot --headless --editor --path . --import --quit`
 `godot --headless --path . --script tests/smoke.gd`
-The Android workflow requires a full repository including assets and must be run successfully before relying on its output. Export uses debug signing for testing, not a production release key.
+The Android workflow imports assets, runs regression suites, and exports a debug APK, a separately installable preview APK, and a stable signed APK when release-signing configuration is present. Check the workflow artifacts and signing notes before installing.
 
 ## Known limits
-This development build is not a verified v1.0 release. No Godot executable or Android SDK was available in the authoring environment. Static file and data checks only; engine import, smoke test, balance, APK, and device performance are unverified. Stages share one battlefield geometry; boss names/profiles are generated and reuse ship sprites. Four officers are recolored variants and abilities share four archetypes. Personal missions reuse campaign battle logic, not bespoke voiced stories. Shipyard refits use existing ship classes; advanced research improves those classes rather than unlocking new unique models. Carrier animations, independent aiming, sinking and weather are simplified 2D effects. Audio is synthesized, not an orchestral soundtrack. No full skeletal or Live2D animation.
+This remains a development build. Automated headless regression suites and Android export checks are not substitutes for physical-device gameplay and audio testing. Stages share one battlefield geometry; boss names/profiles are generated and reuse ship sprites. Four officers are recolored variants and abilities share four archetypes. Personal missions reuse campaign battle logic, not bespoke voiced stories. Shipyard refits use existing ship classes; advanced research improves those classes rather than unlocking new unique models. Carrier animations, independent aiming, sinking and weather are simplified 2D effects. Audio is synthesized, not an orchestral soundtrack. No full skeletal or Live2D animation.
 
 ### v0.5: Fleet and harbor
 - Original, side-profile navy silhouettes remain in use, with class markings and water wakes.
@@ -123,3 +123,11 @@ This development build is not a verified v1.0 release. No Godot executable or An
 - Tap a living friendly ship on the battlefield for its HP and current action or reason it cannot fire: reload, incompatible target, range, repair, or a protected harbor. Tap empty water to dismiss; dragging still pans. Hidden enemy contacts are not revealed.
 - Surface wrecks roll and settle with timed deck explosions and foam; aircraft crash and submarines collapse underwater. Flagships have longer sequences. Flames move with the wrecks; cosmetic wrecks are capped at 28 (10 in Battery Saver), independent of damage, rewards and gameplay RNG.
 - `tests/adaptive_combat.gd` verifies adaptive rules and integration, combat inspection, and bounded cinematic effects. Wide and small touch suites cover hull selection, dismissal and drag behavior.
+
+### 3.1.0 — Steel Horizon soundtrack & audio polish
+
+- The supplied original **Steel Horizon** track (66.21 seconds, stereo Ogg Vorbis, 44.1 kHz) is stored unchanged in `assets/audio/iron_tide_steel_horizon.ogg`. Godot's native Vorbis looping is enabled at offset zero. The prior `assets/theme.wav` is retained only as an unused legacy asset.
+- The `Soundtrack` autoload owns one `IronMusic` player for the entire game. Main menu, campaign, survival, Classic openings and drills, training, objective drills, and projectile range all use the same stream. Instead of overlapping two identical tracks, menu/battle transitions ramp its gain from −16 to −9 dB or back without seeking. Replay stops and restarts that one transport at the beginning; leaving battle stops the battle-owned ambience, effects and voice and returns music ownership to the menu.
+- MUSIC adjusts the `IronMusic` bus independently; MUTE ALL mutes music, effects and comms, and pauses the music transport without resetting the saved slider levels. Commander voice and the menu comms preview duck music via the existing mixer. Battery Saver retains music and sea/weather ambience while skipping the additional engine layer.
+- Battle Pause/Resume preserves playback positions. Application focus loss, application suspension and SceneTree pause independently suspend audio; the game resumes when all suspension reasons clear, except an intentionally paused battle stays paused. Audio loops, comms and effects respect these transitions.
+- `tests/soundtrack.gd` exercises the imported asset, native loop wrap, music-bus controls, comms ducking, pause positions, application notifications, replay/return, all battle launch paths and low-power behavior. Headless verifies transport state and timing, not the subjective quality of the audible loop seam or Android device-specific interruption behavior.

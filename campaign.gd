@@ -41,7 +41,9 @@ var survival_best: int = 0
 var mode = "campaign"
 var officer_page = 0
 var muted = false
-var music: AudioStreamPlayer
+var soundtrack: Node
+var preview_player: AudioStreamPlayer
+var preview_duck=0.0
 var notice = ""
 var portrait_clock = 0.0
 var lobby_portrait: TextureRect
@@ -66,15 +68,10 @@ var bg: Texture2D = preload("res://assets/battlefield.png")
 func _ready():
  read_save()
  apply_frame_limit()
- music=AudioStreamPlayer.new()
- music.stream=load("res://assets/theme.wav")
- MIX.set_mix(audio_mix)
- music.bus="IronMusic"
- music.volume_db=-16
- music.finished.connect(func():
-  if not muted: music.play())
- add_child(music)
- if not muted: music.play()
+ soundtrack=get_node("/root/Soundtrack")
+ soundtrack.set_settings(audio_mix,muted)
+ soundtrack.enter_menu(self)
+ soundtrack.suspension_changed.connect(sync_preview_pause)
  layer = CanvasLayer.new()
  layer.layer = 5
  add_child(layer)
@@ -144,6 +141,7 @@ func highest_unlock() -> int:
  return maxi(opened[0],maxi(opened[1],opened[2]))
 
 func screen():
+ stop_preview()
  lobby_portrait=null
  bridge=null
  officer_card=null
@@ -216,6 +214,10 @@ func picture(tex: Texture2D,x: float,y: float,w: float,h: float) -> TextureRect:
  return t
 
 func _process(delta: float):
+ if is_instance_valid(soundtrack) and soundtrack.battle_id==0 and not soundtrack.suspended:
+  var target: float=9.0 if is_instance_valid(preview_player) and preview_player.playing and preview_player.bus=="IronComms" else 0.0
+  preview_duck=move_toward(preview_duck,target,delta*(72.0 if target>preview_duck else 19.0))
+  MIX.duck(preview_duck)
  type_briefing(delta)
  portrait_clock+=delta
  if is_instance_valid(lobby_portrait):
@@ -300,8 +302,8 @@ func show_system_hub():
 
 func toggle_sound():
  muted=not muted
- if muted: music.stop()
- else: music.play()
+ soundtrack.set_settings(audio_mix,muted)
+ if muted: stop_preview()
  write_save()
  show_main()
 
@@ -348,7 +350,7 @@ func toggle_low_power():
 func set_mix_level(value: float,index: int,label: Label):
  audio_mix[index]=value*.01
  label.text="%d%%"%roundi(value)
- MIX.set_mix(audio_mix)
+ soundtrack.set_settings(audio_mix,muted)
 
 func save_audio_back():
  write_save()
@@ -356,20 +358,37 @@ func save_audio_back():
 
 func toggle_audio_here():
  muted=not muted
- if muted: music.stop()
- else: music.play()
+ soundtrack.set_settings(audio_mix,muted)
+ if muted: stop_preview()
  write_save()
  show_audio()
 
 func preview_effect(comms: bool):
- if muted: return
+ if muted or soundtrack.suspended: return
+ stop_preview()
  var p=AudioStreamPlayer.new()
  p.bus="IronComms" if comms else "IronEffects"
  p.stream=load("res://assets/comms/air_%d.ogg"%(commander%4)) if comms else MIX.get_cue("heavy",1)
  p.volume_db=-8
  root.add_child(p)
+ preview_player=p
  p.finished.connect(p.queue_free)
  p.play()
+
+func sync_preview_pause(suspended: bool):
+ if is_instance_valid(preview_player): preview_player.stream_paused=suspended
+
+func stop_preview():
+ if is_instance_valid(preview_player):
+  preview_player.stop()
+  preview_player.queue_free()
+ preview_player=null
+ preview_duck=0.0
+ if is_instance_valid(soundtrack) and soundtrack.battle_id==0: MIX.duck(0.0)
+
+func _exit_tree():
+ if is_instance_valid(soundtrack): soundtrack.leave_menu(self)
+
 
 func backup_text() -> String:
  return JSON.stringify({"iron_tide":1,"opened":opened,"ratings":ratings,"commander":commander,"difficulty":difficulty,"credits":credits,"research":research,"ship_levels":ship_levels,"xp":officer_xp,"bonds":bonds,"equipment":equipment,"claimed":claimed,"survival_best":survival_best})
@@ -899,8 +918,10 @@ func skip_typing():
  if is_instance_valid(skip_button): skip_button.disabled=true
 
 func start_battle():
+ if is_instance_valid(battle): return
  if mode=="campaign" and selected_stage>opened[difficulty]: return
  skip_typing()
+ stop_preview()
  root.hide()
  battle=BATTLE.instantiate() as GAME
  battle.configured=true
@@ -983,6 +1004,7 @@ func finish_leave():
  remove_child(battle)
  battle.queue_free()
  battle=null
+ soundtrack.set_settings(audio_mix,muted)
  if mode=="classic_opening":
   show_classic_openings()
   return

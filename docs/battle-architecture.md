@@ -39,3 +39,8 @@ The 2.8.2 refactor was compared against the 2.8.1 seeded trace before changing t
 - `unit_inspector.gd` calculates read-only status from the same target selection and weapon-reach rules as combat; the session routes battlefield taps and holds the selected UID. It never reveals hidden enemies.
 - `wreck_effects.gd` owns cosmetic wreck poses, timed bursts and cleanup with quality caps. The session's existing damage/reward logic remains authoritative. Wrecks neither advance gameplay RNG nor participate in targeting, collisions or rewards.
 - Existing dictionaries and the shared battle session still couple several modules; these additions avoid expanding that coupling into new gameplay responsibilities. A typed unit-state migration remains future work.
+
+## 3.1.0 shared soundtrack
+
+- `soundtrack.gd` is a single autoload that owns the music transport and scene ownership, transition gain, and independent suspension reasons. Menu and battle lifecycle hooks claim/release the same transport. The battle owns its own ambience and SFX pools and subscribes to suspension changes.
+- `battle_audio.gd` remains the mixer and original effects library; mute-all now applies to all three buses without modifying stored slider values. Battle and menu comms use its existing ducking.

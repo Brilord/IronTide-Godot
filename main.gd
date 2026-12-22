@@ -91,6 +91,8 @@ var effect_slots: Array[AudioStreamPlayer2D]=[]
 var effect_priority: Array[int]=[]
 var last_cues: Dictionary={}
 var mix_duck=0.0
+var soundtrack: Node
+var app_suspended=false
 var engine_gain=-60.0
 var encounter=ENCOUNTER.STOCK
 var flagship_phase=0
@@ -269,7 +271,10 @@ var artillery_angle = 35.0
 var artillery_on = true
 var result = ""
 var speed = 1.0
-var paused = false
+var paused = false:
+ set(value):
+  paused=value
+  sync_audio_pause()
 var camera_x = 0.0
 var hud: Label
 var message: Label
@@ -638,12 +643,9 @@ func practice_wave():
  more_cover.hide()
 
 func _notification(what: int):
- if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
   pointer_scrolling=false
   fleet_press=false
-  if OS.has_feature("mobile") and is_instance_valid(hud) and active():
-   paused=true
-   update_hud()
 
 func fit_ui():
  MOBILE.apply_to(ui_layer,get_tree().root)
@@ -956,7 +958,7 @@ func up_cost(i: int) -> int:
 func turret_cost() -> int:
  return 220+turrets*120
 func active() -> bool:
- return result == "" and not paused
+ return result == "" and not paused and not app_suspended
 
 func regular_unit_limit() -> int:
  # Reserve the mandatory flagship's slot before the harbor shield triggers.
@@ -1312,7 +1314,11 @@ func restart(_unused: bool):
    if not u.boss:
     u.x=1280.0
     u.last_x=1280.0
+ soundtrack.enter_battle(self)
+ mix_duck=0.0
+ AUDIO.duck(0.0)
  start_ambience()
+ sync_audio_pause()
  update_hud()
  if not training and not projectile_drill: radio("repair" if fleet_drill else "launch",true)
  if training: training_copy()
@@ -1734,12 +1740,13 @@ func tick_objective(dt: float) -> String:
  return ""
 
 func _process(delta: float):
+ if app_suspended: return
  if is_instance_valid(frame_panel) and frame_panel.visible:
   if frame_check.tick(Time.get_ticks_usec(),active() and not more_cover.visible and not order_cover.visible and not guide_cover.visible and not aim_drawer.visible):
    update_frame_check()
  tick_radio(delta)
  fleet_notice_time=maxf(0.0,fleet_notice_time-delta)
- var visual_dt: float=minf(delta,.05)*(1.0 if result!="" else speed) if not paused else 0.0
+ var visual_dt: float=minf(delta,.05)*(1.0 if result!="" else speed) if not paused and not app_suspended else 0.0
  if visual_dt>0.0:
   var steps: int=ceili(visual_dt/.033)
   for i in range(steps): atmosphere.step(visual_dt/steps)
@@ -1813,7 +1820,10 @@ func _unhandled_input(event: InputEvent):
    else: buy_turret()
 
 func init_audio():
- AUDIO.set_mix(mix)
+ soundtrack=get_node("/root/Soundtrack")
+ soundtrack.set_settings(mix,muted)
+ soundtrack.suspension_changed.connect(on_audio_suspension)
+ app_suspended=soundtrack.suspended
  for i in range(EFFECT_LIMIT):
   var p=AudioStreamPlayer2D.new()
   p.bus="IronEffects"
@@ -1834,14 +1844,31 @@ func init_audio():
  add_child(voice)
 
 func start_ambience():
+ ambience.stop()
+ engines.stop()
  if muted: return
  ambience.stream=AUDIO.get_cue("storm" if weather==3 else "sea")
  ambience.volume_db=-19.0 if weather==3 else -24.0
  ambience.play()
- engines.stream=AUDIO.get_cue("engine")
  engines.volume_db=-60.0
  engine_gain=-60.0
- engines.play()
+ if low_power:
+  engines.stream=null
+ else:
+  engines.stream=AUDIO.get_cue("engine")
+  engines.play()
+
+func on_audio_suspension(suspended: bool):
+ app_suspended=suspended
+ sync_audio_pause()
+
+func sync_audio_pause():
+ if not is_instance_valid(soundtrack): return
+ soundtrack.set_battle_paused(self,paused)
+ var halt: bool=paused or app_suspended or muted
+ for player in [ambience,engines,voice]:
+  if is_instance_valid(player): player.stream_paused=halt
+ for player in effect_slots: player.stream_paused=halt
 
 func weapon_cue(kind: int,style: int) -> String:
  match style:
@@ -1853,7 +1880,7 @@ func weapon_cue(kind: int,style: int) -> String:
   _: return "heavy" if kind in [4,MONITOR] else "cannon"
 
 func play_effect(key: String,x: float,priority: int=1,pitch: float=1.0,gain: float=0.0) -> bool:
- if muted or effect_slots.is_empty(): return false
+ if muted or paused or app_suspended or effect_slots.is_empty(): return false
  var pan_x: float=x-camera_x
  var distance: float=absf(pan_x-W*.50)/W
  if distance>1.50 and priority<3: return false
@@ -1898,7 +1925,7 @@ func set_engines(x: float,gap: float,dt: float):
  engines.volume_db=engine_gain
 
 func play_voice(event: String):
- if muted or not radio_enabled or not is_instance_valid(voice): return
+ if muted or paused or app_suspended or not radio_enabled or not is_instance_valid(voice): return
  if event not in ["air","repair","victory"]: return
  var path: String="res://assets/comms/%s_%d.ogg"%[event,commander%4]
  if not ResourceLoader.exists(path): return
@@ -1906,7 +1933,7 @@ func play_voice(event: String):
  voice.play()
 
 func update_audio(dt: float):
- if not is_instance_valid(voice): return
+ if not is_instance_valid(voice) or paused or app_suspended: return
  var duck: float=9.0 if voice.playing else (3.0 if elapsed-float(last_cues.get("ping",-10.0))<.22 and active() else 0.0)
  mix_duck=move_toward(mix_duck,duck,dt*(72.0 if duck>mix_duck else 19.0))
  AUDIO.duck(mix_duck)
@@ -1915,7 +1942,7 @@ func update_audio(dt: float):
   engines.volume_db=engine_gain
 
 func _exit_tree():
- AUDIO.duck(0.0)
+ if is_instance_valid(soundtrack): soundtrack.leave_battle(self)
 
 func hull_width(u: Dictionary) -> float:
  return DATA[u.kind].width*(1.9 if u.boss else 1.0)
