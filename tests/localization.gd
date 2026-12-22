@@ -81,6 +81,8 @@ func run():
  check(button_with(menu.root,"시작")!=null,"Korean command deck")
  menu.show_play()
  check(button_with(menu.root,"기초 훈련")!=null,"Korean play screen")
+ menu.show_difficulty()
+ check(button_with(menu.root,"쉬움\n여유롭게 배우기\n작전 01 해금")!=null,"Korean difficulty unlock status")
  menu.launch_training()
  await process_frame
  check(menu.battle.training_title.text.contains("경비정"),"Korean training HUD")

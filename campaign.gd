@@ -490,7 +490,7 @@ func show_difficulty():
  var descriptions=[L10N.t("More room to learn"),L10N.t("Standard campaign balance"),L10N.t("Stronger enemy fleet")]
  for i in range(3):
   var x: float=48.0+i*355.0
-  btn(L10N.upper(DIFFICULTIES[i])+"\n"+descriptions[i]+"\nStage %02d unlocked"%opened[i],x,170,340,185,choose_difficulty.bind(i),i==difficulty)
+  btn(L10N.upper(DIFFICULTIES[i])+"\n"+descriptions[i]+"\n"+L10N.t("Stage %02d unlocked")%opened[i],x,170,340,185,choose_difficulty.bind(i),i==difficulty)
  label_at(L10N.t("Each difficulty tracks its own unlocked stages and star ratings."),48,402,1030,22,Color("aab9c8"))
  btn(L10N.t("BACK"),48,558,200,58,show_play,false,"back")
 
