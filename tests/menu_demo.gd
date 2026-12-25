@@ -129,7 +129,7 @@ func run():
   for child in menu.root.get_children():
    if child is Label and child.text==L10N.t("IRON TIDE"): title=child
    if child is Label and child.text==L10N.t("Send ships. Protect your base."): subtitle=child
-  check(is_instance_valid(title) and is_instance_valid(subtitle) and title.position.y+title.size.y<=subtitle.position.y and subtitle.position.y+subtitle.size.y<=demo.position.y,"title/subtitle clear of each other and demo")
+  check(is_instance_valid(title) and is_instance_valid(subtitle) and title.position.y+title.size.y<=subtitle.position.y and subtitle.position.y+subtitle.size.y<=demo.position.y,"title/subtitle clear of each other and demo: %s/%s; %s/%s; demo %s"%[str(title.position),str(title.size),str(subtitle.position),str(subtitle.size),str(demo.position)])
   check(menu.mystic_backdrop.is_processing(),"active backdrop")
   demo.set_process(false)
   var before:=state_snapshot(menu)

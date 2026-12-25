@@ -264,6 +264,19 @@ func label_at(txt: String, x: float, y: float, width: float, font_size: int=20, 
  if not txt.contains("\n") and font_size>=24: UI.fit_caption(l,width,font_size)
  return l
 
+# Godot 4.3 and later engines can report different CJK Label heights.
+# Fit against the actual minimum and font metrics, then explicitly shrink
+# the control; reducing a theme font alone does not shrink its prior size.
+func menu_heading(txt: String,x: float,y: float,w: float,h: float,preferred: int,tint: Color) -> Label:
+ var l=label_at(txt,x,y,w,preferred,tint)
+ var fs: int=l.get_theme_font_size("font_size")
+ var font: Font=l.get_theme_font("font")
+ while fs>16 and (l.get_minimum_size().y>h or font.get_height(fs)>h or font.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>w):
+  fs-=1
+  l.add_theme_font_size_override("font_size",fs)
+ l.size=Vector2(w,h)
+ return l
+
 func btn(txt: String, x: float, y: float, w: float, h: float, cb: Callable, selected: bool=false,icon_key: String="") -> Button:
  var b=Button.new()
  b.focus_mode=Control.FOCUS_NONE
@@ -333,8 +346,8 @@ func show_main():
  UI.slab(root,Rect2(32,28,662,592),Color(.029,.070,.102,.04),Color("304754"),10)
  UI.slab(root,Rect2(40,36,646,128),Color(.029,.070,.102,.95),Color("304754"),6)
  UI.slab(root,Rect2(40,312,646,300),Color(.029,.070,.102,.95),Color("304754"),6)
- label_at(L10N.t("IRON TIDE"),55,40,599,56,UI.WHITE)
- label_at(L10N.t("Send ships. Protect your base."),62,126,575,24,UI.ICE)
+ menu_heading(L10N.t("IRON TIDE"),55,40,599,78,56,UI.WHITE)
+ menu_heading(L10N.t("Send ships. Protect your base."),62,126,575,36,24,UI.ICE)
  btn(L10N.t("PLAY"),60,318,604,92,show_play,true,"play")
  btn(L10N.t("FLEET"),60,425,296,75,show_fleet_hub,false,"fleet")
  btn(L10N.t("MORE"),368,425,296,75,show_system_hub,false,"more")
