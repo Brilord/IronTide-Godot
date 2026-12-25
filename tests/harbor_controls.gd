@@ -49,17 +49,22 @@ func visible_layout(b):
  for i in range(buttons.size()):
   var c: Button=buttons[i]
   var bounds:=Rect2(c.position,c.size)
-  check(c.visible and bounds.size.x>=60 and bounds.size.y>=45 and Rect2(0,0,1152,648).encloses(bounds),"inside layout "+c.text)
-  check(c.icon!=null,"icon remains visible "+c.text)
-  check(not c.disabled,"tappable "+c.text)
+  var is_card: bool=c in b.upgrade_buttons or c in b.defense_buttons or c==b.turret_button
+  var caption: Control=HARBOR.card_caption(c) if is_card else c
+  check(c.visible and bounds.size.x>=60 and bounds.size.y>=45 and Rect2(0,0,1152,648).encloses(bounds),"inside layout "+caption.text+" "+str(bounds))
+  check((c.get_node("CardIcon").texture!=null if is_card else c.icon!=null),"icon remains visible "+caption.text)
+  check(not c.disabled,"tappable "+caption.text)
   for j in range(i):
-   check(not bounds.intersects(Rect2(buttons[j].position,buttons[j].size)),"no overlap")
-  var font: Font=c.get_theme_font("font")
-  var fs: int=c.get_theme_font_size("font_size")
-  for line in c.text.split("\n"):
-   check(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x<=c.size.x-int(c.get_meta("pictogram_inset",0))-12,"caption fits: "+line)
-  if c in b.upgrade_buttons or c in b.defense_buttons or c==b.turret_button:
-   check(c.get_minimum_size().y<=c.size.y and c.size.y<=110,"three lines and icon fit within card height "+c.text)
+   check(not bounds.intersects(Rect2(buttons[j].position,buttons[j].size)),"no overlap "+str(bounds)+" "+str(Rect2(buttons[j].position,buttons[j].size)))
+  var font: Font=caption.get_theme_font("font")
+  var fs: int=caption.get_theme_font_size("font_size")
+  for line in caption.text.split("\n"):
+   check(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x<=caption.size.x-(0 if is_card else int(c.get_meta("pictogram_inset",0))+12),"caption fits: "+line)
+  if is_card:
+   check(c.get_minimum_size().y<=c.size.y and c.size==Vector2(181,110),"fixed card height "+caption.text)
+   check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(caption.position,caption.size)) and caption.get_minimum_size().y<=caption.size.y,"entire rendered caption fits")
+   var glyph: TextureRect=c.get_node("CardIcon")
+   check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(glyph.position,glyph.size)) and not Rect2(glyph.position,glyph.size).intersects(Rect2(caption.position,caption.size)),"icon inside card and separate from text")
 
 func test_locale(b,language: String):
  L10N.set_language(language)
@@ -71,13 +76,13 @@ func test_locale(b,language: String):
  b.set_dock(true)
  b.set_harbor_page(false)
  b.update_hud()
- check(b.upgrade_buttons[0].text==HARBOR.card_text(L10N.t(b.UPGRADE_NAMES[0]),L10N.t("Lv %d/5")%0,{"state":L10N.t("SHORT %d")%45,"cost":L10N.t("%d coins")%130}),"localized short supply card "+language)
+ check(HARBOR.card_caption(b.upgrade_buttons[0]).text==HARBOR.card_text(L10N.t(b.UPGRADE_NAMES[0]),L10N.t("Lv %d/5")%0,{"state":L10N.t("SHORT %d")%45,"cost":L10N.t("%d coins")%130}),"localized short supply card "+language)
  check(b.upgrade_buttons[0].modulate!=Color.WHITE,"short card dimmed")
  visible_layout(b)
  b.set_harbor_page(true)
- check(b.defense_buttons[1].text.contains(L10N.t("STAGE %d")%4),"stage lock label "+language)
- check(b.defense_buttons[0].text.contains(L10N.t("SHORT %d")%45),"defense short label")
- check(b.turret_button.text.contains(L10N.t("Harbor battery")) and b.turret_button.text.contains("0/1") and b.turret_button.text.contains(L10N.t("SHORT %d")%135),"battery role, cap and price")
+ check(HARBOR.card_caption(b.defense_buttons[1]).text.contains(L10N.t("STAGE %d")%4),"stage lock label "+language)
+ check(HARBOR.card_caption(b.defense_buttons[0]).text.contains(L10N.t("SHORT %d")%45),"defense short label")
+ check(HARBOR.card_caption(b.turret_button).text.contains(L10N.t("Harbor battery")) and HARBOR.card_caption(b.turret_button).text.contains("0/1") and HARBOR.card_caption(b.turret_button).text.contains(L10N.t("SHORT %d")%135),"battery role, cap and price")
  check(b.turret_button.tooltip_text==L10N.t("Fires at surface ships near the harbor."),"battery tooltip")
  visible_layout(b)
  b.cash=1000.0
@@ -85,17 +90,17 @@ func test_locale(b,language: String):
  b.turrets=2
  b.defense_counts[0]=2
  b.update_hud()
- check(b.turret_button.text.contains(L10N.t("MAX (Base Lv %d)")%1),"max battery explains Base level")
- check(b.defense_buttons[0].text.contains(L10N.t("MAX")) and b.defense_buttons[0].text.contains("2/2"),"max defense count")
+ check(HARBOR.card_caption(b.turret_button).text.contains(L10N.t("MAX (Base Lv %d)")%1),"max battery explains Base level")
+ check(HARBOR.card_caption(b.defense_buttons[0]).text.contains(L10N.t("MAX")) and HARBOR.card_caption(b.defense_buttons[0]).text.contains("2/2"),"max defense count")
  b.set_harbor_page(false)
  b.lv[2]=3
  b.lv[4]=5
  b.update_hud()
- check(b.upgrade_buttons[2].text.contains(L10N.t("Lv %d/5")%3) and b.upgrade_buttons[2].text.contains(L10N.t("%d coins")%b.up_cost(2)),"current and next cost")
- check(b.upgrade_buttons[4].text.contains(L10N.t("MAX")) and b.upgrade_buttons[4].text.contains(L10N.t("Lv %d/5")%5),"max level")
+ check(HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("Lv %d/5")%3) and HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("%d coins")%b.up_cost(2)),"current and next cost")
+ check(HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("MAX")) and HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("Lv %d/5")%5),"max level")
  b.paused=true
  b.update_hud()
- check(b.upgrade_buttons[0].text.contains(L10N.t("PAUSED")) and not b.upgrade_buttons[0].disabled,"paused card remains tappable")
+ check(HARBOR.card_caption(b.upgrade_buttons[0]).text.contains(L10N.t("PAUSED")) and not b.upgrade_buttons[0].disabled,"paused card remains tappable")
  b.paused=false
 
 func run():

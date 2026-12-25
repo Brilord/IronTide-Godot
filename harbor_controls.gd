@@ -47,8 +47,53 @@ static func turret_state(b) -> Dictionary:
 static func card_text(name: String,quantity: String,state: Dictionary) -> String:
  return name+"\n"+quantity+("  ·  "+state.cost if state.cost!="" else "")+"\n"+state.state
 
+static func card_caption(button: Button) -> Label:
+ return button.get_node("CardCaption") as Label
+
 static func format_card(button: Button,caption: String,state: Dictionary):
- UI.touch_text(button,caption,15)
+ # Godot 4.3 and newer releases compute native multiline Button minimum sizes
+ # differently. Keep the click target fixed and place the icon/label explicitly.
+ if not button.has_node("CardCaption"):
+  var glyph:=TextureRect.new()
+  glyph.name="CardIcon"
+  glyph.texture=button.icon
+  glyph.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+  glyph.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+  glyph.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  glyph.position=Vector2(8,43)
+  glyph.size=Vector2(24,24)
+  button.add_child(glyph)
+  button.icon=null
+  button.text=""
+  button.clip_contents=true
+  var label:=Label.new()
+  label.name="CardCaption"
+  label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+  label.clip_text=true
+  label.add_theme_constant_override("line_spacing",3)
+  label.add_theme_color_override("font_color",UI.WHITE)
+  button.add_child(label)
+  label.position=Vector2(40,4)
+  label.size=Vector2(135,102)
+  button.size=button.custom_minimum_size
+ var label:=card_caption(button)
+ if label.text!=caption:
+  var font:=label.get_theme_font("font")
+  var lines:=caption.split("\n")
+  var candidate:=15
+  while candidate>11:
+   var fits: bool=font.get_height(candidate)*lines.size()+3*(lines.size()-1)<=102
+   for line in lines:
+    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>135:
+     fits=false
+     break
+   if fits: break
+   candidate-=1
+  label.add_theme_font_size_override("font_size",candidate)
+  label.text=caption
+  label.size=Vector2(135,102)
  # Not disabled: all visible cards accept input and explain why a purchase fails.
  button.disabled=false
  button.modulate=Color.WHITE if state.reason=="" else Color(.72,.77,.81)
