@@ -80,20 +80,23 @@ static func format_control(button: Button,caption: String,default_size: int=15):
   button.size=button.custom_minimum_size
  var label:=card_caption(button)
  if label.text!=caption:
+  var target: Vector2=button.custom_minimum_size-Vector2(46,8)
   var font:=label.get_theme_font("font")
   var lines:=caption.split("\n")
+  label.text=caption
   var candidate:=default_size
-  while candidate>11:
-   var fits: bool=font.get_height(candidate)*lines.size()+3*(lines.size()-1)<=label.size.y
+  # Check Label's actual minimum size as well as font metrics. This also
+  # handles font ascender/descender differences on the Android export engine.
+  while candidate>=10:
+   label.add_theme_font_size_override("font_size",candidate)
+   var fits: bool=label.get_minimum_size().y<=target.y
    for line in lines:
-    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>label.size.x:
+    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>target.x:
      fits=false
      break
-   if fits: break
+   if fits or candidate==10: break
    candidate-=1
-  label.add_theme_font_size_override("font_size",candidate)
-  label.text=caption
-  label.size=button.custom_minimum_size-Vector2(46,8)
+  label.size=target
 
 static func format_card(button: Button,caption: String,state: Dictionary):
  format_control(button,caption)

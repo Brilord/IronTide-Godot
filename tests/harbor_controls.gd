@@ -62,7 +62,7 @@ func visible_layout(b):
    check(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x<=caption.size.x-(0 if fixed else int(c.get_meta("pictogram_inset",0))+12),"caption fits: "+line)
   if fixed:
    check(c.get_minimum_size().y<=c.size.y and c.size==c.custom_minimum_size,"fixed control size "+caption.text)
-   check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(caption.position,caption.size)) and caption.get_minimum_size().y<=caption.size.y,"entire rendered caption fits")
+   check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(caption.position,caption.size)) and caption.get_minimum_size().y<=caption.size.y,"entire rendered caption fits: "+caption.text+" size "+str(caption.size)+" minimum "+str(caption.get_minimum_size())+" fontsize "+str(fs))
    var glyph: TextureRect=c.get_node("CardIcon")
    check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(glyph.position,glyph.size)) and not Rect2(glyph.position,glyph.size).intersects(Rect2(caption.position,caption.size)),"icon inside card and separate from text")
 

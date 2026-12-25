@@ -400,8 +400,8 @@ func make_ui():
  queue_caption=UI.label(layer,"",Rect2(824,480,316,29),15,UI.ICE)
  queue_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  queue_caption.clip_text=true
- harbor_upgrades_tab=button(layer,Vector2(326,469),Vector2(246,51),L10N.t("Base upgrades"),set_harbor_page.bind(false),"up")
- harbor_defenses_tab=button(layer,Vector2(580,469),Vector2(310,51),L10N.t("Defenses & turret"),set_harbor_page.bind(true),"shield")
+ harbor_upgrades_tab=button(layer,Vector2(326,469),Vector2(246,57),L10N.t("Base upgrades"),set_harbor_page.bind(false),"up")
+ harbor_defenses_tab=button(layer,Vector2(580,469),Vector2(310,57),L10N.t("Defenses & turret"),set_harbor_page.bind(true),"shield")
  harbor_page_group.allow_unpress=false
  for tab in [harbor_upgrades_tab,harbor_defenses_tab]:
   tab.toggle_mode=true
@@ -473,7 +473,7 @@ func make_ui():
  turret_button=button(layer,Vector2(957,528),Vector2(181,110),"",buy_turret)
  UI.pictogram(turret_button,"cannon_hit",false,24)
  turret_button.tooltip_text=L10N.t("Fires at surface ships near the harbor.")
- aim_toggle=button(layer,Vector2(900,469),Vector2(240,51),L10N.t("Artillery aim"),toggle_aim,"target")
+ aim_toggle=button(layer,Vector2(900,469),Vector2(240,57),L10N.t("Artillery aim"),toggle_aim,"target")
  HARBOR_CONTROLS.format_control(aim_toggle,aim_toggle.text)
  harbor_pulse_overlay=UI.slab(layer,Rect2(0,0,181,110),Color.TRANSPARENT,UI.GOLD,4)
  harbor_pulse_overlay.hide()
