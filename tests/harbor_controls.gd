@@ -49,19 +49,19 @@ func visible_layout(b):
  for i in range(buttons.size()):
   var c: Button=buttons[i]
   var bounds:=Rect2(c.position,c.size)
-  var is_card: bool=c in b.upgrade_buttons or c in b.defense_buttons or c==b.turret_button
-  var caption: Control=HARBOR.card_caption(c) if is_card else c
+  var fixed: bool=c.has_node("CardCaption")
+  var caption: Control=HARBOR.card_caption(c) if fixed else c
   check(c.visible and bounds.size.x>=60 and bounds.size.y>=45 and Rect2(0,0,1152,648).encloses(bounds),"inside layout "+caption.text+" "+str(bounds))
-  check((c.get_node("CardIcon").texture!=null if is_card else c.icon!=null),"icon remains visible "+caption.text)
+  check((c.get_node("CardIcon").texture!=null if fixed else c.icon!=null),"icon remains visible "+caption.text)
   check(not c.disabled,"tappable "+caption.text)
   for j in range(i):
    check(not bounds.intersects(Rect2(buttons[j].position,buttons[j].size)),"no overlap "+str(bounds)+" "+str(Rect2(buttons[j].position,buttons[j].size)))
   var font: Font=caption.get_theme_font("font")
   var fs: int=caption.get_theme_font_size("font_size")
   for line in caption.text.split("\n"):
-   check(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x<=caption.size.x-(0 if is_card else int(c.get_meta("pictogram_inset",0))+12),"caption fits: "+line)
-  if is_card:
-   check(c.get_minimum_size().y<=c.size.y and c.size==Vector2(181,110),"fixed card height "+caption.text)
+   check(font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x<=caption.size.x-(0 if fixed else int(c.get_meta("pictogram_inset",0))+12),"caption fits: "+line)
+  if fixed:
+   check(c.get_minimum_size().y<=c.size.y and c.size==c.custom_minimum_size,"fixed control size "+caption.text)
    check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(caption.position,caption.size)) and caption.get_minimum_size().y<=caption.size.y,"entire rendered caption fits")
    var glyph: TextureRect=c.get_node("CardIcon")
    check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(glyph.position,glyph.size)) and not Rect2(glyph.position,glyph.size).intersects(Rect2(caption.position,caption.size)),"icon inside card and separate from text")
@@ -114,7 +114,7 @@ func run():
   root.add_child(b)
   b.set_process(false)
   test_locale(b,language)
-  check(b.harbor_upgrades_tab.text==L10N.t("Base upgrades") and b.harbor_defenses_tab.text==L10N.t("Defenses & turret"),"both tab names "+language)
+  check(HARBOR.card_caption(b.harbor_upgrades_tab).text==L10N.t("Base upgrades") and HARBOR.card_caption(b.harbor_defenses_tab).text==L10N.t("Defenses & turret"),"both tab names "+language)
   check(selected(b,false),"Base selected")
   await tap(b.harbor_upgrades_tab)
   check(selected(b,false),"active Base tab stays selected")

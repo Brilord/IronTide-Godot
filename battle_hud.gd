@@ -129,7 +129,7 @@ static func refresh_harbor_cards(battle):
 static func refresh_command_controls(battle):
  battle.UI.touch_text(battle.artillery_button,L10N.t("FIRE: ON") if battle.artillery_on else L10N.t("FIRE: OFF"))
  battle.aim_note.text=L10N.t("ARTILLERY   %d°")%int(battle.artillery_angle)
- battle.UI.touch_text(battle.aim_toggle,L10N.t("Aim %d°\n%s")%[int(battle.artillery_angle),L10N.t("FIRE ON") if battle.artillery_on else L10N.t("FIRE OFF")])
+ HARBOR_CONTROLS.format_control(battle.aim_toggle,(L10N.t("Aim %d°\n%s")%[int(battle.artillery_angle),L10N.t("FIRE ON") if battle.artillery_on else L10N.t("FIRE OFF")]).replace("\n","  ·  "))
  battle.UI.touch_text(battle.next_button,L10N.t("Stages") if battle.result=="Victory" and not battle.hacked_mode and battle.classic_pacing.is_empty() else L10N.t("Restart battle"),17)
  battle.UI.pictogram(battle.pause_button,"play" if battle.paused else "pause")
  battle.UI.touch_text(battle.pause_button,L10N.t("Resume") if battle.paused else L10N.t("Pause"),18 if battle.simple_controls and not battle.projectile_drill else 15)

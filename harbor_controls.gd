@@ -50,7 +50,7 @@ static func card_text(name: String,quantity: String,state: Dictionary) -> String
 static func card_caption(button: Button) -> Label:
  return button.get_node("CardCaption") as Label
 
-static func format_card(button: Button,caption: String,state: Dictionary):
+static func format_control(button: Button,caption: String,default_size: int=15):
  # Godot 4.3 and newer releases compute native multiline Button minimum sizes
  # differently. Keep the click target fixed and place the icon/label explicitly.
  if not button.has_node("CardCaption"):
@@ -60,7 +60,7 @@ static func format_card(button: Button,caption: String,state: Dictionary):
   glyph.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
   glyph.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
   glyph.mouse_filter=Control.MOUSE_FILTER_IGNORE
-  glyph.position=Vector2(8,43)
+  glyph.position=Vector2(8,(button.custom_minimum_size.y-24)*.5)
   glyph.size=Vector2(24,24)
   button.add_child(glyph)
   button.icon=null
@@ -76,24 +76,27 @@ static func format_card(button: Button,caption: String,state: Dictionary):
   label.add_theme_color_override("font_color",UI.WHITE)
   button.add_child(label)
   label.position=Vector2(40,4)
-  label.size=Vector2(135,102)
+  label.size=button.custom_minimum_size-Vector2(46,8)
   button.size=button.custom_minimum_size
  var label:=card_caption(button)
  if label.text!=caption:
   var font:=label.get_theme_font("font")
   var lines:=caption.split("\n")
-  var candidate:=15
+  var candidate:=default_size
   while candidate>11:
-   var fits: bool=font.get_height(candidate)*lines.size()+3*(lines.size()-1)<=102
+   var fits: bool=font.get_height(candidate)*lines.size()+3*(lines.size()-1)<=label.size.y
    for line in lines:
-    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>135:
+    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>label.size.x:
      fits=false
      break
    if fits: break
    candidate-=1
   label.add_theme_font_size_override("font_size",candidate)
   label.text=caption
-  label.size=Vector2(135,102)
+  label.size=button.custom_minimum_size-Vector2(46,8)
+
+static func format_card(button: Button,caption: String,state: Dictionary):
+ format_control(button,caption)
  # Not disabled: all visible cards accept input and explain why a purchase fails.
  button.disabled=false
  button.modulate=Color.WHITE if state.reason=="" else Color(.72,.77,.81)

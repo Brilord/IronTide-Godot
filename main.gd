@@ -406,8 +406,7 @@ func make_ui():
  for tab in [harbor_upgrades_tab,harbor_defenses_tab]:
   tab.toggle_mode=true
   tab.button_group=harbor_page_group
-  tab.remove_meta("fit_width")
-  UI.touch_text(tab,tab.text,18)
+  HARBOR_CONTROLS.format_control(tab,tab.text,18)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
  scroll_slider.size = Vector2(910,45)
@@ -475,6 +474,7 @@ func make_ui():
  UI.pictogram(turret_button,"cannon_hit",false,24)
  turret_button.tooltip_text=L10N.t("Fires at surface ships near the harbor.")
  aim_toggle=button(layer,Vector2(900,469),Vector2(240,51),L10N.t("Artillery aim"),toggle_aim,"target")
+ HARBOR_CONTROLS.format_control(aim_toggle,aim_toggle.text)
  harbor_pulse_overlay=UI.slab(layer,Rect2(0,0,181,110),Color.TRANSPARENT,UI.GOLD,4)
  harbor_pulse_overlay.hide()
  make_aim(layer)
