@@ -1,4 +1,4 @@
-# Iron Tide — Fleet Command v3.3.0 development build
+# Iron Tide — Fleet Command v3.4.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
 
@@ -147,3 +147,11 @@ This remains a development build. Automated headless regression suites and Andro
 - Settings → Haptics / Reduced Effects (진동 / 효과 줄이기) persist with the campaign. Deployment, strong impacts and results request short, rate-limited vibration. Major explosions and harbor hits add brief shake and impact flash; significant hits display damage numbers and visible weapons add muzzle flashes. Extra visuals are bounded (18 numbers, 14 flashes, 24 muzzle flashes, 5 design-pixel shake amplitude). Battery Saver disables these new effects and vibration without changing saved preferences.
 - `tests/device_polish.gd` covers Back routing, screen-awake ownership, safe-area transforms, settings, atomic save and cold battle restoration, capped feedback and a seeded match comparison across all three effect modes. The CI also runs both Korean and English touch checks at wide and small resolutions.
 - Native gesture delivery, actual cutout/gesture-bar geometry, tactile feedback and Android process lifecycle still need a Galaxy hardware check. The debug and preview builds use a CI-generated signing key; a stable signing key is required for seamless upgrades over a previously installed build.
+
+### v3.4.0 — Intuitive Harbor controls (기지 강화·방어 조작 개선)
+
+- Replaces the old cycling page button with two clearly selected, persistent tabs: **Base upgrades / 기지 강화** and **Defenses & turret / 방어·터렛**. Tap either tab directly; tapping the active tab keeps it selected. Artillery aim is available only on the defenses tab.
+- Tap the friendly harbor building to open its upgrades, or its gun/defense area to open defenses and briefly highlight the Harbor battery / 항구 포탑 card when another battery can be built. The Base upgrade card is highlighted when tapping the building and it can still be upgraded. Friendly ship inspection has priority. An outlined gold/teal selection bracket indicates an open Harbor dock.
+- Each card has a distinct icon, localized name, level/count, next cost and READY / SHORT / STAGE / MAX / PAUSED status as appropriate. The Harbor battery identifies its cap and Base level. Unavailable cards remain tappable: the reason is displayed for 2.4 real seconds, the card is briefly outlined and the existing rate-limited haptic system is used when enabled. Reduced Effects and Battery Saver use static feedback instead of animated pulses.
+- Back (including Esc) closes overlays and inspectors first, then Defenses → Base upgrades → Fleet → pause menu. The Tab key changes Harbor pages; 1–6 act on the selected page. Tutorial Harbor remains a single Income card. Safe-area fit and active battle checkpoints are preserved.
+- `tests/harbor_controls.gd` exercises both languages, direct world taps, real GUI taps, card dimensions, keyboard/Back routing, rejection reasons, purchase prices, selection and checkpoint restoration. Existing wide/small English/Korean finger tests audit both tabs. Only UI/feedback changed; no weapon, economy, progression or combat balance changes.

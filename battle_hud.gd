@@ -1,6 +1,7 @@
 extends RefCounted
 const L10N=preload("res://localization.gd")
 const BEGINNER=preload("res://beginner_ui.gd")
+const HARBOR_CONTROLS=preload("res://harbor_controls.gd")
 ## Format battle HUD values and refresh controls from session state.
 
 static func refresh_dock_copy(battle):
@@ -72,8 +73,10 @@ static func draw_objective_status(battle):
   msg=BEGINNER.goal(battle)
  if battle.paused: msg=L10N.t("PAUSED")
  if battle.result!="": msg=L10N.upper(battle.result)+(L10N.t(" — sector complete") if battle.result=="Victory" else L10N.t(" — restart to try again"))
- if battle.harbor_notice_time>0.0 and battle.result=="" and not battle.paused: msg=battle.harbor_notice
- battle.message.text=L10N.t("Practice battle  ·  Tap the highlighted button") if battle.training else msg
+ var notice_visible: bool=battle.harbor_notice_time>0.0 and battle.result=="" and (not battle.paused or battle.dock_harbor)
+ if notice_visible: msg=battle.harbor_notice
+ battle.message.text=L10N.t("Practice battle  ·  Tap the highlighted button") if battle.training and not (notice_visible and battle.dock_harbor) else msg
+ battle.message.add_theme_color_override("font_color",battle.UI.GOLD if notice_visible and battle.dock_harbor else battle.UI.DIM)
 
 static func refresh_ship_cards(battle):
  var counts := {}
@@ -110,21 +113,18 @@ static func refresh_ship_cards(battle):
 static func refresh_harbor_cards(battle):
  for k in range(battle.DEFENSES.size()):
   var d: Dictionary=battle.DEFENSES[k]
-  var cost_label: String=L10N.t("FREE") if battle.hacked_mode else (L10N.t("STAGE %d")%d.stage if battle.stage<d.stage else "$%d"%battle.defense_price(k))
-  battle.UI.touch_text(battle.defense_buttons[k],"%s\n%d/%d  %s"%[L10N.t(d.name),battle.defense_counts[k],d.cap,cost_label],14)
-  battle.defense_buttons[k].disabled=not battle.can_build_defense(k)
+  var state:=HARBOR_CONTROLS.defense_state(battle,k)
+  var caption:=HARBOR_CONTROLS.card_text(L10N.t(d.name),"%d/%d"%[battle.defense_counts[k],d.cap],state)
+  HARBOR_CONTROLS.format_card(battle.defense_buttons[k],caption,state)
  for i in range(6):
-  battle.upgrade_buttons[i].text=L10N.t(battle.UPGRADE_NAMES[i])+L10N.t("\nLv %d  %s")%[battle.lv[i],L10N.t("MAX") if battle.lv[i]>=5 else "$%d"%battle.up_cost(i)]
-  if battle.hacked_mode and battle.lv[i]<5: battle.upgrade_buttons[i].text=L10N.t(battle.UPGRADE_NAMES[i])+L10N.t("\nLv %d  FREE")%battle.lv[i]
-  battle.UI.touch_text(battle.upgrade_buttons[i],battle.upgrade_buttons[i].text,15)
-  battle.upgrade_buttons[i].disabled=not battle.active() or battle.lv[i]>=5 or (not battle.hacked_mode and battle.cash<battle.up_cost(i))
+  var state:=HARBOR_CONTROLS.upgrade_state(battle,i)
+  var caption:=HARBOR_CONTROLS.card_text(L10N.t(battle.UPGRADE_NAMES[i]),L10N.t("Lv %d/5")%battle.lv[i],state)
   if battle.training and i==0:
-   battle.upgrade_buttons[i].text=L10N.t("Income\n%d coins")%battle.up_cost(i) if battle.training_step==1 else (L10N.t("Income\nSend your boat first") if battle.training_step==0 else L10N.t("Income upgraded"))
-   battle.upgrade_buttons[i].disabled=battle.training_step!=1
- battle.turret_button.text=L10N.t("Artillery %d/%d\n$%d")%[battle.turrets,1+battle.lv[5],battle.turret_cost()]
- if battle.hacked_mode: battle.turret_button.text=L10N.t("Artillery %d/%d\nFREE")%[battle.turrets,1+battle.lv[5]]
- battle.UI.touch_text(battle.turret_button,battle.turret_button.text,15)
- battle.turret_button.disabled=not battle.active() or battle.turrets>=1+battle.lv[5] or (not battle.hacked_mode and battle.cash<battle.turret_cost())
+   caption=L10N.t("Income\n%d coins")%battle.up_cost(i) if battle.training_step==1 else (L10N.t("Income\nSend your boat first") if battle.training_step==0 else L10N.t("Income upgraded"))
+  HARBOR_CONTROLS.format_card(battle.upgrade_buttons[i],caption,state)
+ var turret:=HARBOR_CONTROLS.turret_state(battle)
+ var turret_caption:=HARBOR_CONTROLS.card_text(L10N.t("Harbor battery"),"%d/%d"%[battle.turrets,1+battle.lv[5]],turret)
+ HARBOR_CONTROLS.format_card(battle.turret_button,turret_caption,turret)
 
 static func refresh_command_controls(battle):
  battle.UI.touch_text(battle.artillery_button,L10N.t("FIRE: ON") if battle.artillery_on else L10N.t("FIRE: OFF"))

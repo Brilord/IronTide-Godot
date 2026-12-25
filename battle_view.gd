@@ -3,6 +3,7 @@ const L10N=preload("res://localization.gd")
 ## Paint the battlefield using the current read-only session state.
 const FIRE=preload("res://battle_fire.gd")
 const INSPECT=preload("res://unit_inspector.gd")
+const HARBOR_CONTROLS=preload("res://harbor_controls.gd")
 const WRECKS=preload("res://wreck_effects.gd")
 
 static func sprite(canvas: Node2D,battle,key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE,reverse: bool=false):
@@ -48,6 +49,7 @@ static func draw_frame(canvas: Node2D,battle):
  draw_fleets(canvas,battle)
  draw_battle_effects(canvas,battle)
  battle.feedback.draw(canvas,battle.camera_x-80.0,battle.camera_x+battle.W+80.0)
+ HARBOR_CONTROLS.draw_selection(canvas,battle)
  # The tactical overview stays aligned with the safe-area HUD, not the shake.
  canvas.draw_set_transform_matrix(battle.ui_layer.transform if is_instance_valid(battle.ui_layer) else Transform2D.IDENTITY)
  draw_tactical_map(canvas,battle)

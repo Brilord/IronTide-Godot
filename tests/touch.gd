@@ -274,8 +274,39 @@ func run():
  await tap(battle.harbor_tab)
  audit(battle.ui_layer,"Harbor upgrades")
  check(battle.upgrade_buttons[0].visible and not battle.unit_buttons[-1].visible,"Harbor takes over the same deck")
- await tap(battle.harbor_page_button)
+ check(battle.harbor_upgrades_tab.button_pressed and not battle.harbor_defenses_tab.button_pressed and not battle.aim_toggle.visible,"Base upgrades tab is selected")
+ await tap(battle.harbor_upgrades_tab)
+ check(not battle.harbor_defenses and battle.harbor_upgrades_tab.button_pressed,"active Base upgrades tab never toggles")
+ await tap(battle.harbor_defenses_tab)
+ check(battle.harbor_defenses_tab.button_pressed and not battle.harbor_upgrades_tab.button_pressed and battle.aim_toggle.visible,"Defenses & turret selected")
  audit(battle.ui_layer,"Harbor defenses")
+ await tap(battle.harbor_defenses_tab)
+ check(battle.harbor_defenses and battle.harbor_defenses_tab.button_pressed,"active Defenses tab never toggles")
+ await tap(battle.harbor_upgrades_tab)
+ check(not battle.harbor_defenses and not battle.aim_toggle.visible,"one tap switches to Base upgrades")
+ await tap(battle.harbor_defenses_tab)
+ # Android Back is delivered to the campaign, which owns the live match.
+ menu.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+ check(battle.dock_harbor and not battle.harbor_defenses and not battle.paused,"Android Back: Defenses to Base")
+ menu.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+ check(not battle.dock_harbor and not battle.paused,"Android Back: Base to Fleet")
+ menu.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+ check(battle.paused and battle.more_cover.visible,"Android Back: Fleet to pause menu")
+ await tap(find(battle.more_cover,"Close"))
+ if battle.paused: await tap(battle.pause_button)
+ check(not battle.paused,"return from pause")
+ # Direct world taps use the same finger route as dock controls.
+ for world in [Vector2(48,battle.SEA-55),Vector2(125,battle.SEA-55)]:
+  var point: Vector2=battle.get_global_transform_with_canvas()*world
+  if emulate_finger:
+   await finger(point,true)
+   await finger(point,false)
+  else:
+   click(point,true)
+   click(point,false)
+  var defenses: bool=world.x>=90
+  check(battle.dock_harbor and battle.harbor_defenses==defenses,"direct harbor tap selects the matching tab")
+  check(battle.harbor_pulse_card==(battle.turret_button if defenses else battle.upgrade_buttons[5]),"direct harbor tap highlights its card")
  await tap(battle.defense_buttons[0])
  check(battle.defense_counts[0]==1,"defense button once")
  await tap(battle.aim_toggle)

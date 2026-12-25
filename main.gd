@@ -133,7 +133,13 @@ var order_toggle: Button
 var more_toggle: Button
 var fleet_tab: Button
 var harbor_tab: Button
-var harbor_page_button: Button
+var harbor_upgrades_tab: Button
+var harbor_defenses_tab: Button
+var harbor_page_group:=ButtonGroup.new()
+var harbor_pulse_card: Button
+var harbor_pulse_overlay: Panel
+var harbor_pulse_time:=0.0
+var harbor_pulse_duration:=0.0
 var dock_caption: Label
 var queue_caption: Label
 var fleet_notice := ""
@@ -159,6 +165,7 @@ var warn_base=false
 var warn_air=false
 var air_seen_at=-99.0
 const HARBOR = preload("res://harbor.gd")
+const HARBOR_CONTROLS=preload("res://harbor_controls.gd")
 const HULL_CODE = FLEET_CATALOG.HULL_CODE
 const ROLE = FLEET_CATALOG.ROLE
 const SQUADRONS = [[0,10],[19,2,6],[18,3,9],[2,4,7,12],[13,14,20],[3,16,11],[13,5,21]]
@@ -339,8 +346,8 @@ func make_ui():
  fit_ui.call_deferred()
  field_drag=Control.new()
  field_drag.name="BattlefieldDrag"
- field_drag.position=Vector2(13,78)
- field_drag.size=Vector2(W-26,325)
+ field_drag.position=Vector2(0,78)
+ field_drag.size=Vector2(W,325)
  field_drag.mouse_filter=Control.MOUSE_FILTER_STOP
  field_drag.gui_input.connect(battlefield_pointer)
  layer.add_child(field_drag)
@@ -383,7 +390,8 @@ func make_ui():
  order_toggle=button(layer,Vector2(878,8),Vector2(94,60),L10N.t("Orders"),open_orders,"orders")
  pause_button=button(layer,Vector2(980,8),Vector2(77,60),L10N.t("Pause"),toggle_pause,"pause")
  more_toggle=button(layer,Vector2(1065,8),Vector2(75,60),L10N.t("More"),open_more,"more")
- UI.slab(layer,Rect2(0,462,W,186),Color("0c1d2b"),UI.LINE,0)
+ var dock_backdrop: Panel=UI.slab(layer,Rect2(0,462,W,186),Color("0c1d2b"),UI.LINE,0)
+ dock_backdrop.mouse_filter=Control.MOUSE_FILTER_STOP
  fleet_tab=button(layer,Vector2(12,469),Vector2(146,51),L10N.t("Fleet"),set_dock.bind(false),"fleet")
  harbor_tab=button(layer,Vector2(166,469),Vector2(146,51),L10N.t("Harbor"),set_dock.bind(true),"harbor")
  for tab in [fleet_tab,harbor_tab]: tab.toggle_mode=true
@@ -392,7 +400,14 @@ func make_ui():
  queue_caption=UI.label(layer,"",Rect2(824,480,316,29),15,UI.ICE)
  queue_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  queue_caption.clip_text=true
- harbor_page_button=button(layer,Vector2(959,469),Vector2(181,51),L10N.t("Defenses"),swap_harbor_page,"shield")
+ harbor_upgrades_tab=button(layer,Vector2(326,469),Vector2(246,51),L10N.t("Base upgrades"),set_harbor_page.bind(false),"up")
+ harbor_defenses_tab=button(layer,Vector2(580,469),Vector2(310,51),L10N.t("Defenses & turret"),set_harbor_page.bind(true),"shield")
+ harbor_page_group.allow_unpress=false
+ for tab in [harbor_upgrades_tab,harbor_defenses_tab]:
+  tab.toggle_mode=true
+  tab.button_group=harbor_page_group
+  tab.remove_meta("fit_width")
+  UI.touch_text(tab,tab.text,18)
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
  scroll_slider.size = Vector2(910,45)
@@ -449,25 +464,19 @@ func make_ui():
   progress_bars.append(bar)
  for k in range(DEFENSES.size()):
   var b=button(layer,Vector2(12+k*189,528),Vector2(181,110),"",build_defense.bind(k))
-  b.icon=textures[DEFENSES[k].icon]
-  b.expand_icon=true
-  b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
-  b.add_theme_constant_override("icon_max_width",94)
-  b.add_theme_font_size_override("font_size",12)
+  UI.pictogram(b,["flak","rocket","torpedo","shield","depth"][k],false,24)
   b.tooltip_text=L10N.t("Fixed harbor defense")
   defense_buttons.append(b)
  for i in range(6):
   var upgrade_card: Button=button(layer,Vector2(12+i*189,528),Vector2(181,110),"",upgrade.bind(i))
-  UI.pictogram(upgrade_card,["coins","restart","shipyard","refit","shield","target"][i],true,26)
+  UI.pictogram(upgrade_card,["coins","restart","shipyard","refit","shield","harbor"][i],false,24)
   upgrade_buttons.append(upgrade_card)
  turret_button=button(layer,Vector2(957,528),Vector2(181,110),"",buy_turret)
- turret_button.icon=textures.turret
- turret_button.expand_icon=true
- turret_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
- turret_button.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
- turret_button.add_theme_constant_override("icon_max_width",91)
- aim_toggle=button(layer,Vector2(786,469),Vector2(165,51),L10N.t("Artillery aim"),toggle_aim,"target")
+ UI.pictogram(turret_button,"cannon_hit",false,24)
+ turret_button.tooltip_text=L10N.t("Fires at surface ships near the harbor.")
+ aim_toggle=button(layer,Vector2(900,469),Vector2(240,51),L10N.t("Artillery aim"),toggle_aim,"target")
+ harbor_pulse_overlay=UI.slab(layer,Rect2(0,0,181,110),Color.TRANSPARENT,UI.GOLD,4)
+ harbor_pulse_overlay.hide()
  make_aim(layer)
  make_radio(layer)
  if not training and not projectile_drill:
@@ -490,14 +499,79 @@ func make_ui():
  set_dock(false)
 
 func set_dock(show_harbor: bool):
+ if projectile_drill and show_harbor: return
+ if dock_harbor!=show_harbor: clear_harbor_pulse()
  dock_harbor=show_harbor
- if not show_harbor: aim_drawer.hide()
+ fleet_press=false
+ if show_harbor:
+  inspect_uid=-1
+  if is_instance_valid(inspect_panel): inspect_panel.hide()
+ if not show_harbor or not harbor_defenses: aim_drawer.hide()
  refresh_dock()
  if training: training_copy()
+ queue_redraw()
 
-func swap_harbor_page():
- harbor_defenses=not harbor_defenses
+func set_harbor_page(defenses: bool):
+ if not dock_harbor or training or projectile_drill: return
+ if harbor_defenses==defenses:
+  # A pressed tab represents the current page; tapping it never toggles away.
+  harbor_upgrades_tab.set_pressed_no_signal(not defenses)
+  harbor_defenses_tab.set_pressed_no_signal(defenses)
+  return
+ harbor_defenses=defenses
+ aim_drawer.hide()
+ clear_harbor_pulse()
  refresh_dock()
+ update_hud()
+ queue_redraw()
+
+func open_harbor_at(world: Vector2) -> bool:
+ var page: int=HARBOR_CONTROLS.pick_page(world,SEA)
+ if page==HARBOR_CONTROLS.NO_HARBOR or training or projectile_drill or result!="": return false
+ set_dock(true)
+ set_harbor_page(page==HARBOR_CONTROLS.DEFENSE_PAGE)
+ if harbor_defenses and turrets<1+lv[5]:
+  pulse_harbor_card(turret_button,2.0)
+ elif not harbor_defenses and lv[5]<5:
+  pulse_harbor_card(upgrade_buttons[5],2.0)
+ return true
+
+func clear_harbor_pulse():
+ harbor_pulse_card=null
+ harbor_pulse_time=0.0
+ harbor_pulse_duration=0.0
+ if is_instance_valid(harbor_pulse_overlay): harbor_pulse_overlay.hide()
+
+func pulse_harbor_card(card: Button,duration: float,blocked: bool=false):
+ if not is_instance_valid(card) or not card.visible or not dock_harbor: return
+ harbor_pulse_card=card
+ harbor_pulse_duration=duration
+ harbor_pulse_time=duration
+ harbor_pulse_overlay.position=card.position
+ harbor_pulse_overlay.size=card.size
+ harbor_pulse_overlay.add_theme_stylebox_override("panel",UI.frame(Color.TRANSPARENT,Color("f6be78") if blocked else UI.GOLD,4,3))
+ harbor_pulse_overlay.modulate=Color.WHITE
+ harbor_pulse_overlay.show()
+
+func tick_harbor_feedback(delta: float):
+ # Real time, not 2x simulation time. Rejected taps also expire while paused.
+ harbor_notice_time=maxf(0.0,harbor_notice_time-delta)
+ if not is_instance_valid(harbor_pulse_card): return
+ harbor_pulse_time=maxf(0.0,harbor_pulse_time-delta)
+ if harbor_pulse_time<=0.0 or not dock_harbor or not harbor_pulse_card.visible:
+  clear_harbor_pulse()
+  return
+ var alpha: float=.6+.4*sin((harbor_pulse_duration-harbor_pulse_time)*8.0+PI*.5) if not low_power and not reduced_effects else 1.0
+ harbor_pulse_overlay.modulate=Color(1,1,1,alpha)
+
+func reject_harbor_purchase(card: Button,reason: String):
+ if reason=="": return
+ harbor_notice=reason
+ harbor_notice_time=2.4
+ pulse_harbor_card(card,.65,true)
+ feedback.configure(haptics_enabled,reduced_effects,low_power)
+ feedback.vibrate(18)
+ update_hud()
 
 func make_training_hints(layer: CanvasLayer):
  training_banner=UI.slab(layer,Rect2(14,88,1125,101),Color(.025,.084,.114,.95),UI.GOLD,8)
@@ -693,6 +767,8 @@ func handle_back():
   inspect_panel.hide()
   queue_redraw()
  elif is_instance_valid(frame_panel) and frame_panel.visible: frame_panel.hide()
+ elif dock_harbor and harbor_defenses: set_harbor_page(false)
+ elif dock_harbor: set_dock(false)
  else:
   paused=true
   open_more()
@@ -714,6 +790,7 @@ func battlefield_pointer(event: InputEvent):
     var screen_pos: Vector2=field_drag.get_global_transform_with_canvas()*event.position
     var world_pos: Vector2=get_global_transform_with_canvas().affine_inverse()*screen_pos+Vector2(camera_x,0.0)-feedback.shake_offset()
     inspect_uid=INSPECT.pick(self,world_pos)
+    if inspect_uid<0: open_harbor_at(world_pos)
     INSPECT.refresh(self)
     queue_redraw()
   get_viewport().set_input_as_handled()
@@ -730,7 +807,7 @@ func battlefield_pointer(event: InputEvent):
   get_viewport().set_input_as_handled()
 
 func toggle_aim():
- if training or result!="" or guide_cover.visible: return
+ if training or result!="" or guide_cover.visible or not dock_harbor or not harbor_defenses: return
  aim_drawer.visible=not aim_drawer.visible
 
 func make_aim(layer: CanvasLayer):
@@ -849,10 +926,14 @@ func refresh_dock():
  harbor_tab.set_pressed_no_signal(dock_harbor)
  fleet_window.visible=not dock_harbor
  fleet_rail.visible=not dock_harbor and not training
- harbor_page_button.visible=dock_harbor and not training
- aim_toggle.visible=dock_harbor and not training
- UI.pictogram(harbor_page_button,"up" if harbor_defenses else "shield")
- UI.touch_text(harbor_page_button,(L10N.t("Upgrades") if harbor_defenses else L10N.t("Defenses"))+"  ▶")
+ harbor_upgrades_tab.visible=dock_harbor and not training
+ harbor_defenses_tab.visible=dock_harbor and not training
+ aim_toggle.visible=dock_harbor and harbor_defenses and not training
+ harbor_upgrades_tab.set_pressed_no_signal(not harbor_defenses)
+ harbor_defenses_tab.set_pressed_no_signal(harbor_defenses)
+ UI.action(harbor_upgrades_tab,not harbor_defenses,true)
+ UI.action(harbor_defenses_tab,harbor_defenses,true)
+ dock_caption.visible=not dock_harbor or training
  refresh_dock_copy()
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
  for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
@@ -1054,7 +1135,11 @@ func deploy(i: int):
   set_training_step(3)
 
 func build_defense(index: int):
- if not can_build_defense(index): return
+ if index<0 or index>=DEFENSES.size(): return
+ var state:=HARBOR_CONTROLS.defense_state(self,index)
+ if state.reason!="":
+  reject_harbor_purchase(defense_buttons[index],state.reason)
+  return
  var d: Dictionary=DEFENSES[index]
  if not hacked_mode: cash-=defense_price(index)
  defense_counts[index]+=1
@@ -1067,15 +1152,13 @@ func build_defense(index: int):
   if index==4: units[-1].visual_y=SEA+64
  harbor_notice=L10N.t(d.name)+L10N.t(" deployed")
  harbor_notice_time=2.1
+ update_hud()
 
 func defense_price(index: int) -> int:
  return DEFENSES[index].cost+defense_counts[index]*75
 
 func can_build_defense(index: int) -> bool:
- if training or not active() or index<0 or index>=DEFENSES.size(): return false
- if defense_counts[index]>=DEFENSES[index].cap: return false
- if index>=3 and units.size()>=regular_unit_limit(): return false
- return hacked_mode or (stage>=DEFENSES[index].stage and cash>=defense_price(index))
+ return index>=0 and index<DEFENSES.size() and HARBOR_CONTROLS.defense_state(self,index).reason==""
 
 func tick_defenses(dt: float):
  for k in range(3):
@@ -1200,21 +1283,29 @@ func retreat_surface(u: Dictionary,dt: float) -> bool:
  return true
 
 func upgrade(i: int):
- if training and (i!=0 or training_step!=1): return
- if not active() or lv[i]>=5 or (not hacked_mode and cash<up_cost(i)): return
+ if i<0 or i>=lv.size(): return
+ var state:=HARBOR_CONTROLS.upgrade_state(self,i)
+ if state.reason!="":
+  reject_harbor_purchase(upgrade_buttons[i],state.reason)
+  return
  if not hacked_mode: cash -= up_cost(i)
  lv[i]+=1
  if i==5: home_hp+=600.0
  harbor_notice = L10N.t("%s expanded to level %d") % [L10N.t(UPGRADE_NAMES[i]),lv[i]]
  harbor_notice_time = 2.4
  if training: set_training_step(2)
+ else: update_hud()
 
 func buy_turret():
- if not active() or turrets>=1+lv[5] or (not hacked_mode and cash<turret_cost()): return
+ var state:=HARBOR_CONTROLS.turret_state(self)
+ if state.reason!="":
+  reject_harbor_purchase(turret_button,state.reason)
+  return
  if not hacked_mode: cash-=turret_cost()
  turrets+=1
  harbor_notice = L10N.t("New harbor battery is online")
  harbor_notice_time = 2.4
+ update_hud()
 
 func toggle_artillery():
  artillery_on = not artillery_on
@@ -1280,6 +1371,7 @@ func restart(_unused: bool):
  order_cover.hide()
  more_cover.hide()
  harbor_defenses=false
+ clear_harbor_pulse()
  fleet_press=false
  scroll_fleet(0.0)
  set_dock(false)
@@ -1823,6 +1915,7 @@ func _process(delta: float):
    fit_ui()
  feedback.configure(haptics_enabled,reduced_effects,low_power)
  feedback.tick(delta)
+ tick_harbor_feedback(delta)
  update_keep_awake()
 
  if is_instance_valid(frame_panel) and frame_panel.visible:
@@ -1879,7 +1972,7 @@ func _unhandled_input(event: InputEvent):
   elif event.keycode==KEY_DOWN: change_angle(-5)
   elif event.keycode==KEY_SPACE: toggle_artillery()
   elif event.keycode==KEY_TAB and not training:
-   if dock_harbor: swap_harbor_page()
+   if dock_harbor: set_harbor_page(not harbor_defenses)
    else:
     var end: float=fleet_max_offset()
     scroll_fleet(0.0 if is_equal_approx(fleet_offset,end) else fleet_offset+SHIP_PITCH*5.0)
@@ -1894,7 +1987,8 @@ func _unhandled_input(event: InputEvent):
      var ids: Array=fleet_ids()
      if index<ids.size() and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x:
       deploy(ids[index])
-   elif not harbor_defenses: upgrade(ordinal)
+   elif not harbor_defenses:
+    if not training or ordinal==0: upgrade(ordinal)
    elif ordinal<DEFENSES.size(): build_defense(ordinal)
    else: buy_turret()
 

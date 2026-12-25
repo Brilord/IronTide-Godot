@@ -21,7 +21,6 @@ static func advance_economy(battle,dt: float):
  battle.elapsed+=dt
  battle.HARBOR.advance(battle.harbor_progress,battle.lv,dt)
  battle.turret_progress=move_toward(battle.turret_progress,float(battle.turrets),dt*2.2)
- battle.harbor_notice_time=maxf(0.0,battle.harbor_notice_time-dt)
  if battle.survival:
   battle.wave_number=1+floori(battle.elapsed/30.0)
   if battle.wave_number>1 and int(battle.elapsed)%30==0 and battle.units.size()<100 and battle.enemy_timer>1.0: battle.enemy_timer=0.5

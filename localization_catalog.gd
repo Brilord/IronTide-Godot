@@ -1,6 +1,21 @@
 extends RefCounted
 ## English source keys and concise Korean UI equivalents.
 const KO = {
+ "Base upgrades": "기지 강화",
+ "Defenses & turret": "방어·터렛",
+ "Harbor battery": "항구 포탑",
+ "Fires at surface ships near the harbor.": "항구 주변 수상함을 공격합니다.",
+ "Lv %d/5": "레벨 %d/5",
+ "READY": "건설 가능",
+ "SHORT %d": "코인 %d 부족",
+ "FULL": "전장 가득 참",
+ "MAX (Base Lv %d)": "최대 (기지 레벨 %d)",
+ "Need %d more coins": "코인 %d개가 더 필요합니다",
+ "Unlocks at Stage %d": "작전 %d에서 해금됩니다",
+ "Already at maximum": "이미 최대입니다",
+ "Resume the battle to build": "건설하려면 전투를 재개하세요",
+ "Send your boat first": "먼저 함선을 출격시키세요",
+ "Complete the training first": "먼저 훈련을 완료하세요",
  "Exit game?": "게임을 종료할까요?",
  "EXIT": "종료",
  "HAPTICS: ON": "진동: 켜짐",

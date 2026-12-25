@@ -121,7 +121,7 @@ func run():
  battle.orders.clear()
  battle.harbor_tab.pressed.emit()
  assert(battle.upgrade_buttons[0].visible and not battle.unit_buttons[-1].visible)
- battle.harbor_page_button.pressed.emit()
+ battle.harbor_defenses_tab.pressed.emit()
  assert(battle.defense_buttons[0].visible and not battle.upgrade_buttons[0].visible)
  battle.defense_buttons[0].pressed.emit()
  assert(battle.defense_counts[0]==1 and battle.defense_counts[1]==0)
