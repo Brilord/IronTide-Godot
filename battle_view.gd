@@ -5,6 +5,7 @@ const FIRE=preload("res://battle_fire.gd")
 const INSPECT=preload("res://unit_inspector.gd")
 const HARBOR_CONTROLS=preload("res://harbor_controls.gd")
 const WRECKS=preload("res://wreck_effects.gd")
+const MYSTIC=preload("res://mystic_backdrop.gd")
 
 static func sprite(canvas: Node2D,battle,key: String,side: int,x: float,y: float,width: float,tint: Color=Color.WHITE,reverse: bool=false):
  var tex: Texture2D=battle.textures[key+("_enemy" if side==-1 else "")]
@@ -58,6 +59,11 @@ static func draw_frame(canvas: Node2D,battle):
 static func draw_background(canvas: Node2D,battle):
  canvas.draw_rect(Rect2(0,0,battle.W,648),battle.UI.INK)
  draw_seascape(canvas,battle)
+ # Screen-space accents are behind weather, water, ships and HUD. The
+ # protected lane and tactical map receive no bright aurora or motes.
+ var sky_time: float=0.0 if battle.reduced_effects else battle.elapsed
+ if battle.low_power: sky_time=floorf(sky_time*30.0)/30.0
+ MYSTIC.draw_sky(canvas,Rect2(0,64,battle.W,336),battle.SEA,battle.weather,battle.dawn_progress(battle.elapsed),sky_time,battle.low_power,battle.reduced_effects,.72)
  if battle.weather==2:
   canvas.draw_rect(Rect2(0,64,battle.W,390),Color(.68,.80,.83,.46))
   canvas.draw_rect(Rect2(0,250,battle.W,82),Color(.81,.90,.89,.15))
@@ -67,6 +73,7 @@ static func draw_background(canvas: Node2D,battle):
    var ry=64+fposmod(i*71.0+battle.elapsed*180,322)
    canvas.draw_line(Vector2(rx,ry),Vector2(rx-7,ry+17),Color(0.8,0.87,1.0,0.22),1)
  draw_sea(canvas,battle)
+ MYSTIC.draw_reflections(canvas,Rect2(0,64,battle.W,336),battle.SEA,sky_time,battle.low_power,battle.reduced_effects,.48 if battle.weather in [2,3] else .75)
 
 static func draw_harbors(canvas: Node2D,battle):
  for k in range(3):

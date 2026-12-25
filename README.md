@@ -1,4 +1,4 @@
-# Iron Tide — Fleet Command v3.4.0 development build
+# Iron Tide — Fleet Command v3.5.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
 
@@ -155,3 +155,9 @@ This remains a development build. Automated headless regression suites and Andro
 - Each card has a distinct icon, localized name, level/count, next cost and READY / SHORT / STAGE / MAX / PAUSED status as appropriate. The Harbor battery identifies its cap and Base level. Unavailable cards remain tappable: the reason is displayed for 2.4 real seconds, the card is briefly outlined and the existing rate-limited haptic system is used when enabled. Reduced Effects and Battery Saver use static feedback instead of animated pulses.
 - Back (including Esc) closes overlays and inspectors first, then Defenses → Base upgrades → Fleet → pause menu. The Tab key changes Harbor pages; 1–6 act on the selected page. Tutorial Harbor remains a single Income card. Safe-area fit and active battle checkpoints are preserved.
 - `tests/harbor_controls.gd` exercises both languages, direct world taps, real GUI taps, card dimensions, keyboard/Back routing, rejection reasons, purchase prices, selection and checkpoint restoration. Existing wide/small English/Korean finger tests audit both tabs. Only UI/feedback changed; no weapon, economy, progression or combat balance changes.
+
+### v3.5.0: Mystic horizons and silent fleet demonstration
+- A cached, shader-free navy/emerald/violet atmosphere adds subtle aurora curtains, rays, drifting cloud lines, distant lights and sea reflections over the existing background art. Fog, storm, daytime and night/dawn keep their original weather and water layers; the combat lane and HUD are protected from bright accents.
+- The command deck's panoramic window plays an original, silent, seeded AI fleet skirmish: surface ships, occasional submarines, curved shell trajectories, torpedoes, muzzle flashes, hits, misses, spray, smoke and sinking. It fades into a new round on a side clearing or a 28–33 second timeout. The officer portrait and three primary touch targets retain their positions.
+- The skirmish is a separate presentation-only Control (no real battle instance, save/progression, soundtrack, vibration, or checkpoint calls). It stops and frees when leaving the command deck or starting a real battle, and pauses on app suspension. Saver/reduced effects use 15 Hz demo updates and halved FX budgets; Saver uses 30 Hz backdrop animation with 15 instead of 40 decorative marks, and reduced effects uses a static sky without shimmer or motes.
+- CI runs `tests/menu_demo.gd` alongside the existing bilingual wide/small finger-touch and gameplay regression suites. Physical Galaxy frame pacing, readability and installation still need on-device verification.

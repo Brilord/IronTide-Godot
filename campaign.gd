@@ -8,6 +8,11 @@ const OBJ = preload("res://objectives.gd")
 const UI = preload("res://ui_style.gd")
 const MOBILE=preload("res://mobile_fit.gd")
 const DEVICE=preload("res://device_policy.gd")
+const MYSTIC=preload("res://mystic_backdrop.gd")
+const DEMO=preload("res://menu_demo.gd")
+var mystic_backdrop: Control
+var menu_demo: Control
+var menu_shade: ColorRect
 const CHECKPOINT=preload("res://battle_checkpoint.gd")
 var haptics_enabled=true
 var reduced_effects=false
@@ -195,6 +200,8 @@ func highest_unlock() -> int:
  return maxi(opened[0],maxi(opened[1],opened[2]))
 
 func screen(id: String="", previous: Callable=Callable()):
+ discard_menu_demo()
+ mystic_backdrop=null
  current_screen=id
  back_action=previous
  close_active_dialog()
@@ -222,11 +229,25 @@ func screen(id: String="", previous: Callable=Callable()):
  backdrop.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
  backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.add_child(backdrop)
+ mystic_backdrop=MYSTIC.new()
+ mystic_backdrop.name="MysticBackdrop"
+ mystic_backdrop.size=root.size
+ mystic_backdrop.configure(low_power,reduced_effects)
+ mystic_backdrop.set_suspended(is_instance_valid(soundtrack) and soundtrack.suspended)
+ root.add_child(mystic_backdrop)
  var shade=ColorRect.new()
  shade.size=root.size
- shade.color=Color(0.025,0.06,0.095,0.83)
+ shade.color=Color(0.025,0.06,0.095,0.76)
  shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
  root.add_child(shade)
+ menu_shade=shade
+
+func discard_menu_demo():
+ if is_instance_valid(menu_demo):
+  menu_demo.set_suspended(true)
+  menu_demo.get_parent().remove_child(menu_demo)
+  menu_demo.queue_free()
+ menu_demo=null
 
 func fit_menu():
  MOBILE.apply_to(layer,get_tree().root)
@@ -285,11 +306,12 @@ func _process(delta: float):
   var target: float=9.0 if is_instance_valid(preview_player) and preview_player.playing and preview_player.bus=="IronComms" else 0.0
   preview_duck=move_toward(preview_duck,target,delta*(72.0 if target>preview_duck else 19.0))
   MIX.duck(preview_duck)
+ if is_instance_valid(soundtrack) and soundtrack.suspended: return
  type_briefing(delta)
  portrait_clock+=delta
  if is_instance_valid(lobby_portrait):
   lobby_portrait.position.y=-5.0+sin(portrait_clock*1.45)*4.0
- if is_instance_valid(bridge):
+ if is_instance_valid(bridge) and bridge.is_visible_in_tree() and not reduced_effects:
   var target: Vector2=Vector2(-15.0+sin(portrait_clock*.27)*8.0,-12.0+cos(portrait_clock*.30)*4.0)
   if is_instance_valid(officer_card):
    bridge.position=target
@@ -298,11 +320,21 @@ func _process(delta: float):
 func show_main():
  screen("main")
  mode="campaign"
- var scrim: ColorRect=root.get_child(1) as ColorRect
- scrim.color=Color(.014,.035,.06,.53)
- UI.slab(root,Rect2(32,28,662,592),Color(.029,.070,.102,.90),Color("304754"),10)
- label_at(L10N.t("IRON TIDE"),55,96,599,86,UI.WHITE)
- label_at(L10N.t("Send ships. Protect your base."),62,218,575,25,UI.ICE)
+ menu_shade.color=Color(.014,.035,.06,.36)
+ # A dedicated open panoramic strip avoids hiding the skirmish under opaque UI.
+ # The three existing touch targets and officer card keep their original geometry.
+ menu_demo=DEMO.new()
+ menu_demo.name="MenuDemo"
+ menu_demo.position=Vector2(40,168)
+ menu_demo.size=Vector2(646,140)
+ menu_demo.configure(low_power,reduced_effects)
+ menu_demo.set_suspended(is_instance_valid(soundtrack) and soundtrack.suspended)
+ root.add_child(menu_demo)
+ UI.slab(root,Rect2(32,28,662,592),Color(.029,.070,.102,.04),Color("304754"),10)
+ UI.slab(root,Rect2(40,36,646,128),Color(.029,.070,.102,.95),Color("304754"),6)
+ UI.slab(root,Rect2(40,312,646,300),Color(.029,.070,.102,.95),Color("304754"),6)
+ label_at(L10N.t("IRON TIDE"),55,40,599,56,UI.WHITE)
+ label_at(L10N.t("Send ships. Protect your base."),62,126,575,24,UI.ICE)
  btn(L10N.t("PLAY"),60,318,604,92,show_play,true,"play")
  btn(L10N.t("FLEET"),60,425,296,75,show_fleet_hub,false,"fleet")
  btn(L10N.t("MORE"),368,425,296,75,show_system_hub,false,"more")
@@ -465,6 +497,8 @@ func preview_effect(comms: bool):
 
 func sync_preview_pause(suspended: bool):
  if is_instance_valid(preview_player): preview_player.stream_paused=suspended
+ if is_instance_valid(mystic_backdrop): mystic_backdrop.set_suspended(suspended)
+ if is_instance_valid(menu_demo): menu_demo.set_suspended(suspended)
 
 func stop_preview():
  if is_instance_valid(preview_player):
@@ -1068,6 +1102,7 @@ func start_battle():
  if mode=="campaign" and selected_stage>opened[difficulty]: return
  skip_typing()
  stop_preview()
+ discard_menu_demo()
  root.hide()
  battle=BATTLE.instantiate() as GAME
  battle.configured=true
