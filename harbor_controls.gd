@@ -144,6 +144,7 @@ static func fit_upgrade_line(label: Label,caption: String,area: Rect2):
 static func format_upgrade_card(button: Button,caption: String,state: Dictionary,level: int,limit: int):
  if not button.has_node("LevelProgress"):
   format_control(button,"")
+  button.get_node("CardIcon").position.y=35
   for key in ["EffectCaption","PriceCaption"]:
    var line:=Label.new()
    line.name=key
@@ -161,10 +162,14 @@ static func format_upgrade_card(button: Button,caption: String,state: Dictionary
   bar.size=Vector2(165,5)
   UI.progress(bar,UI.GOLD)
   button.add_child(bar)
-  var badge:=UI.label(button,L10N.t("MAX"),Rect2(3,68,34,30),10,UI.GOLD)
+  var badge:=Label.new()
   badge.name="MaxBadge"
+  badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  badge.clip_text=true
+  badge.add_theme_color_override("font_color",UI.GOLD)
   badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+  button.add_child(badge)
  var lines:=caption.split("\n")
  var labels:=upgrade_labels(button)
  for i in range(3):
@@ -177,7 +182,7 @@ static func format_upgrade_card(button: Button,caption: String,state: Dictionary
  bar.max_value=maxi(1,limit)
  bar.value=level
  var badge: Label=button.get_node("MaxBadge")
- badge.text=L10N.t("MAX")
+ fit_upgrade_line(badge,L10N.t("MAX"),Rect2(3,65,34,32))
  badge.visible=state.maxed and limit>0
 
 static func draw_selection(canvas: CanvasItem,b):

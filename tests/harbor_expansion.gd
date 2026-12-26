@@ -147,7 +147,9 @@ func audit_page(b,lang: String):
   var badge: Label=c.get_node("MaxBadge")
   check(badge.visible==(b.lv[idx]==15) and not c.disabled,"max badge and tappability")
   if badge.visible:
-   check(Rect2(Vector2.ZERO,c.size).encloses(badge.get_rect()) and not H.upgrade_labels(c).any(func(line):return badge.get_rect().intersects(line.get_rect())),"badge fits beside text")
+   check(Rect2(Vector2.ZERO,c.size).encloses(badge.get_rect()) and not H.upgrade_labels(c).any(func(line):return badge.get_rect().intersects(line.get_rect())),"badge fits beside text "+str(badge.get_rect()))
+   check(badge.get_minimum_size().y<=badge.size.y and badge.get_theme_font("font").get_string_size(badge.text,HORIZONTAL_ALIGNMENT_LEFT,-1,badge.get_theme_font_size("font_size")).x<=badge.size.x,"badge font fits")
+   check(not badge.get_rect().intersects(c.get_node("CardIcon").get_rect()) and not badge.get_rect().intersects(bar.get_rect()),"badge clear of icon and progress")
   for other in cards:
    if other!=c: check(not c.get_rect().intersects(other.get_rect()),"no overlap")
 
