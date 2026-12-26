@@ -1,6 +1,30 @@
-# Iron Tide — Fleet Command v3.7.0 development build
+# Iron Tide — Fleet Command v3.8.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
+
+## v3.8.0 — Expanded harbor technology
+- The Base tab expands from **6 upgrades capped at Lv5** to **12 upgrades capped at Lv15** in campaign, survival and practice. Existing first-five-level costs/effects are unchanged; levels 6–15 continue at tapered rates. The new page is reachable via Previous/Next or a horizontal swipe; keys 1–6 buy the current six cards. Every card shows localized level, progress, current → next effect, next price and purchase state; maxed cards remain tappable for feedback.
+- Level is battle-local. The new supply convoy delivers a reserve increment on purchase (75 coins per level, subject to storage capacity), plus recurring income, since a fresh/replayed battle intentionally resets all levels. Free practice purchases do not mint the one-time reserve. The initial-cash calculation also includes the reserve of any starting level; standard starts use zero. No new persistent upgrade currency is introduced.
+- All effects and costs share `harbor_upgrades.gd` between gameplay and the preview. Let L be the current level, E=min(L,5), T=max(L-5,0). Prices for buying levels 1–5 are base + (target level−1) × step; levels 6–15 cost ceil(previous price × 1.15). Prices are coins; practice is free.
+  
+  | Upgrade | Effect at level L | Lv1 | Lv5 | Lv15 |
+  |---|---|---:|---:|---:|
+  | Supply line / 보급선 | +9E + 6T coins/s | 130 | 550 | 2235 |
+  | Recycler / 재활용 | salvage fraction 0.15 + 0.12E + 0.04T | 150 | 630 | 2559 |
+  | Factory / 공장 | production rate 1 + 0.30E + 0.15T (before research/skill) | 190 | 770 | 3122 |
+  | Repairman / 수리 시설 | dock repair 3.5% + 0.8E% + 0.4T% of hull/s; base heal 3E + 2T HP/s | 140 | 580 | 2357 |
+  | Warehouse / 창고 | capacity 1000 + 650E + 500T | 120 | 480 | 1952 |
+  | Base / 기지 | HP 3000 + 600E + 450T (before research); cap 1 + ceil(L/3) batteries | 250 | 1050 | 4257 |
+  | Ammo depot / 탄약고 | harbor/fixed defense reload time × (1−0.025L) | 180 | 700 | 2838 |
+  | Fire control / 사격 통제 | harbor/fixed defense damage × (1+0.04L) | 210 | 790 | 3204 |
+  | AA intercept / 방공망 | damage to enemy aircraft × (1+0.03L) | 190 | 730 | 2959 |
+  | Supply convoy / 보급선대 | reserve 75L delivered incrementally, +4L coins/s | 175 | 655 | 2663 |
+  | Nanite shield / 나노 실드 | home damage × (1−0.03L), max reduction 45% | 260 | 1000 | 4054 |
+  | Command post / 지휘소 | skill cooldown 45−1.2L seconds, min 27 s | 230 | 870 | 3529 |
+
+- Harbor batteries cap at 6 at Lv15; the six art channels map levels 0–15 to visual growth 0–5. Classic openings keep the original six upgrades, Lv5 ceilings, battery limits and visuals, and never unlock the new upgrades. Training still displays only Income.
+- Checkpoint format version 1 remains readable: six-level v3.7.0 snapshots are padded with zeros, numeric levels are clamped, and 12-level checkpoints preserve the current Base page and six art channels. Existing purchased legacy batteries (up to six) are retained but no additional ones can be purchased until the new cap permits it. Backup v2 and earlier backup codes remain compatible, including records and undo snapshot.
+- Regression suites cover old costs, actual gameplay effects, both languages and both pages, safe-area touch gestures, max/no-spend behavior, legacy and new checkpoints, backup rollback, training and classic modes. No changes to enemy scaling, ship stats/costs/unlocks, missions, campaign progression, portraits, soundtrack or silent comms.
 
 ## v3.7.0 — Anime officers & safer operations
 - All 20 officer slots and three existing visual-pack overrides now use original, AI-generated cel-shaded anime-style naval illustrations commissioned for this project. Rin, Luna, Akane and Elise have coordinated alternate uniforms. Each portrait is a 512×512 compressed WebP; the character-free campaign art, loading splash and bridge scenery remain unchanged.

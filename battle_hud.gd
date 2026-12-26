@@ -116,14 +116,14 @@ static func refresh_harbor_cards(battle):
   var state:=HARBOR_CONTROLS.defense_state(battle,k)
   var caption:=HARBOR_CONTROLS.card_text(L10N.t(d.name),"%d/%d"%[battle.defense_counts[k],d.cap],state)
   HARBOR_CONTROLS.format_card(battle.defense_buttons[k],caption,state)
- for i in range(6):
+ for i in range(battle.UPGRADES.COUNT):
   var state:=HARBOR_CONTROLS.upgrade_state(battle,i)
-  var caption:=HARBOR_CONTROLS.card_text(L10N.t(battle.UPGRADE_NAMES[i]),L10N.t("Lv %d/5")%battle.lv[i],state)
+  var caption:=HARBOR_CONTROLS.upgrade_caption(battle,i,state)
   if battle.training and i==0:
    caption=L10N.t("Income\n%d coins")%battle.up_cost(i) if battle.training_step==1 else (L10N.t("Income\nSend your boat first") if battle.training_step==0 else L10N.t("Income upgraded"))
-  HARBOR_CONTROLS.format_card(battle.upgrade_buttons[i],caption,state)
+  HARBOR_CONTROLS.format_upgrade_card(battle.upgrade_buttons[i],caption,state,battle.lv[i],battle.upgrade_limit(i))
  var turret:=HARBOR_CONTROLS.turret_state(battle)
- var turret_caption:=HARBOR_CONTROLS.card_text(L10N.t("Harbor battery"),"%d/%d"%[battle.turrets,1+battle.lv[5]],turret)
+ var turret_caption:=HARBOR_CONTROLS.card_text(L10N.t("Harbor battery"),"%d/%d"%[battle.turrets,battle.battery_cap()],turret)
  HARBOR_CONTROLS.format_card(battle.turret_button,turret_caption,turret)
 
 static func refresh_command_controls(battle):

@@ -1,8 +1,9 @@
 extends RefCounted
-## Harbor presentation and purchase eligibility. Prices, level limits, and
-## combat remain owned by the battle; all rejected input uses the same reason.
+## Harbor presentation and purchase eligibility. Shared upgrade rules are
+## in harbor_upgrades.gd; all rejected input uses the same reason.
 const L10N=preload("res://localization.gd")
 const UI=preload("res://ui_style.gd")
+const UPGRADES=preload("res://harbor_upgrades.gd")
 const BASE_PAGE:=0
 const DEFENSE_PAGE:=1
 const NO_HARBOR:=-1
@@ -30,7 +31,13 @@ static func purchase_state(b,price: int,maxed: bool,required_stage: int=0,space:
  return {"state":L10N.t("READY"),"reason":"","cost":cost}
 
 static func upgrade_state(b,index: int) -> Dictionary:
- var state:=purchase_state(b,b.up_cost(index),b.lv[index]>=5)
+ var limit: int=b.upgrade_limit(index)
+ var state:=purchase_state(b,b.up_cost(index),b.lv[index]>=limit)
+ state.maxed=b.lv[index]>=limit
+ if limit==0:
+  state.reason=L10N.t("Classic operation rules")
+  state.state=L10N.t("CLASSIC")
+  state.maxed=false
  if b.training and (index!=0 or b.training_step!=1):
   state.reason=L10N.t("Send your boat first") if b.training_step==0 else L10N.t("Income upgraded")
  return state
@@ -42,10 +49,16 @@ static func defense_state(b,index: int) -> Dictionary:
  return state
 
 static func turret_state(b) -> Dictionary:
- return purchase_state(b,b.turret_cost(),b.turrets>=1+b.lv[5],0,true,L10N.t("MAX (Base Lv %d)")%b.lv[5])
+ return purchase_state(b,b.turret_cost(),b.turrets>=b.battery_cap(),0,true,L10N.t("MAX (Base Lv %d)")%b.lv[5])
 
 static func card_text(name: String,quantity: String,state: Dictionary) -> String:
  return name+"\n"+quantity+("  ·  "+state.cost if state.cost!="" else "")+"\n"+state.state
+
+static func upgrade_caption(b,index: int,state: Dictionary) -> String:
+ var level: int=b.lv[index]
+ var limit: int=b.upgrade_limit(index)
+ var cost_line: String=state.state if state.cost=="" else state.cost+" · "+state.state
+ return L10N.t(UPGRADES.NAMES[index])+"\n"+L10N.t("Lv %d/%d")%[level,limit]+"\n"+UPGRADES.preview(index,level,limit)+"\n"+cost_line
 
 static func card_caption(button: Button) -> Label:
  return button.get_node("CardCaption") as Label
@@ -80,7 +93,7 @@ static func format_control(button: Button,caption: String,default_size: int=15):
   button.size=button.custom_minimum_size
  var label:=card_caption(button)
  if label.text!=caption:
-  var target: Vector2=button.custom_minimum_size-Vector2(46,8)
+  var target: Vector2=button.custom_minimum_size-Vector2(46,18 if button.get_meta("upgrade_card",false) else 8)
   var font:=label.get_theme_font("font")
   var lines:=caption.split("\n")
   label.text=caption
@@ -89,9 +102,9 @@ static func format_control(button: Button,caption: String,default_size: int=15):
   # handles font ascender/descender differences on the Android export engine.
   while candidate>=10:
    label.add_theme_font_size_override("font_size",candidate)
-   var fits: bool=label.get_minimum_size().y<=target.y
+   var fits: bool=label.get_minimum_size().y<=target.y-2.0
    for line in lines:
-    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>target.x:
+    if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x>target.x-3.0:
      fits=false
      break
    if fits or candidate==10: break
@@ -104,6 +117,29 @@ static func format_card(button: Button,caption: String,state: Dictionary):
  button.disabled=false
  button.modulate=Color.WHITE if state.reason=="" else Color(.72,.77,.81)
  button.set_meta("harbor_blocked",state.reason!="")
+
+static func format_upgrade_card(button: Button,caption: String,state: Dictionary,level: int,limit: int):
+ format_card(button,caption,state)
+ if not button.has_node("LevelProgress"):
+  var bar:=ProgressBar.new()
+  bar.name="LevelProgress"
+  bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  bar.show_percentage=false
+  bar.position=Vector2(8,99)
+  bar.size=Vector2(165,5)
+  UI.progress(bar,UI.GOLD)
+  button.add_child(bar)
+  var badge:=UI.label(button,L10N.t("MAX"),Rect2(3,69,34,20),10,UI.GOLD)
+  badge.name="MaxBadge"
+  badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ var bar: ProgressBar=button.get_node("LevelProgress")
+ bar.max_value=maxi(1,limit)
+ bar.value=level
+ var badge: Label=button.get_node("MaxBadge")
+ badge.text=L10N.t("MAX")
+ badge.visible=state.maxed and limit>0
+ if badge.visible: button.modulate=Color.WHITE
 
 static func draw_selection(canvas: CanvasItem,b):
  if not b.dock_harbor or b.result!="" or b.projectile_drill or b.camera_x>190.0: return

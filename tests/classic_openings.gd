@@ -22,6 +22,9 @@ func run():
   var p: Dictionary=b.classic_pacing
   assert(b.stage==n+1 and b.difficulty==1 and not b.hacked_mode and b.boss_state==0)
   assert(b.cash==p.coins and b.units.is_empty() and is_equal_approx(b.enemy_timer,p.start))
+  assert(b.lv.count(0)==12 and b.upgrade_limit(0)==5 and b.upgrade_limit(6)==0)
+  b.upgrade(6)
+  assert(b.lv[6]==0 and b.cash==p.coins)
   assert(b.research.count(0)==b.research.size() and b.ship_levels.count(0)==b.ship_levels.size())
   assert(b.unit_buttons.size()==p.fleet.size() and b.fleet_ids()==p.fleet and not b.can_deploy(5))
   var next:=0
@@ -53,9 +56,9 @@ func run():
   print("Classic ",n+1,": first wave ",first_spawn,", flagship ",flag_at,", end ",b.elapsed," ",b.result,"  hp ",b.home_hp,"/",b.enemy_hp)
   assert(first_spawn>=p.start-.001 and first_spawn<=p.start+.051 and first_group==p.waves[0])
   assert(flag_at>first_spawn and b.result=="Victory","full playthrough must reach flagship and win")
-  assert(menu.backup_text()==saved)
+  assert(menu.backup_text()==saved and b.lv.slice(6).count(0)==6)
   b.restart(false)
-  assert(b.units.is_empty() and b.cash==p.coins and b.boss_state==0)
+  assert(b.units.is_empty() and b.cash==p.coins and b.boss_state==0 and b.lv.count(0)==12)
   menu.finish_leave()
   assert(menu.battle==null)
   await process_frame

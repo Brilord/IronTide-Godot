@@ -199,9 +199,9 @@ func run():
  assert(battle.home_hp==battle.max_home())
  var dock: Array[float] = [0,0,0,0,0,0]
  battle.HARBOR.advance(dock,battle.lv,0.25)
- assert(dock[2]>0.0 and dock[2]<1.0 and dock[5]==dock[2])
+ assert(dock[2]>0.0 and dock[2]<=1.0/3.0 and dock[5]==dock[2])
  battle.HARBOR.advance(dock,battle.lv,1.0)
- assert(dock[2]==1.0 and dock[5]==1.0 and dock[4]==0.0)
+ assert(is_equal_approx(dock[2],1.0/3.0) and is_equal_approx(dock[5],1.0/3.0) and dock[4]==0.0)
  assert(battle.game_counter(2,6)>1.0 and battle.game_counter(9,8)>1.0)
  assert(battle.game_counter(0,4)<1.0)
  battle.form_enemy_squadron()

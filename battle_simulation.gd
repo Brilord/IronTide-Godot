@@ -19,7 +19,7 @@ static func advance(battle,dt: float):
 
 static func advance_economy(battle,dt: float):
  battle.elapsed+=dt
- battle.HARBOR.advance(battle.harbor_progress,battle.lv,dt)
+ battle.HARBOR.advance(battle.harbor_progress,battle.lv,dt,not battle.classic_pacing.is_empty())
  battle.turret_progress=move_toward(battle.turret_progress,float(battle.turrets),dt*2.2)
  if battle.survival:
   battle.wave_number=1+floori(battle.elapsed/30.0)
@@ -27,8 +27,8 @@ static func advance_economy(battle,dt: float):
  battle.skill_cd=maxf(0.0,battle.skill_cd-dt)
  battle.skill_timer=maxf(0.0,battle.skill_timer-dt)
  var income: float=19.0+battle.stage*0.55 if battle.classic_pacing.is_empty() else battle.classic_pacing.income
- battle.gain_cash(dt*(income+battle.lv[0]*9.0+battle.research[5]*2.0))
- battle.home_hp=minf(battle.max_home(),battle.home_hp+dt*battle.lv[3]*3.0)
+ battle.gain_cash(dt*(income+battle.UPGRADES.effect(0,battle.lv[0])+battle.UPGRADES.convoy_income(battle.lv[9])+battle.research[5]*2.0))
+ battle.home_hp=minf(battle.max_home(),battle.home_hp+dt*battle.UPGRADES.effect(3,battle.lv[3]))
 
 static func launch_ready_ships(battle,dt: float):
  if not battle.orders.is_empty() and battle.units.size()<battle.regular_unit_limit():
@@ -146,6 +146,7 @@ static func advance_fleet(battle,dt: float):
     var bonus: float=(1.0+0.012*(battle.stage-1)+battle.officer_bonus+battle.research[0]*0.05+battle.refit_level(u.kind)*0.05) if u.side==1 else (1.0+(battle.wave_number-1)*0.05)
     if u.side==1 and d.lane==2: bonus+=battle.research[3]*0.05
     if u.side==1 and u.kind in [4,5,7]: bonus+=battle.research[{4:6,5:8,7:7}[u.kind]]*0.09
+    if u.side==1 and u.fixed: bonus*=battle.UPGRADES.effect(7,battle.lv[7])
     if u.side==1 and battle.commander%4==0 and battle.skill_timer>0.0: bonus*=1.6
     if not target.is_empty(): bonus*=battle.game_counter(u.kind,target.kind)
     elif u.kind==battle.MONITOR: bonus*=1.55
@@ -162,7 +163,7 @@ static func advance_fleet(battle,dt: float):
       dest.y=maxf(battle.SEA+4.0,dest.y)
      battle.fire_burst(start,dest,u.side,d.dmg*(2.3 if u.boss else 1.0)*bonus,target,arc,style,battle.projectile_burst_size(u.kind,style))
     if u.kind!=5: battle.play_effect(battle.weapon_cue(u.kind,style),u.x,2 if u.kind in [4,battle.MONITOR] else 1)
-    u.cool=d.rate
+    u.cool=d.rate*(battle.UPGRADES.effect(6,battle.lv[6]) if u.side==1 and u.fixed else 1.0)
   elif not u.fixed:
    var stop: float=(330.0 if battle.training and battle.training_step<3 else battle.FIELD-115) if u.side==1 else 115.0
    if d.lane==0:
@@ -188,9 +189,9 @@ static func advance_defenses(battle,dt: float):
   var range_art: float=350.0+battle.artillery_angle*14.0
   var t=battle.nearest_target({"side":1,"x":100.0},5,range_art)
   if not t.is_empty():
-   battle.fire_burst(Vector2(110,battle.SEA-70),Vector2(t.x,t.y-7),1,48.0*battle.turrets,t,battle.artillery_angle*2.2,battle.FX_SHELL,mini(4,battle.turrets+1))
+   battle.fire_burst(Vector2(110,battle.SEA-70),Vector2(t.x,t.y-7),1,48.0*battle.turrets*battle.UPGRADES.effect(7,battle.lv[7]),t,battle.artillery_angle*2.2,battle.FX_SHELL,mini(4,battle.turrets+1))
    battle.play_effect("heavy",110.0,2)
-   battle.turret_timer=2.4
+   battle.turret_timer=2.4*battle.UPGRADES.effect(6,battle.lv[6])
 
 static func advance_sorties(battle,dt: float):
  for f in battle.flights:

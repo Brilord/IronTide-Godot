@@ -161,6 +161,16 @@ var fleet_notice_time := 0.0
 var wave_button: Button
 var dock_harbor=false
 var harbor_defenses=false
+var upgrade_page:=0
+var upgrade_window: Control
+var upgrade_strip: Control
+var upgrade_prev: Button
+var upgrade_next: Button
+var upgrade_page_label: Label
+var upgrade_press:=false
+var upgrade_drag:=false
+var upgrade_origin:=Vector2.ZERO
+var upgrade_pressed_card:=-1
 var radio_text: Label
 var radio_time=0.0
 var radio_cool=0.0
@@ -221,7 +231,9 @@ var stage_title = ""
 const DATA = FLEET_CATALOG.DATA
 const DEPLOY_IDS = FLEET_CATALOG.DEPLOY_IDS
 const DEFENSES = FLEET_CATALOG.DEFENSES
-const UPGRADE_NAMES = ["Supply line","Recycler","Factory","Repairman","Warehouse","Base"]
+const UPGRADES=preload("res://harbor_upgrades.gd")
+const MAX_LV=UPGRADES.MAX_LV
+const UPGRADE_NAMES=UPGRADES.NAMES
 const UNLOCK = EXP.SHIP_UNLOCK
 const FX_SHELL = FLEET_CATALOG.FX_SHELL
 const FX_TORPEDO = FLEET_CATALOG.FX_TORPEDO
@@ -290,7 +302,7 @@ var units: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var orders: Array[Dictionary] = []
-var lv: Array[int] = [0,0,0,0,0,0]
+var lv: Array[int] = UPGRADES.zeros()
 var cash = 350.0
 var home_hp = 3000.0
 var enemy_hp = 3000.0
@@ -431,6 +443,11 @@ func make_ui():
   tab.toggle_mode=true
   tab.button_group=harbor_page_group
   HARBOR_CONTROLS.format_control(tab,tab.text,18)
+ upgrade_prev=button(layer,Vector2(900,469),Vector2(80,57),L10N.t("PREV"),change_upgrade_page.bind(-1))
+ upgrade_next=button(layer,Vector2(1060,469),Vector2(80,57),L10N.t("NEXT"),change_upgrade_page.bind(1))
+ upgrade_page_label=UI.label(layer,"1/2",Rect2(984,469,72,57),18,UI.GOLD)
+ upgrade_page_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ upgrade_page_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
  scroll_slider = HSlider.new()
  scroll_slider.position = Vector2(121,410)
  scroll_slider.size = Vector2(910,45)
@@ -490,9 +507,23 @@ func make_ui():
   UI.pictogram(b,["flak","rocket","torpedo","shield","depth"][k],false,24)
   b.tooltip_text=L10N.t("Fixed harbor defense")
   defense_buttons.append(b)
- for i in range(6):
-  var upgrade_card: Button=button(layer,Vector2(12+i*189,528),Vector2(181,110),"",upgrade.bind(i))
-  UI.pictogram(upgrade_card,["coins","restart","shipyard","refit","shield","harbor"][i],false,24)
+ # Only this gesture surface receives pointer input. Native buttons cannot
+ # also react to the emulated touch release (which would double-purchase).
+ upgrade_window=Control.new()
+ upgrade_window.position=Vector2(0,528)
+ upgrade_window.size=Vector2(W,110)
+ upgrade_window.clip_contents=true
+ upgrade_window.mouse_filter=Control.MOUSE_FILTER_STOP
+ layer.add_child(upgrade_window)
+ upgrade_strip=Control.new()
+ upgrade_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ upgrade_window.add_child(upgrade_strip)
+ for i in range(UPGRADES.COUNT):
+  var upgrade_card: Button=button(upgrade_strip,Vector2(12+(i%UPGRADES.PAGE_SIZE)*189,0),Vector2(181,110),"",upgrade.bind(i))
+  upgrade_card.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  UI.pictogram(upgrade_card,UPGRADES.ICONS[i],false,24)
+  upgrade_card.set_meta("upgrade_card",true)
+  upgrade_card.tooltip_text=UPGRADES.description(i)
   upgrade_buttons.append(upgrade_card)
  turret_button=button(layer,Vector2(957,528),Vector2(181,110),"",buy_turret)
  UI.pictogram(turret_button,"cannon_hit",false,24)
@@ -528,6 +559,7 @@ func set_dock(show_harbor: bool):
  if dock_harbor!=show_harbor: clear_harbor_pulse()
  dock_harbor=show_harbor
  fleet_press=false
+ upgrade_press=false
  if show_harbor:
   inspect_uid=-1
   if is_instance_valid(inspect_panel): inspect_panel.hide()
@@ -544,6 +576,7 @@ func set_harbor_page(defenses: bool):
   harbor_defenses_tab.set_pressed_no_signal(defenses)
   return
  harbor_defenses=defenses
+ upgrade_press=false
  aim_drawer.hide()
  clear_harbor_pulse()
  refresh_dock()
@@ -555,11 +588,68 @@ func open_harbor_at(world: Vector2) -> bool:
  if page==HARBOR_CONTROLS.NO_HARBOR or training or projectile_drill or result!="": return false
  set_dock(true)
  set_harbor_page(page==HARBOR_CONTROLS.DEFENSE_PAGE)
- if harbor_defenses and turrets<1+lv[5]:
+ if harbor_defenses and turrets<battery_cap():
   pulse_harbor_card(turret_button,2.0)
- elif not harbor_defenses and lv[5]<5:
-  pulse_harbor_card(upgrade_buttons[5],2.0)
+ elif not harbor_defenses:
+  change_upgrade_page(-upgrade_page)
+  if lv[5]<upgrade_limit(5): pulse_harbor_card(upgrade_buttons[5],2.0)
  return true
+
+func upgrade_limit(index: int) -> int:
+ return UPGRADES.max_level(index,not classic_pacing.is_empty())
+
+func battery_cap() -> int:
+ return UPGRADES.battery_cap(lv[5],not classic_pacing.is_empty())
+
+func change_upgrade_page(direction: int):
+ if training or projectile_drill or not classic_pacing.is_empty() or not dock_harbor or harbor_defenses: return
+ var page:=clampi(upgrade_page+direction,0,1)
+ if page==upgrade_page: return
+ upgrade_page=page
+ upgrade_press=false
+ clear_harbor_pulse()
+ refresh_dock()
+ update_hud()
+
+func upgrade_card_at(local: Vector2) -> int:
+ for i in range(upgrade_page*UPGRADES.PAGE_SIZE,(upgrade_page+1)*UPGRADES.PAGE_SIZE):
+  if upgrade_buttons[i].visible and upgrade_buttons[i].get_rect().has_point(local): return i
+ return -1
+
+func upgrade_accepts_pointer() -> bool:
+ return dock_harbor and not harbor_defenses and result=="" and not guide_cover.visible and not more_cover.visible and not order_cover.visible and not aim_drawer.visible and not safety_open()
+
+# Like the fleet strip, consume the full pointer gesture before a purchase.
+# This avoids accidental purchases on horizontal or vertical drags.
+func handle_upgrade_pointer(event: InputEvent) -> bool:
+ if not is_instance_valid(upgrade_window): return false
+ var row:=Rect2(Vector2.ZERO,upgrade_window.size)
+ if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  var local: Vector2=upgrade_window.get_global_transform_with_canvas().affine_inverse()*event.position
+  if event.pressed and upgrade_accepts_pointer() and row.has_point(local):
+   upgrade_press=true
+   upgrade_drag=false
+   upgrade_origin=local
+   upgrade_pressed_card=upgrade_card_at(local)
+   return true
+  elif not event.pressed and upgrade_press:
+   upgrade_press=false
+   var delta: Vector2=local-upgrade_origin
+   if upgrade_accepts_pointer():
+    if absf(delta.x)>=70.0 and absf(delta.x)>absf(delta.y)*1.25:
+     change_upgrade_page(1 if delta.x<0.0 else -1)
+    elif not upgrade_drag and delta.length()<12.0:
+     var card:=upgrade_card_at(local)
+     if card>=0 and card==upgrade_pressed_card: upgrade_buttons[card].pressed.emit()
+   return true
+ elif event is InputEventMouseMotion and upgrade_press:
+  if (event.button_mask&MOUSE_BUTTON_MASK_LEFT)==0:
+   upgrade_press=false
+   return false
+  var local: Vector2=upgrade_window.get_global_transform_with_canvas().affine_inverse()*event.position
+  if local.distance_to(upgrade_origin)>=12.0: upgrade_drag=true
+  return true
+ return false
 
 func clear_harbor_pulse():
  harbor_pulse_card=null
@@ -572,7 +662,7 @@ func pulse_harbor_card(card: Button,duration: float,blocked: bool=false):
  harbor_pulse_card=card
  harbor_pulse_duration=duration
  harbor_pulse_time=duration
- harbor_pulse_overlay.position=card.position
+ harbor_pulse_overlay.position=card.position+(upgrade_window.position if card.get_meta("upgrade_card",false) else Vector2.ZERO)
  harbor_pulse_overlay.size=card.size
  harbor_pulse_overlay.add_theme_stylebox_override("panel",UI.frame(Color.TRANSPARENT,Color("f6be78") if blocked else UI.GOLD,4,3))
  harbor_pulse_overlay.modulate=Color.WHITE
@@ -969,6 +1059,9 @@ func fleet_accepts_pointer() -> bool:
 
 func _input(event: InputEvent):
  if not is_instance_valid(fleet_window): return
+ if handle_upgrade_pointer(event):
+  get_viewport().set_input_as_handled()
+  return
  # Android's emulated mouse stream uses the same safe-area mapping as desktop.
  if event is InputEventMouseButton:
   var local: Vector2=fleet_window.get_global_transform_with_canvas().affine_inverse()*event.position
@@ -1031,7 +1124,16 @@ func refresh_dock():
  dock_caption.visible=not dock_harbor or training
  refresh_dock_copy()
  for b in defense_buttons: b.visible=dock_harbor and harbor_defenses
- for b in upgrade_buttons: b.visible=dock_harbor and not harbor_defenses
+ var paged: bool=dock_harbor and not harbor_defenses and not training and classic_pacing.is_empty()
+ upgrade_window.visible=dock_harbor and not harbor_defenses
+ upgrade_prev.visible=paged
+ upgrade_next.visible=paged
+ upgrade_page_label.visible=paged
+ upgrade_prev.disabled=upgrade_page==0
+ upgrade_next.disabled=upgrade_page==1
+ upgrade_page_label.text="%d/2"%(upgrade_page+1)
+ for i in range(upgrade_buttons.size()):
+  upgrade_buttons[i].visible=dock_harbor and not harbor_defenses and i/UPGRADES.PAGE_SIZE==upgrade_page and (classic_pacing.is_empty() or i<UPGRADES.PAGE_SIZE)
  turret_button.visible=dock_harbor and harbor_defenses
  for i in range(unit_buttons.size()):
   var on_page: bool=not dock_harbor
@@ -1049,11 +1151,11 @@ func refresh_dock_copy():
  BATTLE_HUD.refresh_dock_copy(self)
 
 func shipyard_rate() -> float:
- return (1.0+lv[2]*0.3+research[4]*0.08)*(2.0 if commander%4==3 and skill_timer>0.0 else 1.0)
+ return (UPGRADES.effect(2,lv[2])+research[4]*0.08)*(2.0 if commander%4==3 and skill_timer>0.0 else 1.0)
 
 func ship_seconds(order: Dictionary) -> int:
  # A temporary boost may end before this order is complete.
- var rate: float=1.0+lv[2]*0.3+research[4]*0.08
+ var rate: float=UPGRADES.effect(2,lv[2])+research[4]*0.08
  var boost: float=maxf(0.0,skill_timer) if commander%4==3 else 0.0
  var time: float=order.left/(2.0*rate) if order.left<=boost*2.0*rate else boost+(order.left-boost*2.0*rate)/rate
  return maxi(1,ceili(time/speed))
@@ -1212,13 +1314,13 @@ func defeat_tip() -> String:
   "idle":not hacked_mode and cash>=200.0 and orders.is_empty()})
 
 func max_home() -> float:
- return 3000.0+lv[5]*600.0+research[1]*120.0
+ return UPGRADES.effect(5,lv[5])+research[1]*120.0
 func max_enemy() -> float:
  return (3000.0+(stage-1)*330.0)*[0.85,1.0,1.25][difficulty]*float(classic_pacing.get("harbor_hp",1.0))
 func capacity() -> float:
- return 1000.0+lv[4]*650.0
+ return UPGRADES.effect(4,lv[4])
 func up_cost(i: int) -> int:
- return [130,150,190,140,120,250][i]+lv[i]*[105,120,145,110,90,200][i]
+ return UPGRADES.cost(i,lv[i])
 func turret_cost() -> int:
  return 220+turrets*120
 func active() -> bool:
@@ -1302,9 +1404,9 @@ func tick_defenses(dt: float):
   if target.is_empty(): continue
   var aim=Vector2(target.x,target.visual_y-8)
   if k==2: aim.y=maxf(SEA+4,aim.y)
-  fire_burst(pos,aim,1,d.dmg*defense_counts[k],target,4.0 if k==1 else 0.0,d.style,2 if k==0 else 1)
+  fire_burst(pos,aim,1,d.dmg*defense_counts[k]*UPGRADES.effect(7,lv[7]),target,4.0 if k==1 else 0.0,d.style,2 if k==0 else 1)
   play_effect(weapon_cue(-1,d.style),pos.x)
-  defense_cool[k]=d.rate
+  defense_cool[k]=d.rate*UPGRADES.effect(6,lv[6])
 
 func set_order(value: int):
  if result!="":
@@ -1351,7 +1453,7 @@ func maintain_fleet(dt: float):
     radio("repair")
    if command==FALL_BACK or u.returning:
     if u.x<=DOCK_RADIUS and u.quiet>1.55:
-     NAV.fix_hull(u,dt,u.max_hp*(.035+lv[3]*.008),.34)
+     NAV.fix_hull(u,dt,u.max_hp*UPGRADES.dock_repair(lv[3]),.34)
    if u.returning and NAV.ratio(u)>=NAV.REJOIN_AT and u.condition<.25:
     u.returning=false
     if not u.recovered:
@@ -1420,8 +1522,12 @@ func upgrade(i: int):
   reject_harbor_purchase(upgrade_buttons[i],state.reason)
   return
  if not hacked_mode: cash -= up_cost(i)
+ var before: float=UPGRADES.effect(i,lv[i])
  lv[i]+=1
- if i==5: home_hp+=600.0
+ var increase: float=UPGRADES.effect(i,lv[i])-before
+ if i==5: home_hp+=increase
+ # The reserve is delivered on purchase, because a fresh battle resets levels.
+ if i==9 and not hacked_mode: gain_cash(increase)
  harbor_notice = L10N.t("%s expanded to level %d") % [L10N.t(UPGRADE_NAMES[i]),lv[i]]
  harbor_notice_time = 2.4
  if training: set_training_step(2)
@@ -1457,7 +1563,7 @@ func request_menu():
 
 func use_skill():
  if not active() or skill_cd>0.0: return
- skill_cd=0.0 if hacked_mode else 45.0
+ skill_cd=0.0 if hacked_mode else UPGRADES.effect(11,lv[11])
  play_sound("skill")
  radio("skill",true)
  match commander%4:
@@ -1501,6 +1607,8 @@ func restart(_unused: bool):
  order_cover.hide()
  more_cover.hide()
  harbor_defenses=false
+ upgrade_page=0
+ upgrade_press=false
  clear_harbor_pulse()
  fleet_press=false
  scroll_fleet(0.0)
@@ -1559,9 +1667,10 @@ func restart(_unused: bool):
  sonar_timer=0.0
  effects.clear()
  orders.clear()
- lv=[0,0,0,0,0,0]
+ lv=UPGRADES.zeros()
  cash=minf(capacity(),620.0 if training else 350.0+stage*8.0+research[5]*50.0+(125.0 if difficulty==0 and stage<=10 and not hacked_mode else 0.0))
  if not classic_pacing.is_empty(): cash=classic_pacing.coins
+ else: cash=minf(capacity(),cash+UPGRADES.effect(9,lv[9]))
  skill_cd=0.0
  skill_timer=0.0
  home_hp=max_home()*(0.56 if mission==OBJ.REPAIR else 1.0)
@@ -1776,7 +1885,7 @@ func damage_base(side: int, amount: float):
    enemy_hp-=amount
    if enemy_hp<=0.0: base_destruction(FIELD-90.0)
  elif not hacked_mode and home_hp>0.0:
-  home_hp-=amount
+  home_hp-=amount*UPGRADES.effect(10,lv[10])
   if home_hp<=0.0: base_destruction(90.0)
  var at:=Vector2(FIELD-90.0 if side==1 else 90.0,SEA-49.0)
  var after: float=enemy_hp if side==1 else home_hp
@@ -1935,6 +2044,8 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  var armor: float=0.18 if t.kind in [3,4,5,MONITOR] and style in [FX_SHELL,FX_TRACER,FX_FLAK,FX_MACHINE_GUN] else 0.0
  if t.boss and encounter==ENCOUNTER.BREAKWATER and flagship_phase==1: armor+=.20
  var applied: float=damage*(1.0-armor)
+ # All opposing-aircraft hits receive the same interception bonus exactly once.
+ if t.side==-1 and DATA[t.kind].lane==2: applied*=UPGRADES.effect(8,lv[8])
  var was_alive: bool=t.hp>0
  if feedback_live and shot_in_view(t.x) and contact_visible(t):
   feedback.hit(Vector2(t.x,t.visual_y-22.0),minf(t.hp,applied),t.side==-1)
@@ -1961,7 +2072,7 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  if t.side==1 and t.kind!=TRANSPORT: battle_ships_lost+=1
  if t.side==-1:
   battle_sinks+=1
-  gain_cash(DATA[t.kind].cost*(0.15+0.12*lv[1]))
+  gain_cash(DATA[t.kind].cost*UPGRADES.effect(1,lv[1]))
  if t.boss: boss_state=2
  if DATA[t.kind].lane==1:
   if shot_in_view(t.x) and contact_visible(t):
@@ -2132,7 +2243,7 @@ func _unhandled_input(event: InputEvent):
      if index<ids.size() and index*SHIP_PITCH+SHIP_CARD.x*.5-fleet_offset<FLEET_WINDOW.size.x:
       deploy(ids[index])
    elif not harbor_defenses:
-    if not training or ordinal==0: upgrade(ordinal)
+    if not training or ordinal==0: upgrade(upgrade_page*UPGRADES.PAGE_SIZE+ordinal)
    elif ordinal<DEFENSES.size(): build_defense(ordinal)
    else: buy_turret()
 

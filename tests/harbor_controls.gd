@@ -37,7 +37,10 @@ func press(b,key: Key):
  b._unhandled_input(e)
 
 func selected(b,defenses: bool) -> bool:
- return b.dock_harbor and b.harbor_defenses==defenses and b.harbor_upgrades_tab.button_pressed==not defenses and b.harbor_defenses_tab.button_pressed==defenses and b.aim_toggle.visible==defenses and b.upgrade_buttons[5].visible==not defenses and b.turret_button.visible==defenses
+ return b.dock_harbor and b.harbor_defenses==defenses and b.harbor_upgrades_tab.button_pressed==not defenses and b.harbor_defenses_tab.button_pressed==defenses and b.aim_toggle.visible==defenses and b.upgrade_buttons[b.upgrade_page*6+5].visible==not defenses and b.turret_button.visible==defenses
+
+func design_rect(b,c: Button) -> Rect2:
+ return Rect2(c.position+(b.upgrade_window.position if c.get_meta("upgrade_card",false) else Vector2.ZERO),c.size)
 
 func visible_layout(b):
  var buttons: Array[Button]=[b.fleet_tab,b.harbor_tab,b.harbor_upgrades_tab,b.harbor_defenses_tab]
@@ -45,17 +48,24 @@ func visible_layout(b):
   buttons.append_array(b.defense_buttons)
   buttons.append(b.turret_button)
   buttons.append(b.aim_toggle)
- else: buttons.append_array(b.upgrade_buttons)
+ else:
+  for card in b.upgrade_buttons:
+   if card.visible: buttons.append(card)
+  if b.upgrade_prev.visible:
+   buttons.append(b.upgrade_prev)
+   buttons.append(b.upgrade_next)
  for i in range(buttons.size()):
   var c: Button=buttons[i]
-  var bounds:=Rect2(c.position,c.size)
+  var bounds:=design_rect(b,c)
   var fixed: bool=c.has_node("CardCaption")
   var caption: Control=HARBOR.card_caption(c) if fixed else c
   check(c.visible and bounds.size.x>=60 and bounds.size.y>=45 and Rect2(0,0,1152,648).encloses(bounds),"inside layout "+caption.text+" "+str(bounds))
-  check((c.get_node("CardIcon").texture!=null if fixed else c.icon!=null),"icon remains visible "+caption.text)
-  check(not c.disabled,"tappable "+caption.text)
+  var pager: bool=c==b.upgrade_prev or c==b.upgrade_next
+  if not pager:
+   check((c.get_node("CardIcon").texture!=null if fixed else c.icon!=null),"icon remains visible "+caption.text)
+   check(not c.disabled,"tappable "+caption.text)
   for j in range(i):
-   check(not bounds.intersects(Rect2(buttons[j].position,buttons[j].size)),"no overlap "+str(bounds)+" "+str(Rect2(buttons[j].position,buttons[j].size)))
+   check(not bounds.intersects(design_rect(b,buttons[j])),"no overlap "+str(bounds)+" "+str(design_rect(b,buttons[j])))
   var font: Font=caption.get_theme_font("font")
   var fs: int=caption.get_theme_font_size("font_size")
   for line in caption.text.split("\n"):
@@ -76,7 +86,7 @@ func test_locale(b,language: String):
  b.set_dock(true)
  b.set_harbor_page(false)
  b.update_hud()
- check(HARBOR.card_caption(b.upgrade_buttons[0]).text==HARBOR.card_text(L10N.t(b.UPGRADE_NAMES[0]),L10N.t("Lv %d/5")%0,{"state":L10N.t("SHORT %d")%45,"cost":L10N.t("%d coins")%130}),"localized short supply card "+language)
+ check(HARBOR.card_caption(b.upgrade_buttons[0]).text==HARBOR.upgrade_caption(b,0,HARBOR.upgrade_state(b,0)) and HARBOR.card_caption(b.upgrade_buttons[0]).text.contains(L10N.t("SHORT %d")%45),"localized short supply card "+language)
  check(b.upgrade_buttons[0].modulate!=Color.WHITE,"short card dimmed")
  visible_layout(b)
  b.set_harbor_page(true)
@@ -94,10 +104,15 @@ func test_locale(b,language: String):
  check(HARBOR.card_caption(b.defense_buttons[0]).text.contains(L10N.t("MAX")) and HARBOR.card_caption(b.defense_buttons[0]).text.contains("2/2"),"max defense count")
  b.set_harbor_page(false)
  b.lv[2]=3
- b.lv[4]=5
+ b.lv[4]=15
  b.update_hud()
- check(HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("Lv %d/5")%3) and HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("%d coins")%b.up_cost(2)),"current and next cost")
- check(HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("MAX")) and HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("Lv %d/5")%5),"max level")
+ check(HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("Lv %d/%d")%[3,15]) and HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("%d coins")%b.up_cost(2)),"current and next cost")
+ check(HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("MAX")) and HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("Lv %d/%d")%[15,15]),"max level")
+ check(b.upgrade_buttons[4].get_node("MaxBadge").visible and b.upgrade_buttons[4].get_node("LevelProgress").value==15,"gold max badge and progress")
+ b.change_upgrade_page(1)
+ check(b.upgrade_page_label.text=="2/2" and b.upgrade_buttons[6].visible and not b.upgrade_buttons[0].visible,"page 2")
+ visible_layout(b)
+ b.change_upgrade_page(-1)
  b.paused=true
  b.update_hud()
  check(HARBOR.card_caption(b.upgrade_buttons[0]).text.contains(L10N.t("PAUSED")) and not b.upgrade_buttons[0].disabled,"paused card remains tappable")

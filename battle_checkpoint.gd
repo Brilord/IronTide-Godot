@@ -4,6 +4,7 @@ extends RefCounted
 ## not turn a dead target into a harbor hit or split shared bomb damage caps.
 const VERSION:=1
 const L10N=preload("res://localization.gd")
+const UPGRADES=preload("res://harbor_upgrades.gd")
 const FIELDS=[
  "cash","home_hp","enemy_hp","elapsed","enemy_timer","boss_state","flagship_phase",
  "wave_number","skill_cd","skill_timer","turrets","turret_timer","artillery_angle",
@@ -13,7 +14,7 @@ const FIELDS=[
  "battle_sinks","repaired_ships","warn_base","warn_air","air_seen_at","weather","speed",
  "camera_x","fleet_offset","dock_harbor","harbor_defenses","range_selected","turret_progress"
 ]
-const OPTIONAL_FIELDS={"battle_ships_lost":0,"battle_coins_earned":0.0}
+const OPTIONAL_FIELDS={"battle_ships_lost":0,"battle_coins_earned":0.0,"upgrade_page":0}
 const ARRAYS=["lv","harbor_progress","formation_serial","defense_counts","defense_cool","squadron","units","orders","wrecks","effects","muzzle_glows"]
 
 static func capture(b) -> Dictionary:
@@ -55,6 +56,10 @@ static func valid(snapshot: Variant) -> bool:
   if not snapshot.has(field): return false
  for field in ARRAYS+["projectiles","flights","patterns","losses"]:
   if not snapshot.get(field) is Array: return false
+ # Legacy v3.7.0 snapshots have six levels; v3.8.0 has twelve.
+ if snapshot.lv.size() not in [6,UPGRADES.COUNT] or snapshot.harbor_progress.size()!=6: return false
+ for value in snapshot.lv+snapshot.harbor_progress:
+  if not (value is int or value is float) or not is_finite(float(value)): return false
  if snapshot.units.size()>140 or snapshot.projectiles.size()>520 or snapshot.orders.size()>18 or snapshot.flights.size()>48: return false
  for unit in snapshot.units:
   if not unit is Dictionary or not unit.has("kind") or not unit.has("uid") or not unit.has("hp") or not unit.has("x"): return false
@@ -70,9 +75,18 @@ static func restore(b,snapshot: Dictionary, pause_after: bool=true) -> bool:
  b.feedback.reset()
  for field in FIELDS:
   if field not in ["camera_x","fleet_offset","dock_harbor","harbor_defenses","range_selected"]: b.set(field,snapshot[field])
- for field in OPTIONAL_FIELDS: b.set(field,snapshot.get(field,OPTIONAL_FIELDS[field]))
+ for field in OPTIONAL_FIELDS:
+  if field!="upgrade_page": b.set(field,snapshot.get(field,OPTIONAL_FIELDS[field]))
+ var classic: bool=not b.classic_pacing.is_empty()
+ b.lv.assign(UPGRADES.normalize(snapshot.lv,classic))
+ for i in range(6): b.harbor_progress[i]=clampf(float(snapshot.harbor_progress[i]),0.0,5.0)
  for field in ARRAYS:
-  b.get(field).assign(snapshot[field].duplicate(true))
+  if field not in ["lv","harbor_progress"]: b.get(field).assign(snapshot[field].duplicate(true))
+ # Don't remove already purchased legacy batteries; the new cap governs future purchases.
+ b.turrets=clampi(b.turrets,0,6)
+ var page: Variant=snapshot.get("upgrade_page",0)
+ b.upgrade_page=clampi(int(page),0,1) if not classic and not b.training and (page is int or page is float) and is_finite(float(page)) else 0
+ b.turret_progress=clampf(float(b.turret_progress),0.0,6.0)
  b.sinking=snapshot.sinking.duplicate(true)
  b.battle_advice.losses.assign(snapshot.losses)
  var by_uid: Dictionary={}

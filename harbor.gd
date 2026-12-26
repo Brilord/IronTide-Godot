@@ -1,9 +1,12 @@
 extends RefCounted
 ## Layered visual upgrades. All coordinates are in the fictional game's pixels.
 
-static func advance(now: Array[float], levels: Array[int], dt: float) -> void:
- for i in range(levels.size()):
-  now[i] = move_toward(now[i], float(levels[i]), dt * 1.9)
+const UPGRADES=preload("res://harbor_upgrades.gd")
+
+static func advance(now: Array[float], levels: Array[int], dt: float,classic: bool=false) -> void:
+ # Only six existing art channels. Each tops out at the original extent.
+ for i in range(mini(now.size(),mini(levels.size(),6))):
+  now[i] = move_toward(clampf(now[i],0.0,5.0),UPGRADES.visual_level(levels[i],classic),dt*1.9)
 
 static func draw(home: Node2D, sea: float, progress: Array[float], damage: float, time: float) -> void:
  var steel = Color("485760")

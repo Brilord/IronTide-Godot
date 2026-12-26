@@ -42,6 +42,7 @@ jobs:
             XDG_DATA_HOME="$data" timeout "$@"
           }
           run_test 60 godot --headless --path . --script tests/harbor_controls.gd
+          run_test 90 godot --headless --path . --script tests/harbor_expansion.gd
           run_test 60 godot --headless --path . --script tests/menu_demo.gd
           run_test 90 godot --headless --path . --script tests/records_debrief.gd
           run_test 90 godot --headless --path . --script tests/campaign_safety.gd
