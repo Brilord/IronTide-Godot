@@ -43,16 +43,19 @@ static func draw_frame(canvas: Node2D,battle):
  draw_background(canvas,battle)
  canvas.draw_set_transform(Vector2(-battle.camera_x,0)+battle.feedback.shake_offset())
  battle.atmosphere.draw_water(canvas,battle.camera_x-120.0,battle.camera_x+battle.W+120.0)
+ battle.polish.draw_water(canvas,battle.camera_x-120.0,battle.camera_x+battle.W+120.0)
  battle.shot_art.draw(canvas,battle.camera_x-105.0,battle.camera_x+battle.W+105.0)
  # Draw trajectories behind hull silhouettes and the effects layer above them.
  draw_projectiles(canvas,battle)
  draw_harbors(canvas,battle)
  draw_fleets(canvas,battle)
  draw_battle_effects(canvas,battle)
+ battle.polish.draw_air(canvas,battle.camera_x-100.0,battle.camera_x+battle.W+100.0,battle.SEA)
  battle.feedback.draw(canvas,battle.camera_x-80.0,battle.camera_x+battle.W+80.0)
  HARBOR_CONTROLS.draw_selection(canvas,battle)
  # The tactical overview stays aligned with the safe-area HUD, not the shake.
  canvas.draw_set_transform_matrix(battle.ui_layer.transform if is_instance_valid(battle.ui_layer) else Transform2D.IDENTITY)
+ battle.polish.draw_banner(canvas,battle.W)
  draw_tactical_map(canvas,battle)
  canvas.draw_set_transform(Vector2.ZERO)
 
@@ -67,7 +70,7 @@ static func draw_background(canvas: Node2D,battle):
  if battle.weather==2:
   canvas.draw_rect(Rect2(0,64,battle.W,390),Color(.68,.80,.83,.46))
   canvas.draw_rect(Rect2(0,250,battle.W,82),Color(.81,.90,.89,.15))
- if battle.weather==3:
+ if battle.weather==3 and not battle.reduced_effects:
   for i in range(26 if battle.low_power else 55):
    var rx=fposmod(i*91.0+battle.elapsed*85,battle.W)
    var ry=64+fposmod(i*71.0+battle.elapsed*180,322)
@@ -124,13 +127,13 @@ static func draw_fleets(canvas: Node2D,battle):
   if d.lane==0:
    var hp_fraction: float=clampf(u.hp/u.max_hp,0.0,1.0)
    tint=tint.lerp(Color(.66,.58,.53),clampf((.8-hp_fraction)*.85,0.0,.52))
-   battle.SHIP_ART.draw_surface(canvas,battle.skin_for(u.kind,u.side),Vector2(u.x,y),width,battle.SEA,u.heading,reversed_surface,u.wake,battle.elapsed,battle.low_power,tint)
+   battle.SHIP_ART.draw_surface(canvas,battle.skin_for(u.kind,u.side),Vector2(u.x,y),width,battle.SEA,u.heading,reversed_surface,u.wake,0.0 if battle.reduced_effects else battle.elapsed,battle.low_power or battle.reduced_effects,tint)
   else:
    sprite(canvas,battle,d.art,u.side,u.x,y,width,tint,battle.is_bomber(u.kind) and u.run==2)
   if d.lane==0 and u.hp/u.max_hp<.5:
    var severity: float=clampf((.5-u.hp/u.max_hp)*2.0,0.0,1.0)
    battle.VISUAL.draw_fx(canvas,"scorch",Vector2(u.x-width*.08,battle.SEA-10),width*.23,Color(1,1,1,.20+severity*.40))
-   if severity>.55 and not battle.low_power:
+   if severity>.55 and not battle.low_power and not battle.reduced_effects:
     battle.VISUAL.draw_fx(canvas,"smoke",Vector2(u.x-width*.08,battle.SEA-22),width*.35,Color(1,1,1,.32),true)
   if d.lane==0 and u.side==1 and u.kind!=battle.TRANSPORT:
    if u.returning or (battle.should_return(u) and u.x<=battle.DOCK_RADIUS and battle.NAV.ratio(u)<.85):
@@ -154,7 +157,10 @@ static func draw_fleets(canvas: Node2D,battle):
    var pivot: Vector2=battle.weapon_mount(u)
    var gun_tint:=Color("515c63").lerp(Color("3a2925"),clampf(u.condition,0.0,1.0))
    canvas.draw_circle(pivot,clampf(width*0.028,2.0,4.5),gun_tint)
-   canvas.draw_line(pivot,pivot+Vector2.from_angle(u.aim)*battle.barrel_length(u,battle.FX_SHELL),gun_tint.darkened(.22),2.5,true)
+   var barrel: Vector2=pivot+Vector2.from_angle(u.aim)*battle.barrel_length(u,battle.FX_SHELL)
+   canvas.draw_line(pivot,barrel,gun_tint.darkened(.22),3.5,true)
+   canvas.draw_line(pivot-Vector2(0,1),barrel-Vector2(0,1),gun_tint.lightened(.35),1.2,true)
+   canvas.draw_circle(barrel,1.4,gun_tint.lightened(.45))
    if u.condition>.62 and u.hp/u.max_hp<.55:
     battle.VISUAL.draw_fx(canvas,"scorch",pivot,width*.12,Color(1,1,1,.56))
   var tex: Texture2D=battle.textures[d.art]
@@ -237,17 +243,18 @@ static func draw_sea(canvas: Node2D,battle):
  if battle.weather==1: water_tint=Color(.31,.47,.65,.82).lerp(water_tint,battle.dawn_progress(battle.elapsed))
  var waves: Texture2D=battle.VISUAL.texture("water/"+("storm" if battle.weather==3 else "calm"),"webp")
  var depths: Texture2D=battle.VISUAL.texture("water/underwater","webp")
- var shift: float=fposmod(battle.camera_x*.14+battle.elapsed*3.0,90.0)
+ var water_time: float=0.0 if battle.reduced_effects else battle.elapsed
+ var shift: float=fposmod(battle.camera_x*.14+water_time*3.0,90.0)
  if depths!=null: canvas.draw_texture_rect(depths,Rect2(-shift,battle.SEA+9,battle.W+90,69),false,water_tint)
  if waves!=null: canvas.draw_texture_rect(waves,Rect2(-shift,battle.SEA,battle.W+90,18),false,water_tint)
  canvas.draw_rect(Rect2(0,battle.SEA,battle.W,78),shade)
  canvas.draw_line(Vector2(0,battle.SEA+1),Vector2(battle.W,battle.SEA+1),Color(.45,.69,.75,.40),1.2,true)
- for j in range(3 if battle.low_power else 6):
+ for j in range(0 if battle.reduced_effects else (3 if battle.low_power else 6)):
   var band: float=battle.SEA+8+float(j)*12
   for i in range(12 if battle.low_power else 16):
-   var wobble: float=sin(i*4.2+j*2.4+battle.elapsed*.71)
-   var x: float=fposmod(i*(75+j*3.0)+wobble*21-battle.camera_x*(.23+j*.07)+battle.elapsed*(6+j*2.5),battle.W+54)-48
-   var y: float=band+sin(i*1.9+j+battle.elapsed*1.23)*(1.0+j*.23)
+   var wobble: float=sin(i*4.2+j*2.4+water_time*.71)
+   var x: float=fposmod(i*(75+j*3.0)+wobble*21-battle.camera_x*(.23+j*.07)+water_time*(6+j*2.5),battle.W+54)-48
+   var y: float=band+sin(i*1.9+j+water_time*1.23)*(1.0+j*.23)
    var lum: float=0.095+0.052*wobble
    var span: float=18+float(j)*3+wobble*8
    canvas.draw_line(Vector2(x,y),Vector2(x+span,y-.85*wobble),Color(.67,.86,.89,lum),1.4,true)
@@ -271,6 +278,7 @@ static func draw_projectiles(canvas: Node2D,battle):
    pos=battle.SHOT_ART.aerial_point(p.a,entry,end,f,battle.SEA)
    tail=battle.SHOT_ART.aerial_point(p.a,entry,end,previous,battle.SEA)
   if not battle.shot_in_view(pos.x): continue
+  if not battle.low_power and not battle.reduced_effects and p.kind in [battle.FX_SHELL,battle.FX_TRACER,battle.FX_FLAK,battle.FX_ROCKET]: battle.SHOT_ART.tracer_glow(canvas,tail,pos,Color("b9eaff") if p.kind==battle.FX_FLAK else Color("ffc16b"))
   match p.kind:
    battle.FX_ROCKET:
     canvas.draw_line(tail,pos,Color("e8bde4"),2,true)
@@ -283,7 +291,7 @@ static func draw_projectiles(canvas: Node2D,battle):
    battle.FX_DEPTH:
     var submerged: bool=f>=battle.SHOT_ART.DROP_ENTRY
     if submerged:
-     for i in range(1 if battle.low_power else 3):
+     for i in range(0 if battle.reduced_effects else (1 if battle.low_power else 3)):
       var back: float=maxf(battle.SHOT_ART.DROP_ENTRY,f-.068*(i+1))
       var drift: Vector2=battle.SHOT_ART.charge_point(p.a,battle.shot_entry(p),end,back,battle.SEA)
       battle.SHOT_ART.bubble(canvas,drift+Vector2(sin(f*9.0+i)*2.4,0.0),1.05+i*.24,.60-i*.11)

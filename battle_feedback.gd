@@ -87,6 +87,7 @@ func muzzle(at: Vector2,dir: Vector2):
  muzzles.append({"at":at,"dir":dir,"left":.07,"life":.07})
 
 func tick(dt: float):
+ if suspended: return
  dt=clampf(dt,0.0,.10)
  clock+=dt
  haptic_cooldown=maxf(0.0,haptic_cooldown-dt)

@@ -10,10 +10,12 @@ var sinks: Array[Dictionary] = []
 var bursts: Array[Dictionary] = []
 var sea := 330.0
 var reduced := false
+var static_only := false
 
-func reset(surface: float,saver: bool):
+func reset(surface: float,saver: bool,static_effects: bool=false):
  sea=surface
  reduced=saver
+ static_only=static_effects
  sinks.clear()
  bursts.clear()
 
@@ -43,14 +45,17 @@ static func aerial_point(origin: Vector2,entry: Vector2,end: Vector2,fraction: f
  return entry.lerp(Vector2(end.x,maxf(sea_y+4.0,end.y)),dive)
 
 func missed_bomb(x: float,side: int):
+ if static_only: return
  if sinks.size()>=(9 if reduced else SINK_LIMIT): return
  sinks.append({"x":x,"side":side,"age":0.0})
 
 func water_pulse(pos: Vector2,strong: bool):
+ if static_only: return
  if bursts.size()>=(10 if reduced else BURST_LIMIT): return
  bursts.append({"p":Vector2(pos.x,clampf(pos.y,sea+7.0,sea+58.0)),"age":0.0,"large":strong})
 
 func step(delta: float):
+ if static_only: return
  if delta<=0.0: return
  for i in range(sinks.size()-1,-1,-1):
   sinks[i].age+=delta
@@ -121,3 +126,7 @@ func draw(canvas: CanvasItem,left: float,right: float):
    for j in range(4):
     var pos:=p+Vector2((j-1.5)*(3.2+11.0*t),-t*(18.0+j*6.0))
     if pos.y>sea+3.0: bubble(canvas,pos,1.1+t*.9,alpha*.76)
+
+static func tracer_glow(canvas: CanvasItem,tail: Vector2,pos: Vector2,kind: Color):
+ canvas.draw_line(tail,pos,Color(kind.r,kind.g,kind.b,.19),6.0,true)
+ canvas.draw_line(tail.lerp(pos,.35),pos,Color(kind.r,kind.g,kind.b,.48),3.5,true)

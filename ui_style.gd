@@ -146,3 +146,22 @@ static func touch_slider(slider: HSlider):
   touch_knob=ImageTexture.create_from_image(image)
  slider.add_theme_icon_override("grabber",touch_knob)
  slider.add_theme_icon_override("grabber_highlight",touch_knob)
+
+# Measure with the engine's active font (including Korean fallback), then
+# explicitly set the rectangle after the minimum-size change.
+static func fit_rect_label(node: Label,area: Rect2,caption: String,preferred: int,wrap: bool=false):
+ node.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+ node.text=caption
+ node.size=area.size
+ var font: Font=node.get_theme_font("font")
+ var candidate: int=preferred
+ while candidate>12:
+  node.add_theme_font_size_override("font_size",candidate)
+  node.size=area.size
+  if node.get_minimum_size().y<=area.size.y and (wrap or font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x<=area.size.x): break
+  candidate-=1
+ node.add_theme_font_size_override("font_size",candidate)
+ node.position=area.position
+ node.size=area.size
+ node.clip_text=true
+ node.vertical_alignment=VERTICAL_ALIGNMENT_CENTER

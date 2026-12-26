@@ -34,7 +34,16 @@ static func prepare(key: String, source: Texture2D, enemy: bool) -> Dictionary:
    if a>130:
     start=mini(start,x)
     finish=maxi(finish,x)
-   if generated: continue
+   if generated:
+    # Preserve generated paint and silhouette; add a cool steel rim and
+    # subdued plating only to opaque pixels, never outside the original hull.
+    var rim: float=.038 if y>=2 and raw[i-w*8+3]<96 and a>165 else 0.0
+    var band: float=smoothstep(.65,.90,yf)
+    var seam: float=-.018*band if (x+17*((y/11)%2))%41==0 or y%17==0 else 0.0
+    pixels[i]=byte_channel(raw[i]/255.0+rim*.75+seam-.020*band)
+    pixels[i+1]=byte_channel(raw[i+1]/255.0+rim+seam)
+    pixels[i+2]=byte_channel(raw[i+2]/255.0+rim*1.25+seam+.013*band)
+    continue
    var r: float=raw[i]/255.0
    var g: float=raw[i+1]/255.0
    var b: float=raw[i+2]/255.0
@@ -97,12 +106,12 @@ static func draw_surface(canvas: CanvasItem, skin: Dictionary, pos: Vector2, wid
  # Dark water contact and short, horizontally stretched reflected bands.
  canvas.draw_line(Vector2(left-3.0,surface+2.3),Vector2(right+3.0,surface+2.3),Color(.04,.11,.16,.48),3.4,true)
  if not reduced:
-  for band in range(3):
-   var span: float=(right-left)*(.87-float(band)*.19)
+  for band in range(4):
+   var span: float=(right-left)*(.90-float(band)*.18)
    var offset: float=sin(time*2.9+float(band)*1.4+pos.x*.037)*(2.0+band*1.3)
    var center: float=(left+right)*.5+offset
    var yy: float=surface+4.2+band*2.5
-   canvas.draw_line(Vector2(center-span*.5,yy),Vector2(center+span*.5,yy),Color(.18,.35,.42,.25-band*.048),2.1,true)
+   canvas.draw_line(Vector2(center-span*.5,yy),Vector2(center+span*.5,yy),Color(.20,.39,.46,.31-band*.058),2.1,true)
  var velocity: float=clampf(speed,0.0,1.3)
  var tail_length: float=width*(.09+.44*velocity)+6.0
  var origin:=Vector2(stern,surface+1.85)

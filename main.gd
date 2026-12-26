@@ -3,7 +3,12 @@ const L10N=preload("res://localization.gd")
 const DEVICE=preload("res://device_policy.gd")
 const FEEDBACK=preload("res://battle_feedback.gd")
 signal checkpoint_requested
+signal battle_finished(report: Dictionary)
+signal next_operation_requested
+const RECORDS=preload("res://record_store.gd")
 var feedback=FEEDBACK.new()
+const POLISH=preload("res://combat_polish.gd")
+var polish=POLISH.new()
 var haptics_enabled=true
 var reduced_effects=false
 var keep_awake_requested=false
@@ -159,6 +164,16 @@ var debrief_line: Label
 var debrief_medal: Label
 var battle_ships=0
 var battle_sinks=0
+var battle_ships_lost=0
+var battle_coins_earned=0.0
+var debrief_stat_labels: Array[Label]=[]
+var debrief_record: Label
+var debrief_next: Button
+var debrief_complete: Label
+var report_emitted=false
+var record_flags: Array[String]=[]
+var campaign_run=false
+var next_operation_allowed=false
 var home_meter: ProgressBar
 var enemy_meter: ProgressBar
 var warn_base=false
@@ -745,6 +760,7 @@ func _notification(what: int):
    if is_instance_valid(ui_layer): fit_ui.call_deferred()
 
 func fit_ui():
+ if not is_inside_tree(): return
  MOBILE.apply_to(ui_layer,get_tree().root)
  queue_redraw()
 
@@ -1021,26 +1037,48 @@ func toggle_radio():
 
 func make_debrief(layer: CanvasLayer):
  result_cover=blocker(layer)
- debrief=UI.slab(result_cover,Rect2(294,121,564,330),Color(.025,.074,.108,.98),UI.TEAL,12)
+ debrief=UI.slab(result_cover,Rect2(190,24,772,600),Color(.025,.074,.108,.98),UI.TEAL,12)
  debrief.mouse_filter=Control.MOUSE_FILTER_STOP
- UI.label(debrief,L10N.t("AFTER ACTION  /  FLEET COMMAND"),Rect2(24,14,510,24),14,UI.GOLD)
- debrief_header=UI.label(debrief,"",Rect2(24,37,516,55),39,UI.WHITE)
- debrief_medal=UI.label(debrief,"",Rect2(24,99,445,30),24,UI.GOLD)
+ var title: Label=UI.label(debrief,"",Rect2(24,8,720,43),17,UI.GOLD)
+ UI.fit_rect_label(title,Rect2(24,8,720,43),L10N.t("AFTER ACTION  /  FLEET COMMAND"),17)
+ debrief_header=UI.label(debrief,"",Rect2(24,51,620,68),37,UI.WHITE)
+ debrief_medal=UI.label(debrief,"",Rect2(24,121,338,48),24,UI.GOLD)
+ debrief_record=UI.label(debrief,"",Rect2(368,121,310,48),18,UI.GOLD)
  debrief_badge=TextureRect.new()
- debrief_badge.position=Vector2(474,88)
- debrief_badge.size=Vector2(66,58)
+ debrief_badge.position=Vector2(675,52)
+ debrief_badge.size=Vector2(70,68)
  debrief_badge.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  debrief_badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
  debrief_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
  debrief.add_child(debrief_badge)
- debrief_stats=UI.label(debrief,"",Rect2(24,149,516,24),18,UI.ICE)
- debrief_line=UI.label(debrief,"",Rect2(24,182,516,54),16,UI.DIM)
+ for i in range(6):
+  var area:=Rect2(24+(i%2)*366,174+(i>>1)*56,348,52)
+  UI.slab(debrief,area,Color("142936"),UI.LINE,4)
+  var stat:=UI.label(debrief,"",Rect2(area.position+Vector2(7,0),area.size-Vector2(14,0)),19,UI.ICE)
+  debrief_stat_labels.append(stat)
+ debrief_stats=debrief_stat_labels[0]
+ debrief_line=UI.label(debrief,"",Rect2(24,344,724,78),16,UI.DIM)
  debrief_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  debrief_line.clip_text=true
- button(debrief,Vector2(24,248),Vector2(236,62),L10N.t("REPLAY"),restart.bind(false),"restart")
- var exit_button: Button=button(debrief,Vector2(279,248),Vector2(261,62),L10N.t("RETURN TO MENU"),request_menu,"back")
- UI.action(exit_button,true)
+ debrief_next=button(debrief,Vector2(24,428),Vector2(724,62),L10N.t("NEXT OPERATION"),next_stage)
+ UI.action(debrief_next,true)
+ debrief_complete=UI.label(debrief,"",Rect2(24,428,724,62),20,UI.GOLD)
+ debrief_complete.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ button(debrief,Vector2(24,508),Vector2(350,66),L10N.t("REPLAY"),restart.bind(false),"restart")
+ button(debrief,Vector2(398,508),Vector2(350,66),L10N.t("RETURN TO MENU"),request_menu,"back")
  debrief.hide()
+
+func battle_report() -> Dictionary:
+ var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
+ return {"won":result=="Victory","stage":stage,"difficulty":difficulty,"stars":stars if result=="Victory" else 0,"sunk":battle_sinks,"deployed":battle_ships,"lost":battle_ships_lost,"time_ms":roundi(elapsed*1000.0),"coins":floori(battle_coins_earned),"base_damage":roundi(maxf(0.0,max_home()-home_hp)),"score":stars*10000+floori(battle_coins_earned)+roundi(maxf(home_hp,0.0)),"waves":maxi(0,wave_number-1) if survival else 0}
+
+func can_next_operation() -> bool:
+ return campaign_run and next_operation_allowed and result=="Victory" and stage<MAX_STAGE and not training and not hacked_mode and not survival and classic_pacing.is_empty()
+
+func gain_cash(amount: float):
+ var before: float=cash
+ cash=minf(capacity(),cash+amount)
+ battle_coins_earned+=maxf(0.0,cash-before)
 
 func show_debrief():
  if not is_instance_valid(debrief) or debrief.visible: return
@@ -1056,10 +1094,25 @@ func show_debrief():
  debrief_badge.texture=VISUAL.texture("ui/medal_%d"%stars) if result=="Victory" else null
  if survival: debrief_medal.text=L10N.t("WAVE %02d")%wave_number
  if training: debrief_medal.text=L10N.t("FIRST BATTLE COMPLETE")
- var clock: String="%02d:%02d"%[floori(elapsed/60.0),int(elapsed)%60]
- debrief_stats.text=L10N.t("%s  ·  DEPLOYED %d  ·  SANK %d  ·  SAVED %d")%[clock,battle_ships,battle_sinks,repaired_ships]
+ var report: Dictionary=battle_report()
+ if not report_emitted:
+  report_emitted=true
+  battle_finished.emit(report)
+ UI.fit_rect_label(debrief_header,Rect2(24,51,620,68),debrief_header.text,37)
+ UI.fit_rect_label(debrief_medal,Rect2(24,121,338,48),debrief_medal.text,24)
+ var values: Array[String]=[L10N.t("Elapsed: %s")%RECORDS.clock(report.time_ms),L10N.t("Coins earned: %d")%report.coins,L10N.t("Enemies sunk: %d")%report.sunk,L10N.t("Ships deployed: %d")%report.deployed,L10N.t("Ships lost: %d")%report.lost,L10N.t("Base damage: %d")%report.base_damage]
+ for i in range(values.size()):
+  UI.fit_rect_label(debrief_stat_labels[i],Rect2(31+(i%2)*366,174+(i>>1)*56,334,52),values[i],19)
+ var names: Array[String]=[]
+ for flag in record_flags: names.append(L10N.t(flag))
+ UI.fit_rect_label(debrief_record,Rect2(368,121,310,48),L10N.t("NEW RECORD")+" · "+ " / ".join(names) if not names.is_empty() else "",18)
+ debrief_next.visible=can_next_operation()
+ debrief_complete.visible=campaign_run and result=="Victory" and stage>=MAX_STAGE
+ UI.fit_rect_label(debrief_complete,Rect2(24,428,724,62),L10N.t("ALL OPERATIONS CLEAR"),20)
+
  debrief_line.text=L10N.t("Try Campaign on Easy for your next battle.") if training else (RADIO.chat("victory",commander) if simple_controls else RADIO.line("victory",commander))
  if result=="Defeat": debrief_line.text=L10N.t("Next try: ")+defeat_tip()
+ UI.fit_rect_label(debrief_line,Rect2(24,344,724,78),debrief_line.text,17,true)
  if is_instance_valid(frame_panel): frame_panel.hide()
  result_cover.show()
  debrief.show()
@@ -1331,7 +1384,7 @@ func use_skill():
  radio("skill",true)
  match commander%4:
   0: skill_timer=12.0
-  1: cash=minf(capacity(),cash+350.0+stage*12.0)
+  1: gain_cash(350.0+stage*12.0)
   2:
    home_hp=minf(max_home(),home_hp+max_home()*0.25)
    for u in units:
@@ -1351,10 +1404,7 @@ func jump_home():
 func jump_enemy():
  scroll_slider.value=FIELD-W
 func next_stage():
- if result=="Victory" and not hacked_mode and classic_pacing.is_empty():
-  menu_requested.emit()
- else:
-  restart(false)
+ if can_next_operation(): next_operation_requested.emit()
 
 func restart(_unused: bool):
  feedback_live=false
@@ -1387,6 +1437,11 @@ func restart(_unused: bool):
  radio_time=0.0
  battle_ships=0
  battle_sinks=0
+ battle_ships_lost=0
+ battle_coins_earned=0.0
+ report_emitted=false
+ record_flags.clear()
+ next_operation_allowed=false
  repaired_ships=0
  flagship_phase=0
  sinking.clear()
@@ -1433,8 +1488,9 @@ func restart(_unused: bool):
  home_hp=max_home()*(0.56 if mission==OBJ.REPAIR else 1.0)
  enemy_hp=max_enemy()
  if mission==OBJ.NIGHT: weather=1
- atmosphere.reset(SEA,weather,stage,low_power)
- shot_art.reset(SEA,low_power)
+ atmosphere.reset(SEA,weather,stage,low_power,reduced_effects)
+ shot_art.reset(SEA,low_power,reduced_effects)
+ polish.reset(low_power,reduced_effects,stage)
  if mission==OBJ.CONVOY:
   for i in range(OBJ.CONVOY_TOTAL):
    spawn(TRANSPORT,1)
@@ -1508,6 +1564,7 @@ func refit_level(i: int) -> int:
 
 func spawn(i: int, side: int, boss: bool=false):
  next_unit_id+=1
+ if boss: polish.boss_entry(boss_name)
  if side==1 and i!=TRANSPORT: battle_ships+=1
  var d: Dictionary=DATA[i]
  var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
@@ -1572,6 +1629,7 @@ func fire(a: Vector2,b: Vector2,side: int,damage: float,target: Dictionary,arc: 
  var flight=clampf(a.distance_to(b)/SHOT_SPEED[kind],0.09,1.6)
  if feedback_live and delay==0.0 and kind in [FX_SHELL,FX_FLAK,FX_MACHINE_GUN,FX_TRACER,FX_ROCKET] and shot_in_view(a.x):
   feedback.muzzle(a,a.direction_to(b))
+  polish.muzzle(a,a.direction_to(b))
  projectiles.append({"a":a,"b":b,"side":side,"damage":damage,"target":target,"arc":arc,"time":-delay,"flight":flight,"kind":kind,"blast":blast,"pattern":pattern,"offset":Vector2.ZERO if target.is_empty() else b-Vector2(target.x,target.visual_y-8)})
 
 func projectile_endpoint(p: Dictionary, blend: float) -> Vector2:
@@ -1599,12 +1657,15 @@ func add_impact(p: Vector2, kind: int, size: float, duration: float):
  if p.x<camera_x-250.0 or p.x>camera_x+W+250.0: return
  if feedback_live and kind in [FX_DECK_BLAST,FX_SHELL,FX_BOMB,FX_ROCKET] and result=="":
   feedback.blast(p,size)
- if effects.size()>=MAX_DRAW_IMPACTS and size>=45.0:
+ if reduced_effects: return
+ var impact_limit: int=MAX_DRAW_IMPACTS/2 if low_power else MAX_DRAW_IMPACTS
+ if size>=8.0 and kind in [FX_SPLASH,FX_DECK_BLAST,FX_SHELL,FX_BOMB,FX_ROCKET]: polish.impact(p,size,kind==FX_SPLASH)
+ if effects.size()>=impact_limit and size>=45.0:
   var weakest:=0
   for i in range(1,effects.size()):
    if effects[i].size<effects[weakest].size: weakest=i
   if effects[weakest].size<size: effects.remove_at(weakest)
- if effects.size()<MAX_DRAW_IMPACTS:
+ if effects.size()<impact_limit:
   effects.append({"p":p,"life":duration,"max":duration,"size":size,"kind":kind})
  if kind==FX_SPLASH:
   if size>=14.0: atmosphere.blast_wave(Vector2(p.x,SEA+2.0),size,true)
@@ -1798,6 +1859,7 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  var was_alive: bool=t.hp>0
  if feedback_live and shot_in_view(t.x) and contact_visible(t):
   feedback.hit(Vector2(t.x,t.visual_y-22.0),minf(t.hp,applied),t.side==-1)
+  if t.boss: polish.boss_hit(Vector2(t.x,t.visual_y-22.0))
  t.hp-=applied
  if was_alive and t.hp<=0 and t.side==1 and DATA[t.kind].lane!=2 and t.kind!=TRANSPORT and not t.fixed:
   var cause: int=ADVICE.Cause.AIR if style in [FX_BOMB,FX_AIR_TORP] else (ADVICE.Cause.TORPEDO if style==FX_TORPEDO else ADVICE.Cause.OTHER)
@@ -1817,9 +1879,10 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  if t.kind==TRANSPORT: convoy_lost+=1
  if t.side==1 and t.kind==FORTRESS: defense_counts[3]=0
  if t.side==1 and t.kind==SUB_FORTRESS: defense_counts[4]=0
+ if t.side==1 and t.kind!=TRANSPORT: battle_ships_lost+=1
  if t.side==-1:
   battle_sinks+=1
-  cash=minf(capacity(),cash+DATA[t.kind].cost*(0.15+0.12*lv[1]))
+  gain_cash(DATA[t.kind].cost*(0.15+0.12*lv[1]))
  if t.boss: boss_state=2
  if DATA[t.kind].lane==1:
   if shot_in_view(t.x) and contact_visible(t):
@@ -1928,6 +1991,7 @@ func _process(delta: float):
   var steps: int=ceili(visual_dt/.033)
   for i in range(steps): atmosphere.step(visual_dt/steps)
   shot_art.step(visual_dt)
+  polish.step(visual_dt)
  tick_sinking(visual_dt)
  update_audio(delta)
  if result!="":
@@ -1945,7 +2009,7 @@ func _process(delta: float):
  if hud_due:
   update_hud()
   hud_timer=0.0
- if active() or hud_due or not sinking.is_empty() or not wrecks.is_empty() or atmosphere.busy() or shot_art.busy() or feedback.busy(): queue_redraw()
+ if active() or hud_due or not sinking.is_empty() or not wrecks.is_empty() or atmosphere.busy() or shot_art.busy() or feedback.busy() or polish.busy(): queue_redraw()
 
 func update_hud():
  BATTLE_HUD.update_hud(self)

@@ -13,6 +13,13 @@ const DEMO=preload("res://menu_demo.gd")
 var mystic_backdrop: Control
 var menu_demo: Control
 var menu_shade: ColorRect
+const RECORDS=preload("res://record_store.gd")
+var record_totals: Dictionary=RECORDS.defaults()
+var record_stages: Dictionary={}
+var record_tab=-1
+var record_page=0
+var record_swipe_start=Vector2.ZERO
+var record_swiping=false
 const CHECKPOINT=preload("res://battle_checkpoint.gd")
 var haptics_enabled=true
 var reduced_effects=false
@@ -107,6 +114,8 @@ func officer_portrait(index: int) -> Texture2D:
  return new_portrait if new_portrait!=null else load("res://assets/commander_%d.webp"%index) as Texture2D
 
 func read_save():
+ record_totals=RECORDS.defaults()
+ record_stages={}
  var cfg = ConfigFile.new()
  L10N.set_language(L10N.default_language(OS.get_locale()))
  if cfg.load(SAVE) == OK:
@@ -124,6 +133,8 @@ func read_save():
   equipment=cfg.get_value("meta","equipment",{})
   claimed=cfg.get_value("meta","claimed",{})
   survival_best=int(cfg.get_value("meta","survival_best",0))
+  record_totals=RECORDS.totals(cfg.get_value("records","totals",{}))
+  record_stages=RECORDS.stages(cfg.get_value("records","stages",{}))
   muted=bool(cfg.get_value("settings","muted",false))
   low_power=bool(cfg.get_value("settings","low_power",false))
   haptics_enabled=bool(cfg.get_value("settings","haptics",true))
@@ -158,6 +169,8 @@ func write_save(save_live: bool=true):
  cfg.set_value("meta","equipment",equipment)
  cfg.set_value("meta","claimed",claimed)
  cfg.set_value("meta","survival_best",survival_best)
+ cfg.set_value("records","totals",record_totals)
+ cfg.set_value("records","stages",record_stages)
  cfg.set_value("settings","muted",muted)
  cfg.set_value("settings","low_power",low_power)
  cfg.set_value("settings","haptics",haptics_enabled)
@@ -410,7 +423,91 @@ func show_system_hub():
  btn(L10N.t("SAVE BACKUP"),408,202,335,123,show_backup,false,"save")
  btn(L10N.t("HOW TO PLAY"),768,202,335,123,show_help,false,"book")
  btn(L10N.t("MISSIONS"),48,351,335,123,show_missions,false,"orders")
- btn(L10N.t("EXIT GAME"),408,351,335,123,quit_game,false,"exit")
+ btn(L10N.t("RECORDS"),408,351,335,123,open_records,false,"orders")
+ btn(L10N.t("EXIT GAME"),768,351,335,123,quit_game,false,"exit")
+
+func open_records():
+ record_tab=-1
+ record_page=0
+ show_records()
+
+func change_record_tab(tab: int):
+ record_tab=tab
+ record_page=0
+ show_records()
+
+func change_record_page(delta: int):
+ if current_screen!="records" or record_tab<0: return
+ var new_page: int=clampi(record_page+delta,0,(highest_unlock()-1)/5)
+ if new_page==record_page: return
+ record_page=new_page
+ show_records()
+
+func record_swipe(event: InputEvent):
+ if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  if event.pressed:
+   record_swipe_start=event.position
+   record_swiping=true
+  elif record_swiping:
+   record_swiping=false
+   var distance: Vector2=event.position-record_swipe_start
+   if absf(distance.x)>65.0 and absf(distance.x)>absf(distance.y):
+    change_record_page.call_deferred(1 if distance.x<0 else -1)
+
+func record_label(txt: String,area: Rect2,fs: int=19,tint: Color=UI.WHITE) -> Label:
+ var l:=UI.label(root,"",area,fs,tint)
+ UI.fit_rect_label(l,area,txt,fs)
+ return l
+
+func show_records():
+ screen("records",show_system_hub)
+ record_swiping=false
+ record_label(L10N.t("SERVICE RECORD"),Rect2(48,18,1056,64),37,UI.GOLD)
+ for i in range(4):
+  var title: String=L10N.t("TOTALS") if i==0 else L10N.t(DIFFICULTIES[i-1])
+  btn(title,48+i*268,93,252,58,change_record_tab.bind(i-1),record_tab==i-1)
+ UI.slab(root,Rect2(48,165,1056,382),Color(.03,.085,.12,.96),UI.LINE)
+ if record_tab<0:
+  var keys: Array[String]=["Battles","Victories","Enemies sunk","Ships deployed","Ships lost","Total play time","Credits earned","Highest stage","3-star clears","Best survival wave"]
+  var values: Array[String]=[str(record_totals.battles),str(record_totals.victories),str(record_totals.sunk),str(record_totals.deployed),str(record_totals.lost),RECORDS.clock(record_totals.play_ms),str(record_totals.credits),str(record_totals.highest_stage),str(record_totals.three_star),str(record_totals.survival_wave)]
+  for i in range(keys.size()):
+   var x: int=64+(i%2)*520
+   var y: int=176+(i>>1)*72
+   UI.slab(root,Rect2(x,y,504,64),Color("142936"))
+   record_label(L10N.t(keys[i]),Rect2(x+12,y+5,295,54),19,UI.ICE)
+   var v:=record_label(values[i],Rect2(x+310,y+5,180,54),20,UI.GOLD)
+   v.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+ else:
+  var columns: Array[int]=[64,167,337,538,675,865]
+  var widths: Array[int]=[96,163,194,130,183,218]
+  var captions: Array[String]=["Stage","Stars","Best time","Clears","Best score","Status"]
+  for i in range(captions.size()): record_label(L10N.t(captions[i]),Rect2(columns[i],172,widths[i],48),17,UI.GOLD)
+  for i in range(5):
+   var st: int=record_page*5+i+1
+   if st>highest_unlock(): break
+   var key: String="%d:%d"%[record_tab,st]
+   var row: Dictionary=record_stages.get(key,{})
+   var stars: int=maxi(int(ratings.get(key,0)),int(row.get("best_stars",0)))
+   var available: bool=st<=opened[record_tab]
+   var y: int=224+i*61
+   UI.slab(root,Rect2(58,y,1036,56),Color("142936") if available else Color("101d29"))
+   var values: Array[String]=["%03d"%st,"★".repeat(stars)+"☆".repeat(3-stars),RECORDS.clock(row.best_time_ms) if not row.is_empty() else "—",str(row.get("clears",0)),str(row.best_score) if not row.is_empty() else "—",L10N.t("UNLOCKED") if available else L10N.t("LOCKED")]
+   for j in range(values.size()): record_label(values[j],Rect2(columns[j],y+3,widths[j],50),18,UI.ICE if available else UI.DIM)
+  # Capture drags only over the table, never over buttons.
+  var swipe:=Control.new()
+  swipe.position=Vector2(48,165)
+  swipe.size=Vector2(1056,382)
+  swipe.mouse_filter=Control.MOUSE_FILTER_STOP
+  root.add_child(swipe)
+  swipe.gui_input.connect(record_swipe)
+  var prev:=btn(L10N.t("PREV"),640,562,130,60,change_record_page.bind(-1))
+  prev.disabled=record_page==0
+  var pages: int=(highest_unlock()-1)/5+1
+  var pg:=record_label("%d / %d"%[record_page+1,pages],Rect2(779,562,184,60),19,UI.GOLD)
+  pg.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  var next:=btn(L10N.t("NEXT"),974,562,130,60,change_record_page.bind(1))
+  next.disabled=record_page>=pages-1
+ btn(L10N.t("BACK"),48,562,229,60,show_system_hub,false,"back")
 
 func toggle_sound():
  muted=not muted
@@ -526,7 +623,7 @@ func _exit_tree():
 
 
 func backup_text() -> String:
- return JSON.stringify({"iron_tide":1,"opened":opened,"ratings":ratings,"commander":commander,"difficulty":difficulty,"credits":credits,"research":research,"ship_levels":ship_levels,"xp":officer_xp,"bonds":bonds,"equipment":equipment,"claimed":claimed,"survival_best":survival_best})
+ return JSON.stringify({"iron_tide":1,"opened":opened,"ratings":ratings,"commander":commander,"difficulty":difficulty,"credits":credits,"research":research,"ship_levels":ship_levels,"xp":officer_xp,"bonds":bonds,"equipment":equipment,"claimed":claimed,"survival_best":survival_best,"records":{"totals":record_totals,"stages":record_stages}})
 
 func apply_backup(data: Variant) -> bool:
  if not data is Dictionary or data.get("iron_tide")!=1: return false
@@ -554,6 +651,9 @@ func apply_backup(data: Variant) -> bool:
  difficulty=clampi(int(data.difficulty),0,2)
  credits=clampi(int(data.credits),0,999999999)
  survival_best=clampi(int(data.survival_best),0,99999)
+ var history: Variant=data.get("records",{})
+ record_totals=RECORDS.totals(history.get("totals",{}) if history is Dictionary else {})
+ record_stages=RECORDS.stages(history.get("stages",{}) if history is Dictionary else {})
  write_save()
  return true
 
@@ -886,7 +986,7 @@ func claim(n: int):
  var key: String="wins_"+str(n)
  if ratings.size()<n or bool(claimed.get(key,false)): return
  claimed[key]=true
- credits+=100+n*5
+ award_credits(100+n*5)
  write_save()
  show_missions()
 
@@ -1143,6 +1243,7 @@ func start_battle():
   battle.research.fill(0)
   battle.ship_levels.fill(0)
   battle.officer_bonus=0.0
+ battle.campaign_run=mode=="campaign"
  battle.survival=mode=="survival"
  battle.training=mode=="training"
  battle.hacked_mode=mode=="hacked"
@@ -1162,6 +1263,8 @@ func start_battle():
  if mode not in ["hacked","training","classic_opening"]:
   battle.survival_done.connect(record_survival)
   battle.battle_won.connect(record_win)
+  battle.battle_finished.connect(record_finished)
+ battle.next_operation_requested.connect(request_next_operation.bind(battle))
  battle.menu_requested.connect(leave_battle)
  add_child(battle)
 
@@ -1173,13 +1276,40 @@ func set_tips_preference(enabled: bool):
  officer_tips=enabled
  write_save()
 
+func award_credits(amount: int):
+ credits+=amount
+ record_totals.credits+=amount
+
+func record_finished(report: Dictionary):
+ if not is_instance_valid(battle): return
+ battle.record_flags=RECORDS.record(record_totals,record_stages,report,mode)
+ battle.next_operation_allowed=mode=="campaign" and report.won and report.stage<GAME.MAX_STAGE and opened[report.difficulty]>=report.stage+1
+
+func request_next_operation(source: GAME):
+ finish_next_operation.call_deferred(source)
+
+func finish_next_operation(source: GAME):
+ if not is_instance_valid(source) or source!=battle or mode!="campaign" or not source.can_next_operation(): return
+ var next: int=source.stage+1
+ var diff: int=source.difficulty
+ if next>opened[diff]: return
+ commander=source.commander
+ difficulty=diff
+ selected_stage=next
+ page=(next-1)/10
+ remove_child(source)
+ source.queue_free()
+ battle=null
+ start_battle()
+ write_save()
+
 func record_survival(waves: int):
  survival_best=maxi(survival_best,waves)
- credits+=waves*20
+ award_credits(waves*20)
  write_save()
 
 func record_win(st: int, diff: int, stars: int):
- credits+=60+st*3+stars*15
+ award_credits(60+st*3+stars*15)
  var officer_key: String=str(commander)
  officer_xp[officer_key]=int(officer_xp.get(officer_key,0))+40+stars*10
  bonds[officer_key]=mini(100,int(bonds.get(officer_key,0))+1)
@@ -1194,7 +1324,10 @@ func record_win(st: int, diff: int, stars: int):
 
 func leave_battle():
  # Defer removal because the request originates from the battle's own signal.
- call_deferred("finish_leave")
+ finish_leave_if_current.call_deferred(battle)
+
+func finish_leave_if_current(source: GAME):
+ if is_instance_valid(source) and source==battle: finish_leave()
 
 func finish_leave():
  if not is_instance_valid(battle): return

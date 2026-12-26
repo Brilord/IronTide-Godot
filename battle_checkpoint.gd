@@ -13,11 +13,13 @@ const FIELDS=[
  "battle_sinks","repaired_ships","warn_base","warn_air","air_seen_at","weather","speed",
  "camera_x","fleet_offset","dock_harbor","harbor_defenses","range_selected","turret_progress"
 ]
+const OPTIONAL_FIELDS={"battle_ships_lost":0,"battle_coins_earned":0.0}
 const ARRAYS=["lv","harbor_progress","formation_serial","defense_counts","defense_cool","squadron","units","orders","wrecks","effects","muzzle_glows"]
 
 static func capture(b) -> Dictionary:
  var snapshot: Dictionary={"version":VERSION,"rng_seed":b.rng.seed,"rng_state":b.rng.state,"losses":b.battle_advice.losses.duplicate(),"sinking":b.sinking.duplicate(true)}
  for field in FIELDS: snapshot[field]=b.get(field)
+ for field in OPTIONAL_FIELDS: snapshot[field]=b.get(field)
  for field in ARRAYS: snapshot[field]=b.get(field).duplicate(true)
  var shared_patterns: Array[Dictionary]=[]
  for name in ["projectiles","flights"]:
@@ -68,6 +70,7 @@ static func restore(b,snapshot: Dictionary, pause_after: bool=true) -> bool:
  b.feedback.reset()
  for field in FIELDS:
   if field not in ["camera_x","fleet_offset","dock_harbor","harbor_defenses","range_selected"]: b.set(field,snapshot[field])
+ for field in OPTIONAL_FIELDS: b.set(field,snapshot.get(field,OPTIONAL_FIELDS[field]))
  for field in ARRAYS:
   b.get(field).assign(snapshot[field].duplicate(true))
  b.sinking=snapshot.sinking.duplicate(true)
@@ -90,8 +93,12 @@ static func restore(b,snapshot: Dictionary, pause_after: bool=true) -> bool:
   b.get(name).assign(rebuilt)
  b.rng.seed=snapshot.rng_seed
  b.rng.state=snapshot.rng_state
- b.atmosphere.reset(b.SEA,b.weather,b.stage,b.low_power)
- b.shot_art.reset(b.SEA,b.low_power)
+ b.atmosphere.reset(b.SEA,b.weather,b.stage,b.low_power,b.reduced_effects)
+ b.shot_art.reset(b.SEA,b.low_power,b.reduced_effects)
+ b.polish.reset(b.low_power,b.reduced_effects,b.stage)
+ if b.reduced_effects:
+  b.effects.clear()
+  b.muzzle_glows.clear()
  b.harbor_defenses=snapshot.harbor_defenses
  b.set_dock(snapshot.dock_harbor)
  b.scroll_fleet(snapshot.fleet_offset)

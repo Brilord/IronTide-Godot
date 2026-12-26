@@ -1,6 +1,13 @@
-# Iron Tide — Fleet Command v3.5.0 development build
+# Iron Tide — Fleet Command v3.6.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
+
+## v3.6.0 — Service record & fleet spectacle
+- Campaign victories now offer **Next Operation** when the next stage is unlocked, preserving the officer and difficulty. Practice, training, survival, classic, story and defeat do not offer this shortcut.
+- The debrief displays elapsed simulation time, coins actually received (not starting cash or overflow), enemies sunk, ships deployed/lost and net base HP damage. Scores are stars × 10,000 + earned coins + remaining base HP (rounded). First clears establish records; later clears must strictly improve time or score to earn the gold badge.
+- MORE → Records shows cumulative completed-battle service totals and separate Easy/Normal/Hard stage histories. Swipe horizontally or use the page buttons. Star clears count distinct difficulty/stage pairs. Credits earned counts campaign, survival and mission rewards, not the starting balance. Legacy saves retain progression; history begins at zero, and backup codes include the new records. Mid-battle checkpoints preserve earned coins and losses.
+- Procedural steel plating, cool rim highlights, reflected wakes, turret highlights, glowing tracers, sparks, splash columns, oil and bubbles, muzzle smoke and flagship entry effects are layered around the existing artwork. Saver reduces VFX pools; Reduced Effects suppresses particle emission. No new assets or balance changes.
+- Godot 4.3 CI includes records/debrief coverage plus KO/EN wide/small touch navigation. Physical Android performance and installation remain device-test items.
 
 ## What's included
 - 100 procedurally varied stages in ten chapters; three difficulty tracks with independent stars and save progression.

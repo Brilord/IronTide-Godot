@@ -27,7 +27,7 @@ static func advance_economy(battle,dt: float):
  battle.skill_cd=maxf(0.0,battle.skill_cd-dt)
  battle.skill_timer=maxf(0.0,battle.skill_timer-dt)
  var income: float=19.0+battle.stage*0.55 if battle.classic_pacing.is_empty() else battle.classic_pacing.income
- battle.cash=minf(battle.capacity(),battle.cash+dt*(income+battle.lv[0]*9.0+battle.research[5]*2.0))
+ battle.gain_cash(dt*(income+battle.lv[0]*9.0+battle.research[5]*2.0))
  battle.home_hp=minf(battle.max_home(),battle.home_hp+dt*battle.lv[3]*3.0)
 
 static func launch_ready_ships(battle,dt: float):
@@ -155,7 +155,7 @@ static func advance_fleet(battle,dt: float):
      battle.flights.append({"origin":Vector2(u.x,u.y-25),"target_pos":dest,"target":target,"side":u.side,"time":0.0,"damage":d.dmg*bonus,"dropped":false})
     else:
      var start: Vector2=pivot+direction*battle.barrel_length(u,style)
-     if style==battle.FX_MACHINE_GUN and battle.muzzle_glows.size()<70:
+     if style==battle.FX_MACHINE_GUN and not battle.reduced_effects and battle.muzzle_glows.size()<(35 if battle.low_power else 70):
       battle.muzzle_glows.append({"p":start,"dir":direction,"life":0.24})
      if style==battle.FX_TORPEDO:
       start.y=maxf(battle.SEA+5.0,start.y)

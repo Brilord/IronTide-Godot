@@ -19,11 +19,13 @@ var wind := 19.0
 var current := 4.0
 var clock := 0.0
 var reduced := false
+var static_only := false
 static var cloud: ImageTexture
 
-func reset(surface: float, weather: int, stage: int, battery: bool):
+func reset(surface: float, weather: int, stage: int, battery: bool,static_effects: bool=false):
  sea=surface
  reduced=battery
+ static_only=static_effects
  rng.seed=12981+stage*63
  var direction: float=1.0 if stage%3!=0 else -1.0
  wind=direction*[19.0,34.0,12.0,62.0][clampi(weather,0,3)]
@@ -36,6 +38,7 @@ func reset(surface: float, weather: int, stage: int, battery: bool):
  shocks.clear()
 
 func plume(at: Vector2, scale: float, drift: float=0.0, hot: bool=false, count: int=1):
+ if static_only: return
  for i in range(count):
   if smoke.size()>=(38 if reduced else SMOKE_LIMIT): break
   smoke.append({
@@ -47,6 +50,7 @@ func plume(at: Vector2, scale: float, drift: float=0.0, hot: bool=false, count: 
   })
 
 func waterburst(x: float, scale: float, splash: bool=true):
+ if static_only: return
  var origin:=Vector2(x,sea)
  ring(origin,scale)
  if not splash: return
@@ -60,6 +64,7 @@ func waterburst(x: float, scale: float, splash: bool=true):
    "r":rng.randf_range(1.0,2.8)*sqrt(scale),"age":0.0})
 
 func fragments(at: Vector2, scale: float, count: int=11):
+ if static_only: return
  for i in range(count if not reduced else maxi(2,count/3)):
   if debris.size()>=(12 if reduced else DEBRIS_LIMIT): break
   debris.append({"p":Vector2(at.x,minf(at.y,sea-1.0)),
@@ -69,10 +74,12 @@ func fragments(at: Vector2, scale: float, count: int=11):
    "angle":rng.randf_range(0.0,TAU),"floating":false})
 
 func ring(at: Vector2, scale: float):
+ if static_only: return
  if ripples.size()>=(12 if reduced else RIPPLE_LIMIT): return
  ripples.append({"p":at,"age":0.0,"life":.65+.28*scale,"scale":scale})
 
 func blast_wave(at: Vector2, size: float, water: bool=false):
+ if static_only: return
  var limit: int=10 if reduced else SHOCK_LIMIT
  var strength: float=clampf(size,10.0,104.0)
  if shocks.size()>=limit:
@@ -85,6 +92,7 @@ func blast_wave(at: Vector2, size: float, water: bool=false):
  shocks.append({"p":at,"size":strength,"age":0.0,"life":lerpf(.43,1.05,strength/104.0),"water":water})
 
 func step(delta: float):
+ if static_only: return
  if delta<=0.0: return
  var dt:=minf(delta,.067)
  clock+=dt

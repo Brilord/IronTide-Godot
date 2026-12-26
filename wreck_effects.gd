@@ -18,6 +18,8 @@ static func record(b,u: Dictionary) -> Dictionary:
   "lane":lane,"x":u.x,"y":u.visual_y,"width":width,"height":height,"age":0.0,"duration":duration,"life":duration}
 
 static func add(b,u: Dictionary):
+ if b.reduced_effects: return
+ if b.contact_visible(u) and visible(b,u.x) and CAT.DATA[u.kind].lane==0: b.polish.sink(u.x,b.SEA,b.hull_width(u))
  if u.boss:
   b.sinking=record(b,u)
   return
