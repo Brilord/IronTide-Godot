@@ -1,6 +1,6 @@
 extends RefCounted
 const L10N=preload("res://localization.gd")
-# Fictional commanders have distinct radio voices; variants share their archetype.
+# Fictional commanders have distinct written dialogue; variants share their archetype.
 const LINES={
  "counter_air":["Enemy air-defense fleet has adapted.","They are bringing air cover.","Enemy escorts are changing formation.","They are reacting to our aircraft."],
  "counter_sub":["Enemy sonar ships have joined their fleet.","They are preparing a sub screen.","Watch for enemy depth charges.","Enemy fleet is adding sub hunters."],
@@ -19,7 +19,7 @@ const LINES={
 static func line(event: String,commander: int) -> String:
  return L10N.t(LINES.get(event,LINES["launch"])[posmod(commander,4)])
 
-# Short, actionable bubble copy. Existing longer voice recordings stay intact.
+# Short, actionable text-only battle advice.
 const CHAT={
  "counter_air":["Enemy air defense! Mix in surface ships.","They are countering our planes!","Enemy AA ships! Send surface ships.","Planes need cover now."],
  "counter_sub":["Enemy sonar ships! Mix in surface ships.","They are hunting subs!","Sonar ships incoming!","Let's mix up our fleet."],

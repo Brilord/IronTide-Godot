@@ -34,7 +34,7 @@ func run():
  var menu=load("res://Campaign.tscn").instantiate()
  root.add_child(menu)
  menu.muted=false
- menu.audio_mix=[.72,.90,.85]
+ menu.audio_mix=[.72,.90]
  menu.low_power=false
  music.set_settings(menu.audio_mix,false)
  await wait_audio(.20)
@@ -63,9 +63,9 @@ func run():
  check(player.get_playback_position()>=mute_position-.07,"unmute does not reset position")
  check(is_equal_approx(AudioServer.get_bus_volume_db(bus),linear_to_db(.42)),"unmute restores last slider value")
  label.free()
- menu.preview_effect(true)
+ menu.preview_effect()
  await wait_audio(.24)
- check(AUDIO.duck_db>5.0,"menu commander preview ducks soundtrack")
+ check(is_zero_approx(AUDIO.duck_db) and menu.preview_player.bus=="IronEffects","effect preview leaves music volume unchanged")
  music.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
  check(player.stream_paused and menu.preview_player.stream_paused,"menu focus loss pauses music and preview")
  music.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
@@ -102,13 +102,21 @@ func run():
  b.pause_button.pressed.emit()
  await wait_audio(.20)
  check(not b.paused and not player.stream_paused and player.get_playback_position()>frozen+.04,"Resume advances from frozen position")
- b.play_voice("air")
+ b.radio("air",true)
  await wait_audio(.10)
  b.update_audio(.20)
- check(AUDIO.duck_db>=8.9 and AudioServer.get_bus_volume_db(bus)<linear_to_db(.42)-8.0,"battle comms duck the music bus")
- b.voice.stop()
+ check(b.radio_card.visible and b.radio_text.text.length()>0 and is_zero_approx(AUDIO.duck_db),"officer tips are written and leave music unchanged")
+ b.toggle_radio()
+ check(not b.radio_card.visible and not b.radio_enabled,"tips can be disabled")
+ b.toggle_radio()
+ check(b.radio_enabled,"tips can be enabled")
+ b.elapsed=6.0
+ b.last_cues["ping"]=b.elapsed
+ b.update_audio(.20)
+ check(is_equal_approx(AUDIO.duck_db,3.0),"sonar cue still briefly emphasizes effects")
+ b.elapsed+=.5
  b.update_audio(.60)
- check(is_zero_approx(AUDIO.duck_db),"duck recovers after voice ends")
+ check(is_zero_approx(AUDIO.duck_db),"sonar emphasis recovers")
  music.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
  check(music.suspended and not b.active() and player.stream_paused and b.ambience.stream_paused,"focus loss suspends battle and loops")
  music.notification(Node.NOTIFICATION_APPLICATION_PAUSED)

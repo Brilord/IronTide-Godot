@@ -117,6 +117,7 @@ func run():
  menu.read_save()
  check(menu.record_totals==totals and menu.record_stages["1:2"].clears==2,"disk persistence")
  saved.erase("records")
+ saved.iron_tide=1
  check(menu.apply_backup(saved) and menu.record_totals==R.defaults(),"legacy backup imports")
  for mode in ["campaign","training","survival","hacked","classic_opening","story"]:
   menu.mode=mode

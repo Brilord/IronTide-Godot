@@ -42,10 +42,10 @@ func test():
   var strength:=peak_and_rms(AUDIO.get_cue(key))
   assert(strength.x>.2 and strength.x<=.92 and strength.y>.035,"cue is not silent or clipped: "+key)
  assert(AUDIO.get_cue("blast",1).data!=blast.data)
- AUDIO.set_mix([.72,.90,.85])
+ AUDIO.set_mix([.72,.90])
  var bus:=AudioServer.get_bus_index("IronEffects")
  assert(AudioServer.get_bus_effect_count(bus)==1 and AudioServer.get_bus_effect(bus,0) is AudioEffectLimiter)
- AUDIO.set_mix([.72,.50,.85])
+ AUDIO.set_mix([.72,.50])
  assert(AudioServer.get_bus_effect_count(bus)==1,"settings changes must not duplicate limiter")
  var b=load("res://Main.tscn").instantiate()
  b.configured=true

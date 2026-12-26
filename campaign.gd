@@ -16,6 +16,8 @@ var menu_shade: ColorRect
 const RECORDS=preload("res://record_store.gd")
 var record_totals: Dictionary=RECORDS.defaults()
 var record_stages: Dictionary={}
+var undo_import: Dictionary={}
+var backup_status=""
 var record_tab=-1
 var record_page=0
 var record_swipe_start=Vector2.ZERO
@@ -43,7 +45,7 @@ const CLASSIC=preload("res://classic_roster.gd")
 const OPENINGS=preload("res://classic_openings.gd")
 const CLASSIC_STAGES=[31,33,34,35,38,39,40,41,43,44,45,48]
 var classic_selection=-1
-var audio_mix: Array=[.72,.90,.85]
+var audio_mix: Array=[.72,.90]
 var encounter_drill=ENCOUNTER.STOCK
 var bridge: TextureRect
 var bridge_tex: Texture2D
@@ -68,7 +70,6 @@ var officer_page = 0
 var muted = false
 var soundtrack: Node
 var preview_player: AudioStreamPlayer
-var preview_duck=0.0
 var notice = ""
 var portrait_clock = 0.0
 var lobby_portrait: TextureRect
@@ -116,6 +117,7 @@ func officer_portrait(index: int) -> Texture2D:
 func read_save():
  record_totals=RECORDS.defaults()
  record_stages={}
+ undo_import={}
  var cfg = ConfigFile.new()
  L10N.set_language(L10N.default_language(OS.get_locale()))
  if cfg.load(SAVE) == OK:
@@ -135,6 +137,8 @@ func read_save():
   survival_best=int(cfg.get_value("meta","survival_best",0))
   record_totals=RECORDS.totals(cfg.get_value("records","totals",{}))
   record_stages=RECORDS.stages(cfg.get_value("records","stages",{}))
+  var rollback: Variant=cfg.get_value("backup","undo",{})
+  if valid_backup(rollback): undo_import=rollback
   muted=bool(cfg.get_value("settings","muted",false))
   low_power=bool(cfg.get_value("settings","low_power",false))
   haptics_enabled=bool(cfg.get_value("settings","haptics",true))
@@ -143,7 +147,7 @@ func read_save():
   if active_save is Dictionary and CHECKPOINT.valid(active_save.get("state",{})): pending_checkpoint=active_save
   simple_controls=bool(cfg.get_value("settings","simple_controls",true))
   officer_tips=bool(cfg.get_value("settings","officer_tips",true))
-  for i in range(3):
+  for i in range(audio_mix.size()):
    audio_mix[i]=clampf(float(cfg.get_value("audio",str(i),audio_mix[i])),0.0,1.0)
   difficulty = clampi(int(cfg.get_value("settings","difficulty",1)),0,2)
  else:
@@ -156,7 +160,7 @@ func read_save():
    opened[1] = clampi(int(cfg.get_value("campaign","unlocked",1)),1,100)
  if highest_unlock() < EXP.unlocked_at(commander): commander=0
 
-func write_save(save_live: bool=true):
+func write_save(save_live: bool=true) -> bool:
  var cfg = ConfigFile.new()
  for i in range(3): cfg.set_value("campaign",str(i),opened[i])
  cfg.set_value("campaign","ratings",ratings)
@@ -171,17 +175,21 @@ func write_save(save_live: bool=true):
  cfg.set_value("meta","survival_best",survival_best)
  cfg.set_value("records","totals",record_totals)
  cfg.set_value("records","stages",record_stages)
+ if not undo_import.is_empty(): cfg.set_value("backup","undo",undo_import)
  cfg.set_value("settings","muted",muted)
  cfg.set_value("settings","low_power",low_power)
  cfg.set_value("settings","haptics",haptics_enabled)
  cfg.set_value("settings","reduced_effects",reduced_effects)
  cfg.set_value("settings","simple_controls",simple_controls)
  cfg.set_value("settings","officer_tips",officer_tips)
- for i in range(3): cfg.set_value("audio",str(i),audio_mix[i])
+ for i in range(audio_mix.size()): cfg.set_value("audio",str(i),audio_mix[i])
  for i in range(research.size()): cfg.set_value("research",str(i),research[i])
  for i in range(ship_levels.size()): cfg.set_value("shipyard",str(i),ship_levels[i])
+ var live_state: Dictionary={}
  if save_live and is_instance_valid(battle) and battle.result=="" and battle.restart_completed:
-  cfg.set_value("session","active_battle",{"mode":mode,"stage":selected_stage,"classic":classic_selection,"encounter":encounter_drill,"drill":drill,"fleet":drill_fleet,"range":battle.projectile_drill,"state":CHECKPOINT.capture(battle)})
+  # Never replace the rollback point with a transient confirmation pause.
+  live_state=battle.saved_checkpoint if battle.safety_open() and not battle.saved_checkpoint.is_empty() else CHECKPOINT.capture(battle)
+  cfg.set_value("session","active_battle",{"mode":mode,"stage":selected_stage,"classic":classic_selection,"encounter":encounter_drill,"drill":drill,"fleet":drill_fleet,"range":battle.projectile_drill,"state":live_state})
  elif not pending_checkpoint.is_empty(): cfg.set_value("session","active_battle",pending_checkpoint)
  # Write then atomically replace the prior save. A failed write cannot truncate
  # the existing campaign or checkpoint.
@@ -191,6 +199,8 @@ func write_save(save_live: bool=true):
  else:
   save_count+=1
   checkpoint_clock=0.0
+  if is_instance_valid(battle): battle.set_saved_checkpoint(live_state)
+ return err==OK
 
 func restore_saved_battle():
  if pending_checkpoint.is_empty() or is_instance_valid(battle): return
@@ -206,8 +216,11 @@ func restore_saved_battle():
  drill=clampi(int(saved.get("drill",0)),0,3)
  drill_fleet=bool(saved.get("fleet",false))
  pending_projectile_drill=bool(saved.get("range",false))
- start_battle()
- if is_instance_valid(battle): CHECKPOINT.restore(battle,saved.state)
+ start_battle(false)
+ if is_instance_valid(battle) and CHECKPOINT.restore(battle,saved.state):
+  battle.set_saved_checkpoint(saved.state)
+  battle.sync_audio_pause()
+  write_save()
 
 func highest_unlock() -> int:
  return maxi(opened[0],maxi(opened[1],opened[2]))
@@ -328,10 +341,6 @@ func _process(delta: float):
   checkpoint_clock+=delta
   if checkpoint_clock>=15.0: write_save()
 
- if is_instance_valid(soundtrack) and soundtrack.battle_id==0 and not soundtrack.suspended:
-  var target: float=9.0 if is_instance_valid(preview_player) and preview_player.playing and preview_player.bus=="IronComms" else 0.0
-  preview_duck=move_toward(preview_duck,target,delta*(72.0 if target>preview_duck else 19.0))
-  MIX.duck(preview_duck)
  if is_instance_valid(soundtrack) and soundtrack.suspended: return
  type_briefing(delta)
  portrait_clock+=delta
@@ -401,9 +410,25 @@ func show_play():
  btn(L10N.t("LEARN TO PLAY"),48,203,461,269,launch_training,true,"learn")
  label_at(L10N.t("3 simple steps  ·  No progress at risk"),58,476,445,18,UI.ICE)
  picture(load(VISUAL.art_path("patrol","png")),175,224,205,79).stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
- btn(L10N.t("CAMPAIGN"),531,203,572,78,show_difficulty,false,"campaign")
- btn(L10N.t("ENDLESS SURVIVAL"),531,300,572,78,launch_survival,false,"survival")
- btn(L10N.t("PRACTICE  /  HACKED MODE"),531,397,572,78,show_sandbox,false,"practice")
+ var next: int=next_uncleared_stage()
+ var resume_caption: String=L10N.t("CONTINUE")+"  ·  "+L10N.t("Stage")+" %02d"%next+"  ·  "+L10N.t(DIFFICULTIES[difficulty]) if next>0 else L10N.t("ALL OPERATIONS CLEAR")
+ btn(resume_caption,531,190,572,76,continue_campaign,true,"play").disabled=next<1
+ btn(L10N.t("CAMPAIGN"),531,281,572,68,show_difficulty,false,"campaign")
+ btn(L10N.t("ENDLESS SURVIVAL"),531,364,572,68,launch_survival,false,"survival")
+ btn(L10N.t("PRACTICE  /  HACKED MODE"),531,447,572,68,show_sandbox,false,"practice")
+
+func next_uncleared_stage() -> int:
+ for st in range(1,opened[difficulty]+1):
+  if int(ratings.get("%d:%d"%[difficulty,st],0))==0: return st
+ return -1
+
+func continue_campaign():
+ var next: int=next_uncleared_stage()
+ if next<1: return
+ mode="campaign"
+ selected_stage=next
+ page=(next-1)/10
+ show_briefing()
 
 func launch_training():
  mode="training"
@@ -526,13 +551,13 @@ func show_audio():
  label_at(L10N.t("AUDIO & PERFORMANCE"),48,30,650,42)
  btn("한국어",780,24,150,52,set_language.bind("ko"),L10N.language=="ko")
  btn("ENGLISH",945,24,155,52,set_language.bind("en"),L10N.language=="en")
- label_at(L10N.t("Music, battle effects, and synthesized commander comms each have their own volume."),50,83,1050,20,UI.DIM)
- var names: Array=[L10N.t("MUSIC"),L10N.t("BATTLE SOUNDS"),L10N.t("COMMANDER VOICE")]
- for i in range(3):
-  var y: float=119.0+i*86.0
+ menu_heading(L10N.t("Adjust music and battle sounds independently."),50,83,1050,49,20,UI.DIM)
+ var names: Array=[L10N.t("MUSIC"),L10N.t("BATTLE SOUNDS")]
+ for i in range(names.size()):
+  var y: float=145.0+i*96.0
   UI.slab(root,Rect2(50,y,1050,76),UI.PANEL,UI.LINE,7)
-  label_at(names[i],70,y+17,250,19,UI.ICE)
-  var amount: Label=label_at("%d%%"%roundi(float(audio_mix[i])*100.0),938,y+17,140,19)
+  menu_heading(names[i],70,y+8,250,60,19,UI.ICE)
+  var amount: Label=menu_heading("%d%%"%roundi(float(audio_mix[i])*100.0),938,y+8,140,60,19,UI.WHITE)
   var slider=HSlider.new()
   slider.position=Vector2(330,y+23)
   slider.custom_minimum_size=Vector2(583,39)
@@ -553,8 +578,7 @@ func show_audio():
  power_note.size=Vector2(554,56)
  power_note.text=L10N.t("Battery Saver disables vibrations and extra hit effects.")
  btn(L10N.t("BACK"),50,573,180,52,save_audio_back,false,"back")
- btn(L10N.t("TEST BATTLE SOUND"),629,573,223,52,preview_effect.bind(false),false,"audio")
- btn(L10N.t("TEST COMMANDER"),875,573,225,52,preview_effect.bind(true),true,"radio")
+ btn(L10N.t("TEST BATTLE SOUND"),761,573,339,52,preview_effect,true,"audio")
 
 func toggle_haptics():
  if low_power: return
@@ -593,12 +617,12 @@ func toggle_audio_here():
  write_save()
  show_audio()
 
-func preview_effect(comms: bool):
+func preview_effect():
  if muted or soundtrack.suspended: return
  stop_preview()
  var p=AudioStreamPlayer.new()
- p.bus="IronComms" if comms else "IronEffects"
- p.stream=load("res://assets/comms/air_%d.ogg"%(commander%4)) if comms else MIX.get_cue("heavy",1)
+ p.bus="IronEffects"
+ p.stream=MIX.get_cue("heavy",1)
  p.volume_db=-8
  root.add_child(p)
  preview_player=p
@@ -615,7 +639,6 @@ func stop_preview():
   preview_player.stop()
   preview_player.queue_free()
  preview_player=null
- preview_duck=0.0
  if is_instance_valid(soundtrack) and soundtrack.battle_id==0: MIX.duck(0.0)
 
 func _exit_tree():
@@ -623,29 +646,81 @@ func _exit_tree():
 
 
 func backup_text() -> String:
- return JSON.stringify({"iron_tide":1,"opened":opened,"ratings":ratings,"commander":commander,"difficulty":difficulty,"credits":credits,"research":research,"ship_levels":ship_levels,"xp":officer_xp,"bonds":bonds,"equipment":equipment,"claimed":claimed,"survival_best":survival_best,"records":{"totals":record_totals,"stages":record_stages}})
+ return JSON.stringify({"iron_tide":2,"opened":opened,"ratings":ratings,"commander":commander,"difficulty":difficulty,"credits":credits,"research":research,"ship_levels":ship_levels,"xp":officer_xp,"bonds":bonds,"equipment":equipment,"claimed":claimed,"survival_best":survival_best,"records":{"totals":record_totals,"stages":record_stages}})
 
-func apply_backup(data: Variant) -> bool:
- if not data is Dictionary or data.get("iron_tide")!=1: return false
+# Imported JSON numbers are floats. Require finite integer values and bounded
+# key spaces before touching any live progress, including historical records.
+func bounded_integer(value: Variant, lo: int, hi: int) -> bool:
+ return (value is int or value is float) and is_finite(float(value)) and float(value)==floorf(float(value)) and float(value)>=lo and float(value)<=hi
+
+func valid_stage_key(key: Variant) -> bool:
+ if not key is String: return false
+ var parts: PackedStringArray=key.split(":")
+ if parts.size()!=2 or not parts[0].is_valid_int() or not parts[1].is_valid_int(): return false
+ var diff: int=int(parts[0])
+ var st: int=int(parts[1])
+ return diff>=0 and diff<3 and st>=1 and st<=GAME.MAX_STAGE and key=="%d:%d"%[diff,st]
+
+func valid_backup(data: Variant) -> bool:
+ if not data is Dictionary or not bounded_integer(data.get("iron_tide"),1,2): return false
  for field in ["opened","research","ship_levels"]:
   if not data.get(field) is Array: return false
  if data.opened.size()!=3 or data.research.size()!=research.size() or data.ship_levels.size() not in [17,ship_levels.size()]: return false
+ for v in data.opened:
+  if not bounded_integer(v,1,GAME.MAX_STAGE): return false
+ for v in data.research+data.ship_levels:
+  if not bounded_integer(v,0,5): return false
  for field in ["ratings","xp","bonds","equipment","claimed"]:
-  if not data.get(field) is Dictionary: return false
+  if not data.get(field) is Dictionary or data[field].size()>1000: return false
   for n in data[field].values():
-   if not (n is bool or n is int or n is float): return false
- for field in ["commander","difficulty","credits","survival_best"]:
-  if not (data.get(field) is float or data.get(field) is int): return false
- for v in data.opened+data.research+data.ship_levels:
-  if not (v is int or v is float): return false
+   if not (n is bool and field=="claimed") and not bounded_integer(n,0,999999999): return false
+ for key in data.ratings:
+  if not valid_stage_key(key) or not bounded_integer(data.ratings[key],0,3): return false
+ if not bounded_integer(data.get("commander"),0,EXP.OFFICERS.size()-1) or not bounded_integer(data.get("difficulty"),0,2) or not bounded_integer(data.get("credits"),0,999999999) or not bounded_integer(data.get("survival_best"),0,99999): return false
+ if not data.has("records"): return data.iron_tide==1
+ var history: Variant=data.records
+ if not history is Dictionary or not history.get("totals") is Dictionary or not history.get("stages") is Dictionary: return false
+ if history.totals.size()>RECORDS.KEYS.size() or history.stages.size()>300: return false
+ for key in history.totals:
+  if key not in RECORDS.KEYS or not bounded_integer(history.totals[key],0,100 if key=="highest_stage" else (300 if key=="three_star" else 999999999999)): return false
+ for key in history.stages:
+  if not valid_stage_key(key): return false
+  var row: Variant=history.stages[key]
+  if not row is Dictionary or row.size()!=4: return false
+  if not bounded_integer(row.get("best_stars"),1,3) or not bounded_integer(row.get("best_time_ms"),0,999999999999) or not bounded_integer(row.get("best_score"),0,999999999999) or not bounded_integer(row.get("clears"),1,999999999999): return false
+ return true
+
+func apply_backup(data: Variant) -> bool:
+ if is_instance_valid(battle) or not pending_checkpoint.is_empty() or not valid_backup(data): return false
+ var before: Dictionary=JSON.parse_string(backup_text())
+ var old_undo: Dictionary=undo_import.duplicate(true)
+ copy_backup_data(data)
+ undo_import=before
+ if write_save(): return true
+ copy_backup_data(before)
+ undo_import=old_undo
+ return false
+
+func restore_last_import() -> bool:
+ if is_instance_valid(battle) or not pending_checkpoint.is_empty() or not valid_backup(undo_import): return false
+ var before: Dictionary=JSON.parse_string(backup_text())
+ var old_undo: Dictionary=undo_import.duplicate(true)
+ copy_backup_data(old_undo)
+ undo_import={}
+ if write_save(): return true
+ copy_backup_data(before)
+ undo_import=old_undo
+ return false
+
+func copy_backup_data(data: Dictionary):
  for i in range(3): opened[i]=clampi(int(data.opened[i]),1,100)
  for i in range(research.size()): research[i]=clampi(int(data.research[i]),0,5)
  for i in range(ship_levels.size()): ship_levels[i]=clampi(int(data.ship_levels[i]),0,5) if i<data.ship_levels.size() else 0
- ratings=data.ratings
- officer_xp=data.xp
- bonds=data.bonds
- equipment=data.equipment
- claimed=data.claimed
+ ratings=data.ratings.duplicate(true)
+ officer_xp=data.xp.duplicate(true)
+ bonds=data.bonds.duplicate(true)
+ equipment=data.equipment.duplicate(true)
+ claimed=data.claimed.duplicate(true)
  commander=clampi(int(data.commander),0,EXP.OFFICERS.size()-1)
  if highest_unlock()<EXP.unlocked_at(commander): commander=0
  difficulty=clampi(int(data.difficulty),0,2)
@@ -654,20 +729,22 @@ func apply_backup(data: Variant) -> bool:
  var history: Variant=data.get("records",{})
  record_totals=RECORDS.totals(history.get("totals",{}) if history is Dictionary else {})
  record_stages=RECORDS.stages(history.get("stages",{}) if history is Dictionary else {})
- write_save()
- return true
 
 func show_backup():
  screen("backup",show_system_hub)
  label_at(L10N.t("CAMPAIGN BACKUP"),48,30,1060,42)
  label_at(L10N.t("Copy your save code somewhere private. Paste a saved code here when moving installs."),50,86,1050,20,UI.DIM)
  var edit=TextEdit.new()
- edit.position=Vector2(50,157)
- edit.size=Vector2(1050,315)
+ edit.position=Vector2(50,146)
+ edit.size=Vector2(1050,278)
  edit.wrap_mode=TextEdit.LINE_WRAPPING_BOUNDARY
  edit.placeholder_text=L10N.t("Paste an Iron Tide save code here.")
  root.add_child(edit)
- var status: Label=label_at("",51,489,1043,17,UI.GOLD)
+ var status: Label=UI.label(root,"",Rect2(51,430,1043,54),17,UI.GOLD)
+ UI.fit_rect_label(status,Rect2(51,430,1043,54),backup_status,17)
+ backup_status=""
+ var undo: Button=btn(L10N.t("UNDO LAST IMPORT"),50,491,1050,56,confirm_undo_import.bind(status),false,"restart")
+ undo.disabled=undo_import.is_empty()
  btn(L10N.t("BACK"),50,565,173,53,show_system_hub,false,"back")
  btn(L10N.t("COPY MY SAVE"),250,565,240,53,copy_backup.bind(edit,status),false,"copy")
  btn(L10N.t("PASTE"),516,565,221,53,paste_backup.bind(edit),false,"paste")
@@ -687,24 +764,50 @@ func confirm_backup(edit: TextEdit,status: Label):
   status.text=L10N.t("That is not a valid Iron Tide save code.")
   return
  var data: Variant=JSON.parse_string(input)
- if not data is Dictionary or data.get("iron_tide")!=1:
+ if not valid_backup(data):
   status.text=L10N.t("That is not a valid Iron Tide save code.")
   return
  close_active_dialog()
  var confirm=ConfirmationDialog.new()
  active_dialog=confirm
  confirm.title=L10N.t("Import campaign save?")
- confirm.dialog_text=L10N.t("This replaces the progress in this install. Copy your current save first if you want to keep it.")
+ confirm.dialog_text=L10N.t("Import replaces progress. Your current save will be kept as an undo snapshot.")
  add_child(confirm)
  confirm.get_ok_button().text=L10N.t("OK")
  confirm.get_cancel_button().text=L10N.t("Cancel")
  confirm.get_ok_button().custom_minimum_size=Vector2(155,60)
  confirm.get_cancel_button().custom_minimum_size=Vector2(155,60)
  confirm.confirmed.connect(func():
-  status.text=L10N.t("Campaign save restored.") if apply_backup(data) else L10N.t("The save code is incomplete or invalid.")
-  confirm.queue_free())
+  var ok: bool=apply_backup(data)
+  close_active_dialog()
+  if ok:
+   backup_status=L10N.t("Campaign save restored.")
+   show_backup()
+  else: status.text=L10N.t("The save code is incomplete or invalid."))
  confirm.canceled.connect(confirm.queue_free)
  confirm.popup_centered(Vector2i(510,165))
+
+func confirm_undo_import(status: Label):
+ if undo_import.is_empty(): return
+ close_active_dialog()
+ var confirm:=ConfirmationDialog.new()
+ active_dialog=confirm
+ confirm.title=L10N.t("UNDO LAST IMPORT")
+ confirm.dialog_text=L10N.t("Restore the save from before the last import?")
+ add_child(confirm)
+ confirm.get_ok_button().text=L10N.t("OK")
+ confirm.get_cancel_button().text=L10N.t("Cancel")
+ confirm.get_ok_button().custom_minimum_size=Vector2(155,60)
+ confirm.get_cancel_button().custom_minimum_size=Vector2(155,60)
+ confirm.confirmed.connect(func():
+  var ok: bool=restore_last_import()
+  close_active_dialog()
+  if ok:
+   backup_status=L10N.t("Previous save restored.")
+   show_backup()
+  else: status.text=L10N.t("The save code is incomplete or invalid."))
+ confirm.canceled.connect(close_active_dialog)
+ confirm.popup_centered(Vector2i(660,220))
 
 func close_active_dialog():
  if is_instance_valid(active_dialog):
@@ -777,16 +880,31 @@ func choose_difficulty(i: int):
 func show_stages():
  screen("stages",show_difficulty)
  label_at(L10N.t("SELECT STAGE  /  ")+L10N.upper(DIFFICULTIES[difficulty]),38,22,1080,34)
- label_at(L10N.t("Complete each operation’s objective to unlock the next stage."),38,67,1076,18,Color("aab9c8"))
+ menu_heading(L10N.t("Stage cards show objective, stars, best time and score."),38,68,1076,47,18,UI.DIM)
  for i in range(10):
   var st: int=page*10+i+1
-  var stars: int=int(ratings.get("%d:%d"%[difficulty,st],0))
+  var key: String="%d:%d"%[difficulty,st]
+  var stars: int=clampi(int(ratings.get(key,0)),0,3)
   var locked: bool=st>opened[difficulty]
-  var title: String=L10N.t(EXP.OPERATIONS[(st-1)%10]) if OBJ.for_stage(st)==OBJ.SIEGE else L10N.t(OBJ.NAMES[OBJ.for_stage(st)])
-  var display: String="%02d  %s\n%s"%[st,title,L10N.t("LOCKED") if locked else ("★".repeat(stars)+"☆".repeat(3-stars))]
-  var b=btn(display,38+(i%5)*216,125+floori(float(i)/5.0)*145,204,130,choose_stage.bind(st),st==selected_stage)
-  b.add_theme_font_size_override("font_size",15)
+  var objective: String=L10N.t(OBJ.NAMES[OBJ.for_stage(st)])
+  var title: String=L10N.t(EXP.OPERATIONS[(st-1)%10])
+  var heading: String="%02d  %s"%[st,title]
+  var b=btn(heading,38+(i%5)*216,120+(i/5)*165,204,154,choose_stage.bind(st),st==selected_stage)
   b.disabled=locked
+  b.set_meta("stage",st)
+  b.tooltip_text=heading+" / "+objective
+  # The click target stays a single button. Independent fitted labels keep
+  # four information lines readable on the Godot 4.3 Korean font.
+  for state in ["font_color","font_hover_color","font_pressed_color","font_disabled_color","font_focus_color","font_hover_pressed_color"]:
+   b.add_theme_color_override(state,Color.TRANSPARENT)
+  var history: Dictionary=record_stages.get(key,{})
+  var details: String="—" if history.is_empty() else RECORDS.clock(int(history.best_time_ms))+"  ·  "+str(int(history.best_score))
+  var texts: Array[String]=[heading,objective,L10N.t("LOCKED") if locked else ("★".repeat(stars)+"☆".repeat(3-stars)),details]
+  for row in range(4):
+   var area:=Rect2(8,3+row*37,188,36)
+   var l: Label=UI.label(b,"",area,15,UI.DIM if locked else (UI.GOLD if row==2 else UI.ICE))
+   UI.fit_rect_label(l,area,texts[row],15)
+   l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  btn(L10N.t("PREV"),38,467,150,50,change_page.bind(-1),false,"back").disabled=page==0
  label_at(L10N.t("CH %02d  %s")%[page+1,L10N.t(EXP.CHAPTERS[page])],205,474,260,18)
  btn(L10N.t("NEXT"),478,467,150,50,change_page.bind(1),false,"next").disabled=page==9
@@ -1210,7 +1328,7 @@ func skip_typing():
  if is_instance_valid(briefing_label): briefing_label.visible_characters=-1
  if is_instance_valid(skip_button): skip_button.disabled=true
 
-func start_battle():
+func start_battle(save_initial: bool=true):
  if is_instance_valid(battle): return
  if mode=="campaign" and selected_stage>opened[difficulty]: return
  skip_typing()
@@ -1267,6 +1385,7 @@ func start_battle():
  battle.next_operation_requested.connect(request_next_operation.bind(battle))
  battle.menu_requested.connect(leave_battle)
  add_child(battle)
+ if save_initial: write_save()
 
 func set_controls_preference(simple: bool):
  simple_controls=simple

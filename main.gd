@@ -2,6 +2,16 @@ extends Node2D
 const L10N=preload("res://localization.gd")
 const DEVICE=preload("res://device_policy.gd")
 const FEEDBACK=preload("res://battle_feedback.gd")
+const CHECKPOINT=preload("res://battle_checkpoint.gd")
+var saved_checkpoint: Dictionary={}
+var checkpoint_button: Button
+var safety_cover: ColorRect
+var safety_heading: Label
+var safety_message: Label
+var safety_confirm: Button
+var safety_cancel: Button
+var safety_kind=""
+var safety_was_paused=false
 signal checkpoint_requested
 signal battle_finished(report: Dictionary)
 signal next_operation_requested
@@ -99,10 +109,9 @@ var defense_cool=[0.0,0.0,0.0,0.0,0.0]
 var defense_buttons: Array[Button]=[]
 const EFFECT_LIMIT=9
 const FAST_KEYS=["rapid","cannon","flak"]
-var mix: Array=[.72,.90,.85]
+var mix: Array=[.72,.90]
 var ambience: AudioStreamPlayer
 var engines: AudioStreamPlayer
-var voice: AudioStreamPlayer
 var effect_slots: Array[AudioStreamPlayer2D]=[]
 var effect_priority: Array[int]=[]
 var last_cues: Dictionary={}
@@ -395,9 +404,9 @@ func make_ui():
  radio_button.add_theme_stylebox_override("normal",UI.frame(Color(0,0,0,0),UI.TEAL,4))
  radio_button.add_theme_stylebox_override("hover",UI.frame(Color(.14,.34,.40,.18),UI.TEAL,4))
  radio_button.add_theme_stylebox_override("pressed",UI.frame(Color(.14,.34,.40,.30),UI.GOLD,4))
- var comms=UI.label(layer,L10N.t("TIPS"),Rect2(18,48,56,18),10,UI.WHITE)
- comms.add_theme_constant_override("outline_size",4)
- comms.add_theme_color_override("font_outline_color",UI.INK)
+ var tips_caption=UI.label(layer,L10N.t("TIPS"),Rect2(18,48,56,18),10,UI.WHITE)
+ tips_caption.add_theme_constant_override("outline_size",4)
+ tips_caption.add_theme_color_override("font_outline_color",UI.INK)
  radio_button.add_theme_font_size_override("font_size",10)
  radio_button.tooltip_text=L10N.t("Show or hide officer tips")
  skill_button=button(layer,Vector2(745,8),Vector2(125,60),L10N.t("Skill"),use_skill,"skill")
@@ -503,13 +512,14 @@ func make_ui():
  make_more(layer)
  if training: make_training_hints(layer)
  if projectile_drill:
-  for control in [skill_button,order_toggle,more_toggle,harbor_tab,home_meter,enemy_meter,radio_button,comms,field_drag]: control.hide()
+  for control in [skill_button,order_toggle,more_toggle,harbor_tab,home_meter,enemy_meter,radio_button,tips_caption,field_drag]: control.hide()
   fleet_tab.hide()
   UI.label(layer,L10N.t("TEST SHOTS"),Rect2(20,478,286,30),20,UI.TEAL)
   button(layer,Vector2(1008,8),Vector2(132,60),L10N.t("Back"),request_menu,"back")
   pause_button.position.x=913
  make_guide(layer)
  make_debrief(layer)
+ make_safety(layer)
  if not projectile_drill: apply_control_layout()
  set_dock(false)
 
@@ -652,6 +662,7 @@ func open_more():
  aim_drawer.hide()
  order_cover.hide()
  more_cover.show()
+ if is_instance_valid(checkpoint_button): checkpoint_button.visible=CHECKPOINT.valid(saved_checkpoint)
 
 func make_orders(layer: CanvasLayer):
  order_cover=blocker(layer)
@@ -676,8 +687,8 @@ func make_more(layer: CanvasLayer):
  auto_button=button(card,Vector2(299,75),Vector2(260,79),L10N.t("Auto repair"),toggle_auto_return,"refit")
  auto_button.toggle_mode=true
  button(card,Vector2(573,75),Vector2(260,79),L10N.t("Fleet guide"),show_fleet_guide,"book")
- next_button=button(card,Vector2(25,166),Vector2(260,79),L10N.t("Restart battle"),next_stage,"restart")
- difficulty_button=button(card,Vector2(299,166),Vector2(260,79),L10N.t("Leave battle"),request_menu,"exit")
+ next_button=button(card,Vector2(25,166),Vector2(260,79),L10N.t("Restart battle"),open_safety.bind("restart"),"restart")
+ difficulty_button=button(card,Vector2(299,166),Vector2(260,79),L10N.t("Leave battle"),open_safety.bind("leave"),"exit")
  if hacked_mode:
   wave_button=button(card,Vector2(573,166),Vector2(260,79),L10N.t("Enemy wave"),practice_wave,"air")
  elif not training:
@@ -689,6 +700,8 @@ func make_more(layer: CanvasLayer):
   frame_panel.hide()
  layout_button=button(card,Vector2(25,257),Vector2(260,79),"",toggle_controls,"settings")
  menu_orders=button(card,Vector2(299,257),Vector2(260,79),L10N.t("Fleet orders"),open_orders,"orders")
+ checkpoint_button=button(card,Vector2(25,350),Vector2(534,88),L10N.t("RETURN TO CHECKPOINT"),open_safety.bind("checkpoint"),"restart")
+ checkpoint_button.hide()
  button(card,Vector2(611,381),Vector2(222,57),L10N.t("Close"),more_cover.hide,"close")
  if training:
   speed_button.hide()
@@ -696,6 +709,69 @@ func make_more(layer: CanvasLayer):
   layout_button.hide()
   menu_orders.hide()
   difficulty_button.text=L10N.t("Back to Play")
+
+# A safe-area-scaled modal; no native desktop dialog or click-through.
+func make_safety(layer: CanvasLayer):
+ safety_cover=blocker(layer)
+ var card:=UI.slab(safety_cover,Rect2(226,170,700,308),Color("102733"),UI.GOLD,12)
+ card.mouse_filter=Control.MOUSE_FILTER_STOP
+ safety_heading=UI.label(card,"",Rect2(26,16,648,68),29,UI.GOLD)
+ safety_message=UI.label(card,"",Rect2(26,93,648,108),19,UI.WHITE)
+ safety_confirm=button(card,Vector2(354,224),Vector2(320,64),L10N.t("OK"),confirm_safety,"next")
+ UI.action(safety_confirm,true)
+ safety_cancel=button(card,Vector2(26,224),Vector2(306,64),L10N.t("Cancel"),cancel_safety,"close")
+
+func set_saved_checkpoint(state: Dictionary):
+ saved_checkpoint=state.duplicate(true)
+ if is_instance_valid(checkpoint_button): checkpoint_button.visible=CHECKPOINT.valid(saved_checkpoint)
+
+func safety_open() -> bool:
+ return is_instance_valid(safety_cover) and safety_cover.visible
+
+func open_safety(kind: String):
+ if result!="" or safety_open() or kind not in ["restart","leave","checkpoint"]: return
+ if kind=="checkpoint" and not CHECKPOINT.valid(saved_checkpoint): return
+ safety_kind=kind
+ safety_was_paused=paused
+ paused=true
+ sync_audio_pause()
+ more_cover.hide()
+ var titles: Dictionary={"restart":"Restart battle?","leave":"Leave battle?","checkpoint":"RETURN TO CHECKPOINT"}
+ var messages: Dictionary={"restart":"Restart this battle? Current battle progress will be lost.","leave":"Leave this battle? The active battle checkpoint will be cleared.","checkpoint":"Restore the last saved battle checkpoint? Changes since then will be lost."}
+ UI.fit_rect_label(safety_heading,Rect2(26,16,648,68),L10N.t(titles[kind]),29)
+ UI.fit_rect_label(safety_message,Rect2(26,93,648,108),L10N.t(messages[kind]),19,true)
+ safety_cover.show()
+ update_hud()
+
+func cancel_safety():
+ if not safety_open(): return
+ safety_cover.hide()
+ safety_kind=""
+ paused=safety_was_paused
+ sync_audio_pause()
+ open_more()
+ update_hud()
+
+func confirm_safety():
+ if not safety_open(): return
+ var kind: String=safety_kind
+ safety_cover.hide()
+ safety_kind=""
+ match kind:
+  "restart": restart(false)
+  "leave": request_menu()
+  "checkpoint":
+   if CHECKPOINT.restore(self,saved_checkpoint):
+    for player in effect_slots: player.stop()
+    last_cues.clear()
+    mix_duck=0.0
+    AUDIO.duck(0.0)
+    sync_audio_pause()
+    checkpoint_requested.emit()
+   else:
+    paused=safety_was_paused
+    sync_audio_pause()
+    open_more()
 
 func apply_control_layout():
  if training:
@@ -771,6 +847,9 @@ func update_keep_awake():
 
 func handle_back():
  if not is_instance_valid(more_cover): return
+ if safety_open():
+  cancel_safety()
+  return
  if result!="":
   request_menu()
   return
@@ -1017,7 +1096,6 @@ func radio(event: String,priority: bool=false):
  radio_card.position=BUBBLE.ORIGIN
  radio_card.modulate.a=1.0
  radio_card.show()
- play_voice(event)
 
 func tick_radio(delta: float):
  if paused or (is_instance_valid(more_cover) and more_cover.visible) or (is_instance_valid(order_cover) and order_cover.visible): return
@@ -1032,7 +1110,6 @@ func toggle_radio():
  radio_button.modulate=Color.WHITE if radio_enabled else Color(.65,.68,.70)
  if not radio_enabled:
   radio_card.hide()
-  if is_instance_valid(voice): voice.stop()
  elif active(): radio("launch",true)
 
 func make_debrief(layer: CanvasLayer):
@@ -1082,6 +1159,8 @@ func gain_cash(amount: float):
 
 func show_debrief():
  if not is_instance_valid(debrief) or debrief.visible: return
+ if is_instance_valid(safety_cover): safety_cover.hide()
+ safety_kind=""
  update_keep_awake()
  feedback.vibrate(72 if result=="Victory" else 50,true)
  radio_card.hide()
@@ -1121,7 +1200,6 @@ func show_debrief():
  order_cover.hide()
  more_cover.hide()
  if training: training_banner.hide()
- if result=="Victory": play_voice("victory")
  checkpoint_requested.emit()
 
 func defeat_tip() -> String:
@@ -1407,6 +1485,8 @@ func next_stage():
  if can_next_operation(): next_operation_requested.emit()
 
 func restart(_unused: bool):
+ if is_instance_valid(safety_cover): safety_cover.hide()
+ safety_kind=""
  feedback_live=false
  feedback.configure(haptics_enabled,reduced_effects,low_power)
  feedback.reset()
@@ -1448,7 +1528,6 @@ func restart(_unused: bool):
  fog_timer=0.0
  last_cues.clear()
  for player in effect_slots: player.stop()
- if is_instance_valid(voice): voice.stop()
  formation_serial=[0,0]
  next_unit_id=0
  warn_base=false
@@ -2020,6 +2099,7 @@ func _unhandled_input(event: InputEvent):
   handle_back()
   get_viewport().set_input_as_handled()
   return
+ if safety_open(): return
  if projectile_drill and event is InputEventKey and event.pressed and not event.echo:
   if event.keycode==KEY_TAB:
    scroll_fleet(0.0 if is_equal_approx(fleet_offset,fleet_max_offset()) else fleet_offset+SHIP_PITCH*5.0)
@@ -2075,10 +2155,6 @@ func init_audio():
  engines=AudioStreamPlayer.new()
  engines.bus="IronEffects"
  add_child(engines)
- voice=AudioStreamPlayer.new()
- voice.bus="IronComms"
- voice.volume_db=-3.0
- add_child(voice)
 
 func start_ambience():
  ambience.stop()
@@ -2106,7 +2182,7 @@ func sync_audio_pause():
  if not is_instance_valid(soundtrack): return
  soundtrack.set_battle_paused(self,paused)
  var halt: bool=paused or app_suspended or muted
- for player in [ambience,engines,voice]:
+ for player in [ambience,engines]:
   if is_instance_valid(player): player.stream_paused=halt
  for player in effect_slots: player.stream_paused=halt
 
@@ -2164,17 +2240,10 @@ func set_engines(x: float,gap: float,dt: float):
  engine_gain=move_toward(engine_gain,desired,dt*37.0)
  engines.volume_db=engine_gain
 
-func play_voice(event: String):
- if muted or paused or app_suspended or not radio_enabled or not is_instance_valid(voice): return
- if event not in ["air","repair","victory"]: return
- var path: String="res://assets/comms/%s_%d.ogg"%[event,commander%4]
- if not ResourceLoader.exists(path): return
- voice.stream=load(path)
- voice.play()
-
 func update_audio(dt: float):
- if not is_instance_valid(voice) or paused or app_suspended: return
- var duck: float=9.0 if voice.playing else (3.0 if elapsed-float(last_cues.get("ping",-10.0))<.22 and active() else 0.0)
+ if not is_instance_valid(engines) or paused or app_suspended: return
+ # Brief sonar cue emphasis only; written officer tips never affect music.
+ var duck: float=3.0 if elapsed-float(last_cues.get("ping",-10.0))<.22 and active() else 0.0
  mix_duck=move_toward(mix_duck,duck,dt*(72.0 if duck>mix_duck else 19.0))
  AUDIO.duck(mix_duck)
  if is_instance_valid(engines) and (paused or result!=""):

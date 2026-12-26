@@ -202,6 +202,11 @@ func run():
  menu.mode="campaign"
  menu.show_stages()
  audit(menu.root,"Stages")
+ for card in menu.root.get_children():
+  if card is Button and card.has_meta("stage"):
+   for l in card.get_children():
+    if l is Label:
+     check(Rect2(Vector2.ZERO,card.size).encloses(Rect2(l.position,l.size)) and l.get_minimum_size().y<=l.size.y+1,"stage caption fit")
  menu.show_commanders()
  audit(menu.root,"Commanders")
  menu.show_shipyard()
@@ -431,6 +436,12 @@ func run():
  await tap(battle.layout_button)
  check(battle.simple_controls,"simple mode can be restored")
  await tap(find(battle.more_cover,"Leave battle"))
+ check(battle.safety_open(),"leave confirmation opens")
+ audit(battle.safety_cover,"Leave confirmation")
+ await tap(battle.safety_cancel)
+ check(battle.more_cover.visible and not battle.safety_open(),"cancel returns to battle menu")
+ await tap(find(battle.more_cover,"Leave battle"))
+ await tap(battle.safety_confirm)
  await process_frame
  menu.show_play()
  await tap(find(menu.root,"PRACTICE  /  HACKED MODE"))

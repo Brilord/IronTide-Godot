@@ -44,6 +44,7 @@ jobs:
           run_test 60 godot --headless --path . --script tests/harbor_controls.gd
           run_test 60 godot --headless --path . --script tests/menu_demo.gd
           run_test 90 godot --headless --path . --script tests/records_debrief.gd
+          run_test 90 godot --headless --path . --script tests/campaign_safety.gd
           run_test 60 godot --headless --path . --script tests/touch.gd -- --wide --finger --ko
           run_test 60 godot --headless --path . --script tests/touch.gd -- --small --finger --ko
           run_test 60 godot --headless --path . --script tests/touch.gd -- --wide --finger

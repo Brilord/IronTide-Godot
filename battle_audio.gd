@@ -4,14 +4,14 @@ const SAMPLE_RATE=22050
 const DURATIONS={"ping":.64,"engine":1.70,"deck_hit":.78,"water_miss":.92,"deep_burst":1.18,"splash":.69,"impact":.82,"blast":1.48,"heavy":1.12,"cannon":.50,"rapid":.27,"torpedo":.49,"flak":.38,"drop":.48,"sink":2.65,"sea":6.0,"storm":6.0}
 const VARIED=["blast","deck_hit","water_miss","deep_burst","splash","impact","heavy","cannon","rapid","torpedo","drop","flak"]
 const BAKED=["blast","deck_hit","deep_burst","water_miss","impact","heavy","sink"]
-const MIX_NAMES=["IronMusic","IronEffects","IronComms"]
+const MIX_NAMES=["IronMusic","IronEffects"]
 const LOOPS=["sea","storm","engine"]
 static var samples: Dictionary={}
-static var volumes: Array[float]=[0.72,0.90,0.85]
+static var volumes: Array[float]=[0.72,0.90]
 static var duck_db: float=0.0
 
 static func set_mix(mix: Array,muted: bool=false):
- for i in range(3):
+ for i in range(MIX_NAMES.size()):
   if AudioServer.get_bus_index(MIX_NAMES[i])==-1:
    AudioServer.add_bus()
    var bus: int=AudioServer.bus_count-1

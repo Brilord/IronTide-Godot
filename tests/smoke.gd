@@ -20,10 +20,6 @@ func run():
  assert(AUDIO.get_cue("sea").loop_mode==AudioStreamWAV.LOOP_FORWARD)
  assert(AUDIO.get_cue("storm").data!=AUDIO.get_cue("sea").data)
  assert(AUDIO.get_cue("sink").get_length()>2.0)
- for voice_event in ["air","repair","victory"]:
-  for i in range(4):
-   var clip=load("res://assets/comms/%s_%d.ogg"%[voice_event,i])
-   assert(clip is AudioStream and clip.get_length()>.9)
  assert(EXP.OFFICERS.size()==20)
  assert(EXP.chapter(1)==0 and EXP.chapter(100)==9)
  for i in range(20):
@@ -35,7 +31,7 @@ func run():
  menu.show_audio()
  assert(AudioServer.get_bus_index("IronMusic")>=0)
  assert(AudioServer.get_bus_index("IronEffects")>=0)
- assert(AudioServer.get_bus_index("IronComms")>=0)
+ assert(AUDIO.MIX_NAMES.size()==2 and menu.audio_mix.size()==2)
  menu.show_ship_preview(15)
  assert(menu.root.get_children().any(func(n):return n.get_script()==preload("res://fleet_preview.gd")))
  var backup: Variant=JSON.parse_string(menu.backup_text())
