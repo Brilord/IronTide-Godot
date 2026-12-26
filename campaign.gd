@@ -14,6 +14,7 @@ var mystic_backdrop: Control
 var menu_demo: Control
 var menu_shade: ColorRect
 const RECORDS=preload("res://record_store.gd")
+const ENDLESS=preload("res://endless.gd")
 var record_totals: Dictionary=RECORDS.defaults()
 var record_stages: Dictionary={}
 var undo_import: Dictionary={}
@@ -414,8 +415,27 @@ func show_play():
  var resume_caption: String=L10N.t("CONTINUE")+"  ·  "+L10N.t("Stage")+" %02d"%next+"  ·  "+L10N.t(DIFFICULTIES[difficulty]) if next>0 else L10N.t("ALL OPERATIONS CLEAR")
  btn(resume_caption,531,190,572,76,continue_campaign,true,"play").disabled=next<1
  btn(L10N.t("CAMPAIGN"),531,281,572,68,show_difficulty,false,"campaign")
- btn(L10N.t("ENDLESS SURVIVAL"),531,364,572,68,launch_survival,false,"survival")
+ btn(L10N.t("ENDLESS · BOSS RUSH"),531,364,572,68,show_endless,false,"survival")
  btn(L10N.t("PRACTICE  /  HACKED MODE"),531,447,572,68,show_sandbox,false,"practice")
+
+func show_endless():
+ screen("endless",show_play)
+ record_label(L10N.t("IRON TIDE   /   COMMAND"),Rect2(48,24,1056,34),15,UI.GOLD)
+ record_label(L10N.t("ENDLESS · BOSS RUSH"),Rect2(48,64,1056,64),36,UI.WHITE)
+ record_label(L10N.t("Clear every enemy. Resupply for 6s. A flagship arrives every 5 waves."),Rect2(48,136,1056,42),18,UI.ICE)
+ UI.slab(root,Rect2(48,188,1056,88),Color(.03,.085,.12,.96),UI.LINE)
+ record_label(L10N.t("Best endless wave")+": %d"%maxi(survival_best,record_totals.survival_wave),Rect2(68,200,506,62),23,UI.GOLD)
+ record_label(L10N.t("Bosses sunk")+": %d"%record_totals.endless_boss_sinks,Rect2(588,200,496,62),23,UI.GOLD)
+ for i in range(3):
+  var x: int=48+i*356
+  var wave: int=5+i*5
+  UI.slab(root,Rect2(x,292,344,188),Color(.03,.085,.12,.96),UI.LINE)
+  record_label(L10N.t("WAVE %02d")%wave,Rect2(x+12,302,320,42),18,UI.GOLD)
+  record_label(ENDLESS.boss_name(wave),Rect2(x+12,350,320,48),21,UI.WHITE)
+  record_label(L10N.t(["Armor · Reinforcements","Air raids · Reinforcements","Dive · Sonar required"][i]),Rect2(x+12,407,320,48),17,UI.ICE)
+ record_label(L10N.t("Fleet unlocks follow campaign progress. Upgrade your harbor between waves."),Rect2(48,492,1056,46),17,UI.DIM)
+ btn(L10N.t("BACK"),48,560,229,60,show_play,false,"back")
+ btn(L10N.t("START ENDLESS"),602,552,502,68,launch_survival,true,"play")
 
 func next_uncleared_stage() -> int:
  for st in range(1,opened[difficulty]+1):
@@ -493,14 +513,14 @@ func show_records():
   btn(title,48+i*268,93,252,58,change_record_tab.bind(i-1),record_tab==i-1)
  UI.slab(root,Rect2(48,165,1056,382),Color(.03,.085,.12,.96),UI.LINE)
  if record_tab<0:
-  var keys: Array[String]=["Battles","Victories","Enemies sunk","Ships deployed","Ships lost","Total play time","Credits earned","Highest stage","3-star clears","Best survival wave"]
-  var values: Array[String]=[str(record_totals.battles),str(record_totals.victories),str(record_totals.sunk),str(record_totals.deployed),str(record_totals.lost),RECORDS.clock(record_totals.play_ms),str(record_totals.credits),str(record_totals.highest_stage),str(record_totals.three_star),str(record_totals.survival_wave)]
+  var keys: Array[String]=["Battles","Victories","Enemies sunk","Ships deployed","Ships lost","Total play time","Credits earned","Highest stage","3-star clears","Best endless wave","Bosses sunk"]
+  var values: Array[String]=[str(record_totals.battles),str(record_totals.victories),str(record_totals.sunk),str(record_totals.deployed),str(record_totals.lost),RECORDS.clock(record_totals.play_ms),str(record_totals.credits),str(record_totals.highest_stage),str(record_totals.three_star),str(maxi(survival_best,record_totals.survival_wave)),str(record_totals.endless_boss_sinks)]
   for i in range(keys.size()):
    var x: int=64+(i%2)*520
-   var y: int=176+(i>>1)*72
-   UI.slab(root,Rect2(x,y,504,64),Color("142936"))
-   record_label(L10N.t(keys[i]),Rect2(x+12,y+5,295,54),19,UI.ICE)
-   var v:=record_label(values[i],Rect2(x+310,y+5,180,54),20,UI.GOLD)
+   var y: int=174+(i>>1)*60
+   UI.slab(root,Rect2(x,y,504,54),Color("142936"))
+   record_label(L10N.t(keys[i]),Rect2(x+12,y+1,295,52),19,UI.ICE)
+   var v:=record_label(values[i],Rect2(x+310,y+1,180,52),20,UI.GOLD)
    v.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
  else:
   var columns: Array[int]=[64,167,337,538,675,865]
@@ -1363,6 +1383,7 @@ func start_battle(save_initial: bool=true):
   battle.officer_bonus=0.0
  battle.campaign_run=mode=="campaign"
  battle.survival=mode=="survival"
+ battle.endless_best=maxi(survival_best,record_totals.survival_wave)
  battle.training=mode=="training"
  battle.hacked_mode=mode=="hacked"
  battle.fleet_drill=mode=="hacked" and drill_fleet
@@ -1401,7 +1422,13 @@ func award_credits(amount: int):
 
 func record_finished(report: Dictionary):
  if not is_instance_valid(battle): return
+ if mode=="survival":
+  # Pre-v3.6 survival_best may exceed the records field; compare to the
+  # run's starting personal best, before survival_done grants credits.
+  record_totals.survival_wave=maxi(record_totals.survival_wave,battle.endless_best)
  battle.record_flags=RECORDS.record(record_totals,record_stages,report,mode)
+ if mode=="survival":
+  battle.endless_best=maxi(battle.endless_best,record_totals.survival_wave)
  battle.next_operation_allowed=mode=="campaign" and report.won and report.stage<GAME.MAX_STAGE and opened[report.difficulty]>=report.stage+1
 
 func request_next_operation(source: GAME):
@@ -1463,7 +1490,10 @@ func finish_leave():
   if classic_selection>=0: show_classic_drills()
   else: show_sandbox()
   return
- if mode in ["survival","training"]:
+ if mode=="survival":
+  show_endless()
+  return
+ if mode=="training":
   show_play()
   return
  if mode=="story":

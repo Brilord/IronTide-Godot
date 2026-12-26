@@ -3,6 +3,7 @@ const L10N=preload("res://localization.gd")
 const DEVICE=preload("res://device_policy.gd")
 const FEEDBACK=preload("res://battle_feedback.gd")
 const CHECKPOINT=preload("res://battle_checkpoint.gd")
+const ENDLESS=preload("res://endless.gd")
 var saved_checkpoint: Dictionary={}
 var checkpoint_button: Button
 var safety_cover: ColorRect
@@ -202,10 +203,20 @@ const HARBOR = preload("res://harbor.gd")
 const HARBOR_CONTROLS=preload("res://harbor_controls.gd")
 const HULL_CODE = FLEET_CATALOG.HULL_CODE
 const ROLE = FLEET_CATALOG.ROLE
-const SQUADRONS = [[0,10],[19,2,6],[18,3,9],[2,4,7,12],[13,14,20],[3,16,11],[13,5,21]]
+const SQUADRONS = ENDLESS.SQUADRONS
 signal survival_done(waves: int)
 var survival = false
 var wave_number = 1
+var wave_phase: int=0
+var wave_timer: float=0.0
+var wave_queue: Array[int]=[]
+var endless_bosses: int=0
+var endless_boss_uid: int=-1
+var endless_warning_timer: float=0.0
+var endless_best: int=0
+var endless_panel: Panel
+var endless_title: Label
+var endless_bar: ProgressBar
 var research: Array = [0,0,0,0,0,0,0,0,0]
 var ship_levels: Array = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
 var officer_bonus = 0.0
@@ -534,11 +545,13 @@ func make_ui():
  harbor_pulse_overlay.hide()
  make_aim(layer)
  make_radio(layer)
+ if survival: make_endless_overlay(layer)
  if not training and not projectile_drill:
   var inspector: Dictionary=INSPECT.build(layer)
   inspect_panel=inspector.panel
   inspect_title=inspector.title
   inspect_status=inspector.status
+  if survival: inspect_panel.position.y=142.0
  make_orders(layer)
  make_more(layer)
  if training: make_training_hints(layer)
@@ -1247,9 +1260,64 @@ func make_debrief(layer: CanvasLayer):
  button(debrief,Vector2(398,508),Vector2(350,66),L10N.t("RETURN TO MENU"),request_menu,"back")
  debrief.hide()
 
+func make_endless_overlay(layer: CanvasLayer):
+ # Right of the officer bubble, above the inspector. Every element ignores taps.
+ endless_panel=UI.slab(layer,Rect2(502,80,638,56),Color(.025,.075,.11,.96),UI.GOLD,8)
+ endless_title=UI.label(endless_panel,"",Rect2(12,1,614,36),19,UI.GOLD)
+ endless_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ endless_bar=ProgressBar.new()
+ endless_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ endless_bar.show_percentage=false
+ UI.progress(endless_bar,Color("e5a668"))
+ endless_panel.add_child(endless_bar)
+ endless_bar.position=Vector2(14,40)
+ endless_bar.size=Vector2(610,9)
+ endless_panel.hide()
+
+func endless_cleared() -> int:
+ return ENDLESS.cleared(wave_number,wave_phase)
+
+func start_endless_wave():
+ wave_phase=0
+ wave_timer=ENDLESS.spawn_interval(wave_number)
+ wave_queue.assign(ENDLESS.wave_roster(wave_number,stage))
+ endless_boss_uid=-1
+ endless_warning_timer=0.0
+ boss_state=0
+ encounter=ENCOUNTER.STOCK
+ flagship_phase=0
+
+func spawn_endless_boss():
+ if endless_boss_uid>=0 or units.size()>=MAX_UNITS: return
+ boss_name=ENDLESS.boss_name(wave_number)
+ boss_kind=ENDLESS.boss_kind(wave_number)
+ encounter=ENDLESS.boss_encounter(wave_number)
+ flagship_phase=1
+ boss_state=1
+ spawn(boss_kind,-1,true)
+ endless_boss_uid=units.back().uid
+ endless_warning_timer=ENDLESS.WARNING_SECONDS
+ harbor_notice=L10N.t("WARNING · BOSS INBOUND")+" · "+boss_name
+ harbor_notice_time=ENDLESS.WARNING_SECONDS
+ radio("flag",true)
+ play_sound("ping",.82)
+
+func endless_boss_sunk(t: Dictionary):
+ if t.uid!=endless_boss_uid or boss_state!=1: return
+ endless_bosses+=1
+ var reward: int=ENDLESS.boss_reward(wave_number)
+ gain_cash(reward)
+ harbor_notice=L10N.t("BOSS SUNK · +%d coins")%reward
+ harbor_notice_time=4.0
+ boss_state=2
+ encounter=ENCOUNTER.STOCK
+ flagship_phase=0
+ endless_warning_timer=0.0
+ play_sound("ping",1.25)
+
 func battle_report() -> Dictionary:
  var stars: int=1+int(home_hp>=max_home()*.50)+int(home_hp>=max_home()*.80)
- return {"won":result=="Victory","stage":stage,"difficulty":difficulty,"stars":stars if result=="Victory" else 0,"sunk":battle_sinks,"deployed":battle_ships,"lost":battle_ships_lost,"time_ms":roundi(elapsed*1000.0),"coins":floori(battle_coins_earned),"base_damage":roundi(maxf(0.0,max_home()-home_hp)),"score":stars*10000+floori(battle_coins_earned)+roundi(maxf(home_hp,0.0)),"waves":maxi(0,wave_number-1) if survival else 0}
+ return {"won":result=="Victory","stage":stage,"difficulty":difficulty,"stars":stars if result=="Victory" else 0,"sunk":battle_sinks,"deployed":battle_ships,"lost":battle_ships_lost,"time_ms":roundi(elapsed*1000.0),"coins":floori(battle_coins_earned),"base_damage":roundi(maxf(0.0,max_home()-home_hp)),"score":stars*10000+floori(battle_coins_earned)+roundi(maxf(home_hp,0.0)),"waves":endless_cleared() if survival else 0,"bosses":endless_bosses if survival else 0}
 
 func can_next_operation() -> bool:
  return campaign_run and next_operation_allowed and result=="Victory" and stage<MAX_STAGE and not training and not hacked_mode and not survival and classic_pacing.is_empty()
@@ -1282,14 +1350,21 @@ func show_debrief():
  UI.fit_rect_label(debrief_header,Rect2(24,51,620,68),debrief_header.text,37)
  UI.fit_rect_label(debrief_medal,Rect2(24,121,338,48),debrief_medal.text,24)
  var values: Array[String]=[L10N.t("Elapsed: %s")%RECORDS.clock(report.time_ms),L10N.t("Coins earned: %d")%report.coins,L10N.t("Enemies sunk: %d")%report.sunk,L10N.t("Ships deployed: %d")%report.deployed,L10N.t("Ships lost: %d")%report.lost,L10N.t("Base damage: %d")%report.base_damage]
+ if survival: values[5]=L10N.t("Bosses sunk: %d")%report.bosses
  for i in range(values.size()):
   UI.fit_rect_label(debrief_stat_labels[i],Rect2(31+(i%2)*366,174+(i>>1)*56,334,52),values[i],19)
  var names: Array[String]=[]
  for flag in record_flags: names.append(L10N.t(flag))
- UI.fit_rect_label(debrief_record,Rect2(368,121,310,48),L10N.t("NEW RECORD")+" · "+ " / ".join(names) if not names.is_empty() else "",18)
+ var flag_text: String=L10N.t("NEW RECORD")+" · "+" / ".join(names) if not names.is_empty() else ""
+ if survival:
+  var best_text: String=L10N.t("BEST WAVE %02d")%maxi(endless_best,report.waves)
+  UI.fit_rect_label(debrief_record,Rect2(368,121,380,48),best_text,18)
+ else:
+  UI.fit_rect_label(debrief_record,Rect2(368,121,310,48),flag_text,18)
  debrief_next.visible=can_next_operation()
- debrief_complete.visible=campaign_run and result=="Victory" and stage>=MAX_STAGE
- UI.fit_rect_label(debrief_complete,Rect2(24,428,724,62),L10N.t("ALL OPERATIONS CLEAR"),20)
+ debrief_complete.visible=(not flag_text.is_empty() if survival else campaign_run and result=="Victory" and stage>=MAX_STAGE)
+ UI.fit_rect_label(debrief_complete,Rect2(24,428,724,62),flag_text if survival else L10N.t("ALL OPERATIONS CLEAR"),20)
+ if is_instance_valid(endless_panel): endless_panel.hide()
 
  debrief_line.text=L10N.t("Try Campaign on Easy for your next battle.") if training else (RADIO.chat("victory",commander) if simple_controls else RADIO.line("victory",commander))
  if result=="Defeat": debrief_line.text=L10N.t("Next try: ")+defeat_tip()
@@ -1329,6 +1404,7 @@ func active() -> bool:
 func regular_unit_limit() -> int:
  # Reserve the mandatory flagship's slot before the harbor shield triggers.
  # All ordinary sources share this cap; a flagship cannot make 141 units.
+ if survival: return MAX_UNITS-ENDLESS.RESERVE
  return MAX_UNITS-1 if boss_state==0 and mission==OBJ.SIEGE and not survival and not training else MAX_UNITS
 
 func can_deploy(i: int) -> bool:
@@ -1645,6 +1721,13 @@ func restart(_unused: bool):
  wrecks.clear()
  flights.clear()
  wave_number=1
+ wave_phase=0
+ wave_timer=0.0
+ wave_queue.clear()
+ endless_bosses=0
+ endless_boss_uid=-1
+ endless_warning_timer=0.0
+ if survival: start_endless_wave()
  command=ADVANCE
  convoy_arrived=0
  convoy_lost=0
@@ -1752,12 +1835,13 @@ func refit_level(i: int) -> int:
 
 func spawn(i: int, side: int, boss: bool=false):
  next_unit_id+=1
- if boss: polish.boss_entry(boss_name)
+ if boss and not survival: polish.boss_entry(boss_name)
  if side==1 and i!=TRANSPORT: battle_ships+=1
  var d: Dictionary=DATA[i]
  var scale_hp: float=(1.0+0.025*(stage-1)) if side==1 else (1.0+0.045*(stage-1))*[0.85,1.0,1.25][difficulty]
+ if side==-1 and survival: scale_hp=ENDLESS.hp_scale(wave_number)*[0.85,1.0,1.25][difficulty]
  if boss:
-  scale_hp*=5.5+float(stage)/15.0
+  scale_hp*=ENDLESS.boss_hp_scale(wave_number) if survival else 5.5+float(stage)/15.0
   if classic_index>=0: scale_hp*=CLASSIC.BOSSES[classic_index].hp
   if not classic_pacing.is_empty(): scale_hp*=float(classic_pacing.boss_hp)
  if side==1: scale_hp*=1.0+refit_level(i)*0.08+research[1]*0.06
@@ -1917,12 +2001,13 @@ func spawn_boss_guards(wave: int,nearby: float=INF):
 func advance_flagship(t: Dictionary):
  if flagship_phase!=1 or (encounter==ENCOUNTER.STOCK and classic_index<0) or t.hp<=0 or t.hp/t.max_hp>.50: return
  flagship_phase=2
- spawn_boss_guards(1,t.x)
+ if survival: wave_queue.append_array(ENDLESS.phase_escorts(wave_number,stage))
+ else: spawn_boss_guards(1,t.x)
  harbor_notice=(boss_name+L10N.t(" calls in a second escort.")) if classic_index>=0 else ["",L10N.t("Breakwater sheds its armor; escorts inbound."),L10N.t("Stormglass launches the second air wave."),L10N.t("Soundless has submerged. Bring up sonar.")][encounter]
  harbor_notice_time=4.5
  if encounter==ENCOUNTER.STORMGLASS: radio("air",true)
  elif encounter==ENCOUNTER.SOUNDLESS: radio("sonar",true)
- else: radio("flag",true)
+ elif not survival: radio("flag",true)
 
 func tick_sinking(dt: float):
  WRECKS.step(self,dt)
@@ -1984,7 +2069,7 @@ func is_bomber(kind: int) -> bool:
  return COMBAT_RULES.is_bomber(kind)
 
 func strike_power(u: Dictionary) -> float:
- var bonus: float=1.0+(wave_number-1)*0.05
+ var bonus: float=ENDLESS.damage_scale(wave_number) if survival else 1.0+(wave_number-1)*0.05
  if u.side==1:
   bonus=1.0+0.012*(stage-1)+officer_bonus+research[0]*0.05+research[3]*0.05+refit_level(u.kind)*0.05
   if commander%4==0 and skill_timer>0.0: bonus*=1.6
@@ -2073,7 +2158,9 @@ func hit_unit(t: Dictionary, damage: float, style: int):
  if t.side==-1:
   battle_sinks+=1
   gain_cash(DATA[t.kind].cost*UPGRADES.effect(1,lv[1]))
- if t.boss: boss_state=2
+ if t.boss:
+  if survival: endless_boss_sunk(t)
+  else: boss_state=2
  if DATA[t.kind].lane==1:
   if shot_in_view(t.x) and contact_visible(t):
    shot_art.water_pulse(Vector2(t.x,maxf(SEA+6.0,t.visual_y)),true)
@@ -2139,6 +2226,7 @@ func tick_objective(dt: float) -> String:
   if training_step>=3 and not units.any(func(u):return u.side==-1 and u.hp>0.0): return "Victory"
   return ""
  if home_hp<=0.0: return "Defeat"
+ if survival: return ""
  match mission:
   OBJ.CONVOY:
    if convoy_arrived>=OBJ.CONVOY_GOAL: return "Victory"

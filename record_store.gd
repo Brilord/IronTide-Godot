@@ -1,6 +1,6 @@
 extends RefCounted
 ## Version-independent, bounded service history. Stage keys include difficulty.
-const KEYS=["battles","victories","sunk","deployed","lost","play_ms","credits","highest_stage","three_star","survival_wave"]
+const KEYS=["battles","victories","sunk","deployed","lost","play_ms","credits","highest_stage","three_star","survival_wave","endless_boss_sinks","endless_best_bosses"]
 
 static func defaults() -> Dictionary:
  var out: Dictionary={}
@@ -42,7 +42,16 @@ static func record(t: Dictionary, rows: Dictionary, r: Dictionary, mode: String)
  t.deployed+=r.deployed
  t.lost+=r.lost
  t.play_ms+=r.time_ms
- if mode=="survival": t.survival_wave=maxi(t.survival_wave,r.waves)
+ if mode=="survival":
+  var waves: int=number(r.get("waves",0))
+  var bosses: int=number(r.get("bosses",0))
+  if waves>t.survival_wave:
+   t.survival_wave=waves
+   flags.append("WAVE")
+  t.endless_boss_sinks+=bosses
+  if bosses>t.endless_best_bosses:
+   t.endless_best_bosses=bosses
+   flags.append("BOSS")
  if not r.won or mode!="campaign": return flags
  var key: String="%d:%d"%[r.difficulty,r.stage]
  var row: Dictionary=rows.get(key,{"best_stars":0,"best_time_ms":0,"best_score":0,"clears":0})

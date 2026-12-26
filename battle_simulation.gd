@@ -3,6 +3,8 @@ extends RefCounted
 ## Keep sensor updates before targeting, and resolve objectives after effects cleanup.
 const OPENINGS=preload("res://classic_openings.gd")
 const RULES=preload("res://combat_rules.gd")
+const ENDLESS=preload("res://endless.gd")
+const L10N=preload("res://localization.gd")
 
 static func advance(battle,dt: float):
  advance_economy(battle,dt)
@@ -15,15 +17,13 @@ static func advance(battle,dt: float):
  advance_sorties(battle,dt)
  advance_projectiles(battle,dt)
  remove_spent_objects(battle,dt)
+ if battle.survival: clear_endless_wave(battle)
  finish_objective(battle,dt)
 
 static func advance_economy(battle,dt: float):
  battle.elapsed+=dt
  battle.HARBOR.advance(battle.harbor_progress,battle.lv,dt,not battle.classic_pacing.is_empty())
  battle.turret_progress=move_toward(battle.turret_progress,float(battle.turrets),dt*2.2)
- if battle.survival:
-  battle.wave_number=1+floori(battle.elapsed/30.0)
-  if battle.wave_number>1 and int(battle.elapsed)%30==0 and battle.units.size()<100 and battle.enemy_timer>1.0: battle.enemy_timer=0.5
  battle.skill_cd=maxf(0.0,battle.skill_cd-dt)
  battle.skill_timer=maxf(0.0,battle.skill_timer-dt)
  var income: float=19.0+battle.stage*0.55 if battle.classic_pacing.is_empty() else battle.classic_pacing.income
@@ -37,7 +37,40 @@ static func launch_ready_ships(battle,dt: float):
    battle.spawn(battle.orders[0].kind,1)
    battle.orders.pop_front()
 
+static func advance_endless(battle,dt: float):
+ battle.endless_warning_timer=maxf(0.0,battle.endless_warning_timer-dt)
+ battle.wave_timer=maxf(0.0,battle.wave_timer-dt)
+ if battle.wave_phase==1:
+  if battle.wave_timer<=0.0:
+   battle.wave_number+=1
+   battle.start_endless_wave()
+  else: return
+ if ENDLESS.is_boss_wave(battle.wave_number) and battle.endless_boss_uid<0:
+  if battle.units.size()<battle.MAX_UNITS: battle.spawn_endless_boss()
+  else: return
+ if battle.wave_timer<=0.0 and not battle.wave_queue.is_empty() and battle.units.size()<battle.MAX_UNITS:
+  battle.spawn(battle.wave_queue.pop_front(),-1)
+  battle.wave_timer=ENDLESS.spawn_interval(battle.wave_number)
+
+static func clear_endless_wave(battle):
+ if battle.home_hp<=0.0 or battle.wave_phase!=0 or not battle.wave_queue.is_empty(): return
+ if ENDLESS.is_boss_wave(battle.wave_number) and (battle.endless_boss_uid<0 or battle.boss_state!=2): return
+ if battle.units.any(func(u):return u.side==-1 and u.hp>0.0): return
+ var reward: int=ENDLESS.wave_reward(battle.wave_number)
+ battle.gain_cash(reward)
+ battle.wave_phase=1
+ battle.wave_timer=ENDLESS.BREAK_SECONDS
+ if ENDLESS.is_boss_wave(battle.wave_number) and battle.harbor_notice_time>0.0 and battle.harbor_notice.begins_with(L10N.t("BOSS SUNK · +%d coins")%ENDLESS.boss_reward(battle.wave_number)):
+  battle.harbor_notice=L10N.t("BOSS SUNK +%d · WAVE %d CLEAR +%d · NEXT 6s")%[ENDLESS.boss_reward(battle.wave_number),battle.wave_number,reward]
+ else:
+  battle.harbor_notice=L10N.t("WAVE %d CLEAR · +%d coins · Next in 6s")%[battle.wave_number,reward]
+ battle.harbor_notice_time=ENDLESS.BREAK_SECONDS
+ battle.play_sound("ping",1.38,-2.0)
+
 static func spawn_enemy_group(battle,dt: float):
+ if battle.survival:
+  advance_endless(battle,dt)
+  return
  if not battle.classic_pacing.is_empty():
   OPENINGS.send_wave_ship(battle,dt)
   return
@@ -143,7 +176,7 @@ static func advance_fleet(battle,dt: float):
     var direction: Vector2=pivot.direction_to(dest)
     if direction.is_zero_approx(): direction=Vector2(u.side,0)
     u.aim=direction.angle()
-    var bonus: float=(1.0+0.012*(battle.stage-1)+battle.officer_bonus+battle.research[0]*0.05+battle.refit_level(u.kind)*0.05) if u.side==1 else (1.0+(battle.wave_number-1)*0.05)
+    var bonus: float=(1.0+0.012*(battle.stage-1)+battle.officer_bonus+battle.research[0]*0.05+battle.refit_level(u.kind)*0.05) if u.side==1 else (ENDLESS.damage_scale(battle.wave_number) if battle.survival else 1.0+(battle.wave_number-1)*0.05)
     if u.side==1 and d.lane==2: bonus+=battle.research[3]*0.05
     if u.side==1 and u.kind in [4,5,7]: bonus+=battle.research[{4:6,5:8,7:7}[u.kind]]*0.09
     if u.side==1 and u.fixed: bonus*=battle.UPGRADES.effect(7,battle.lv[7])
@@ -257,7 +290,7 @@ static func remove_spent_objects(battle,dt: float):
 static func finish_objective(battle,dt: float):
  battle.result=battle.tick_objective(dt)
  if battle.result=="Defeat":
-  if battle.survival: battle.survival_done.emit(battle.wave_number-1)
+  if battle.survival: battle.survival_done.emit(battle.endless_cleared())
  elif battle.result=="Victory":
   if not battle.hacked_mode and not battle.training and battle.classic_pacing.is_empty():
    battle.unlocked=mini(battle.MAX_STAGE,maxi(battle.unlocked,battle.stage+1))

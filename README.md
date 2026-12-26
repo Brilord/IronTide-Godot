@@ -1,6 +1,24 @@
-# Iron Tide — Fleet Command v3.8.0 development build
+# Iron Tide — Fleet Command v3.9.0 development build
 
 Independent Godot 4 recreation inspired by Black Navy War 2. This is not a decompiled or official port. No original game assets or source are included. Existing Unity projects are unrelated.
+
+## v3.9.0 — Endless waves & boss rush
+- ENDLESS · BOSS RUSH has its own hub with rules, best cleared wave, total flagships sunk and the rotating boss roster. Every wave is a deterministic, stage-gated queue: regular density is min(14, 3 + floor((W+1)/2)), with one spawn per max(0.65, 1.8 − 0.045(W−1)) seconds. No 30-second timer or adaptive campaign squadrons. Earn 55 + 12W coins on a full clear, then take a six-second supply break. Coins are capped by storage as usual.
+- Enemy HP = base hull × difficulty (0.85/1/1.25) × [1 + 0.085(W−1) + 0.0065(W−1)²]; enemy damage multiplier = min(2.2, 1 + 0.035(W−1)). Every fifth wave has a mandatory flagship (exception to the ordinary roster unlock gate) and 3–5 stage-gated escorts, with a further gated reinforcement group at half health. Flagship HP receives an additional × [5.5 × (1 + 0.30(B−1))], B = floor(W/5). Boss reward = 400 + 180B coins, in addition to ordinary salvage and wave-clear reward.
+  
+  | Wave | Enemy HP | Enemy damage | Spawn interval | Boss | Extra boss HP multiplier | Boss coins |
+  |---:|---:|---:|---:|---|---:|---:|
+  | 1 | 1.000 | 1.000 | 1.800s | — | — | — |
+  | 5 | 1.444 | 1.140 | 1.620s | Breakwater Dreadnought | 5.50 | 580 |
+  | 10 | 2.292 | 1.315 | 1.395s | Stormglass Carrier | 7.15 | 760 |
+  | 15 | 3.464 | 1.490 | 1.170s | Soundless Leviathan | 8.80 | 940 |
+  | 20 | 4.962 | 1.665 | 0.945s | Breakwater Dreadnought Mk II | 10.45 | 1120 |
+  | 30 | 8.932 | 2.015 | 0.650s | Soundless Leviathan Mk II | 13.75 | 1480 |
+
+- Breakwater sheds armor, Stormglass summons aircraft and Soundless dives at half health; the sequence repeats at progressively stronger tiers. No enemy-base victory in endless. Enemy deployment reserves 20 of 140 unit slots so a full allied fleet cannot permanently block the next wave. Existing fleet and defense unlock gates remain, based on the highest campaign stage (up to 30).
+- KO/EN top status includes wave, boss countdown, best wave, cash and base health. A touch-transparent sky warning and flagship HP bar appear only on boss waves. The records totals include cumulative bosses sunk and track best bosses in one run for new-record flags; debrief reports boss kills and best cleared wave. Defeat credits remain 20 per fully cleared wave, including a defeat during the supply break.
+- Checkpoint version 1 and backup v2 remain compatible. New snapshots restore the exact phase, queue, timers, boss UID/count and active boss encounter. Legacy timer survival saves preserve their displayed wave and existing ships, then seed that wave under the real rules. Old backups default new boss counters to zero.
+- All twelve Lv15 harbor upgrades continue to work without changing their costs, campaign enemies, campaign progression, classic openings, training, or other modes.
 
 ## v3.8.0 — Expanded harbor technology
 - The Base tab expands from **6 upgrades capped at Lv5** to **12 upgrades capped at Lv15** in campaign, survival and practice. Existing first-five-level costs/effects are unchanged; levels 6–15 continue at tapered rates. The new page is reachable via Previous/Next or a horizontal swipe; keys 1–6 buy the current six cards. Every card shows localized level, progress, current → next effect, next price and purchase state; maxed cards remain tappable for feedback.

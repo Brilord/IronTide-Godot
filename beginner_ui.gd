@@ -3,6 +3,7 @@ const L10N=preload("res://localization.gd")
 ## Plain-language display policy only. Never changes combat or automatically buys units.
 const CAT=preload("res://fleet_catalog.gd")
 const OBJ=preload("res://objectives.gd")
+const ENDLESS=preload("res://endless.gd")
 
 static func recommended_ship(b) -> int:
  if not b.simple_controls or b.training or b.projectile_drill or not b.active(): return -1
@@ -24,7 +25,7 @@ static func recommended_ship(b) -> int:
  return -1
 
 static func goal(b) -> String:
- if b.survival: return L10N.t("Goal: Keep your base safe.")
+ if b.survival: return L10N.t("Goal: Survive the waves — a boss every 5 waves.")
  match b.mission:
   OBJ.CONVOY: return L10N.t("Goal: Help 2 transports reach the green line.")
   OBJ.NIGHT: return L10N.t("Goal: Protect your base until morning.")
@@ -38,7 +39,7 @@ static func headline(b) -> String:
  var enemy: int=int(maxf(0.0,b.enemy_hp)/b.max_enemy()*100)
  if b.training: return L10N.t("Practice   •   %d coins")%int(b.cash)
  if b.hacked_mode: return L10N.t("Free ships   •   Enemy %d%%")%enemy
- if b.survival: return L10N.t("Wave %d   •   %d coins   •   Your base %d%%")%[b.wave_number,int(b.cash),hp]
+ if b.survival: return ENDLESS.headline(b.wave_number,b.wave_phase,b.wave_timer,b.endless_best,int(b.cash),hp)
  match b.mission:
   OBJ.CONVOY: return L10N.t("%d coins   •   Saved %d/%d   •   Base %d%%")%[int(b.cash),b.convoy_arrived,OBJ.CONVOY_GOAL,hp]
   OBJ.NIGHT: return L10N.t("%d coins   •   %ds left   •   Base %d%%")%[int(b.cash),ceili(maxf(0.0,OBJ.NIGHT_TIME-b.elapsed)),hp]

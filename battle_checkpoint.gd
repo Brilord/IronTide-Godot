@@ -5,6 +5,7 @@ extends RefCounted
 const VERSION:=1
 const L10N=preload("res://localization.gd")
 const UPGRADES=preload("res://harbor_upgrades.gd")
+const ENDLESS=preload("res://endless.gd")
 const FIELDS=[
  "cash","home_hp","enemy_hp","elapsed","enemy_timer","boss_state","flagship_phase",
  "wave_number","skill_cd","skill_timer","turrets","turret_timer","artillery_angle",
@@ -14,13 +15,13 @@ const FIELDS=[
  "battle_sinks","repaired_ships","warn_base","warn_air","air_seen_at","weather","speed",
  "camera_x","fleet_offset","dock_harbor","harbor_defenses","range_selected","turret_progress"
 ]
-const OPTIONAL_FIELDS={"battle_ships_lost":0,"battle_coins_earned":0.0,"upgrade_page":0}
+const OPTIONAL_FIELDS={"battle_ships_lost":0,"battle_coins_earned":0.0,"upgrade_page":0,"wave_phase":0,"wave_timer":0.0,"wave_queue":[],"endless_bosses":0,"endless_boss_uid":-1,"endless_warning_timer":0.0}
 const ARRAYS=["lv","harbor_progress","formation_serial","defense_counts","defense_cool","squadron","units","orders","wrecks","effects","muzzle_glows"]
 
 static func capture(b) -> Dictionary:
  var snapshot: Dictionary={"version":VERSION,"rng_seed":b.rng.seed,"rng_state":b.rng.state,"losses":b.battle_advice.losses.duplicate(),"sinking":b.sinking.duplicate(true)}
  for field in FIELDS: snapshot[field]=b.get(field)
- for field in OPTIONAL_FIELDS: snapshot[field]=b.get(field)
+ for field in OPTIONAL_FIELDS: snapshot[field]=b.get(field).duplicate() if field=="wave_queue" else b.get(field)
  for field in ARRAYS: snapshot[field]=b.get(field).duplicate(true)
  var shared_patterns: Array[Dictionary]=[]
  for name in ["projectiles","flights"]:
@@ -60,6 +61,14 @@ static func valid(snapshot: Variant) -> bool:
  if snapshot.lv.size() not in [6,UPGRADES.COUNT] or snapshot.harbor_progress.size()!=6: return false
  for value in snapshot.lv+snapshot.harbor_progress:
   if not (value is int or value is float) or not is_finite(float(value)): return false
+ if snapshot.has("wave_queue"):
+  if not snapshot.wave_queue is Array or snapshot.wave_queue.size()>ENDLESS.MAX_QUEUE: return false
+  for kind in snapshot.wave_queue:
+   if not (kind is int or kind is float) or not is_finite(float(kind)) or int(kind)!=kind or kind<0 or kind>=25: return false
+ for field in ["wave_phase","wave_timer","endless_bosses","endless_boss_uid","endless_warning_timer"]:
+  if snapshot.has(field):
+   var value: Variant=snapshot[field]
+   if not (value is int or value is float) or not is_finite(float(value)): return false
  if snapshot.units.size()>140 or snapshot.projectiles.size()>520 or snapshot.orders.size()>18 or snapshot.flights.size()>48: return false
  for unit in snapshot.units:
   if not unit is Dictionary or not unit.has("kind") or not unit.has("uid") or not unit.has("hp") or not unit.has("x"): return false
@@ -76,7 +85,16 @@ static func restore(b,snapshot: Dictionary, pause_after: bool=true) -> bool:
  for field in FIELDS:
   if field not in ["camera_x","fleet_offset","dock_harbor","harbor_defenses","range_selected"]: b.set(field,snapshot[field])
  for field in OPTIONAL_FIELDS:
-  if field!="upgrade_page": b.set(field,snapshot.get(field,OPTIONAL_FIELDS[field]))
+  if field not in ["upgrade_page","wave_phase","wave_timer","wave_queue","endless_bosses","endless_boss_uid","endless_warning_timer"]: b.set(field,snapshot.get(field,OPTIONAL_FIELDS[field]))
+ b.wave_number=clampi(b.wave_number,1,99999)
+ b.wave_phase=clampi(int(snapshot.get("wave_phase",0)),0,1)
+ b.wave_timer=clampf(float(snapshot.get("wave_timer",0.0)),0.0,ENDLESS.BREAK_SECONDS)
+ b.wave_queue.clear()
+ for kind in snapshot.get("wave_queue",[]):
+  if kind in b.DEPLOY_IDS and b.stage>=b.UNLOCK[kind]: b.wave_queue.append(int(kind))
+ b.endless_bosses=clampi(int(snapshot.get("endless_bosses",0)),0,99999)
+ b.endless_boss_uid=maxi(-1,int(snapshot.get("endless_boss_uid",-1)))
+ b.endless_warning_timer=clampf(float(snapshot.get("endless_warning_timer",0.0)),0.0,ENDLESS.WARNING_SECONDS)
  var classic: bool=not b.classic_pacing.is_empty()
  b.lv.assign(UPGRADES.normalize(snapshot.lv,classic))
  for i in range(6): b.harbor_progress[i]=clampf(float(snapshot.harbor_progress[i]),0.0,5.0)
@@ -91,6 +109,21 @@ static func restore(b,snapshot: Dictionary, pause_after: bool=true) -> bool:
  b.battle_advice.losses.assign(snapshot.losses)
  var by_uid: Dictionary={}
  for u in b.units: by_uid[u.uid]=u
+ if b.survival:
+  if not snapshot.has("wave_queue"):
+   # Old timer-based survival: preserve elapsed/count and existing ships, seed
+   # the current real wave once rather than granting a free clear.
+   b.start_endless_wave()
+  elif ENDLESS.is_boss_wave(b.wave_number) and b.boss_state==1 and by_uid.has(b.endless_boss_uid):
+   b.boss_name=ENDLESS.boss_name(b.wave_number)
+   b.boss_kind=ENDLESS.boss_kind(b.wave_number)
+   b.encounter=ENDLESS.boss_encounter(b.wave_number)
+  else:
+   b.encounter=b.ENCOUNTER.STOCK
+   b.flagship_phase=0
+   if b.boss_state==1:
+    b.boss_state=0
+    b.endless_boss_uid=-1
  var patterns: Array=snapshot.patterns.duplicate(true)
  for name in ["projectiles","flights"]:
   var rebuilt: Array[Dictionary]=[]

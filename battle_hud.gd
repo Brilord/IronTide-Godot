@@ -1,6 +1,7 @@
 extends RefCounted
 const L10N=preload("res://localization.gd")
 const BEGINNER=preload("res://beginner_ui.gd")
+const ENDLESS=preload("res://endless.gd")
 const HARBOR_CONTROLS=preload("res://harbor_controls.gd")
 ## Format battle HUD values and refresh controls from session state.
 
@@ -49,7 +50,7 @@ static func draw_objective_status(battle):
  battle.hud.text=L10N.t("STAGE %02d  |  COINS %d/%d  |  BASE %d%%  |  ENEMY %d%%") % [battle.stage,int(battle.cash),int(battle.capacity()),int(maxf(0,battle.home_hp)/battle.max_home()*100),int(maxf(0,battle.enemy_hp)/battle.max_enemy()*100)]
  if battle.training: battle.hud.text=L10N.t("LEARN TO PLAY    |    COINS %d")%int(battle.cash)
  if battle.hacked_mode: battle.hud.text=L10N.t("HACKED MODE  |  FREE FLEET  |  ENEMY %d%%")%int(maxf(0,battle.enemy_hp)/battle.max_enemy()*100)
- if battle.survival: battle.hud.text=L10N.t("SURVIVAL WAVE %d  |  COINS %d  |  BASE %d%%")%[battle.wave_number,int(battle.cash),int(maxf(0,battle.home_hp)/battle.max_home()*100)]
+ if battle.survival: battle.hud.text=ENDLESS.headline(battle.wave_number,battle.wave_phase,battle.wave_timer,battle.endless_best,int(battle.cash),int(maxf(0,battle.home_hp)/battle.max_home()*100))
  if battle.mission!=battle.OBJ.SIEGE:
   var status: String=""
   match battle.mission:
@@ -64,7 +65,7 @@ static func draw_objective_status(battle):
  var msg=L10N.t("Goal: Sink the flagship, then defeat the enemy base.")
  if not battle.classic_pacing.is_empty() and battle.boss_state==0: msg=L10N.t("Damage the enemy harbor to draw out %s.")%battle.boss_name
  if battle.projectile_drill: msg=L10N.t("Projectile drill: watch the splash, bubbles and underwater burst.")
- if battle.survival: msg=L10N.t("Goal: Survive as many waves as you can.")
+ if battle.survival: msg=L10N.t("Goal: Survive the waves — a boss every 5 waves.")
  elif battle.boss_state==1: msg=L10N.t("Goal: Sink the flagship (%s) — harbor shielded.") % battle.boss_name
  elif battle.boss_state==2: msg=L10N.t("Goal: Defeat the enemy base.")
  if battle.mission!=battle.OBJ.SIEGE: msg=["",L10N.t("Goal: Get two transports to the green marker."),L10N.t("Goal: Protect your harbor until dawn."),L10N.t("Goal: Keep the orange zone clear while your harbor repairs.")][battle.mission]
@@ -76,7 +77,27 @@ static func draw_objective_status(battle):
  var notice_visible: bool=battle.harbor_notice_time>0.0 and battle.result=="" and (not battle.paused or battle.dock_harbor)
  if notice_visible: msg=battle.harbor_notice
  battle.message.text=L10N.t("Practice battle  ·  Tap the highlighted button") if battle.training and not (notice_visible and battle.dock_harbor) else msg
- battle.message.add_theme_color_override("font_color",battle.UI.GOLD if notice_visible and battle.dock_harbor else battle.UI.DIM)
+ battle.message.add_theme_color_override("font_color",battle.UI.GOLD if notice_visible and (battle.dock_harbor or battle.survival) else battle.UI.DIM)
+ if battle.survival:
+  battle.UI.fit_rect_label(battle.hud,Rect2(90,4,637,27),battle.hud.text,17)
+  battle.UI.fit_rect_label(battle.message,Rect2(90,31,652,27),battle.message.text,14)
+  refresh_endless_overlay(battle)
+
+static func refresh_endless_overlay(battle):
+ if not is_instance_valid(battle.endless_panel): return
+ var boss: Dictionary={}
+ for u in battle.units:
+  if u.uid==battle.endless_boss_uid and u.boss and u.hp>0.0:
+   boss=u
+   break
+ battle.endless_panel.visible=battle.result=="" and battle.wave_phase==0 and not boss.is_empty()
+ if not battle.endless_panel.visible: return
+ var warning: bool=battle.endless_warning_timer>0.0
+ var caption: String=L10N.t("WARNING · BOSS INBOUND") if warning else ENDLESS.boss_name(battle.wave_number)+("  ·  "+L10N.t("P%d")%battle.flagship_phase)
+ battle.UI.fit_rect_label(battle.endless_title,Rect2(12,1,614,36),caption,19)
+ battle.endless_title.modulate.a=(.76+.24*absf(sin(battle.endless_warning_timer*6.0))) if warning and not battle.reduced_effects else 1.0
+ battle.endless_bar.visible=not warning
+ battle.endless_bar.value=100.0*maxf(0.0,boss.hp)/boss.max_hp
 
 static func refresh_ship_cards(battle):
  var counts := {}

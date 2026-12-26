@@ -127,7 +127,7 @@ func run():
   menu.start_battle()
   b=menu.battle
   b.set_process(false)
-  finish(b,true)
+  finish(b,mode!="survival")
   check(not b.debrief_next.visible,"next hidden for "+mode)
   if mode=="campaign": check(b.debrief_complete.visible,"final operation note")
   leave(menu)
