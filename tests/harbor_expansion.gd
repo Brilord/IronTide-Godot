@@ -137,7 +137,7 @@ func audit_page(b,lang: String):
   var idx: int=b.upgrade_buttons.find(c)
   var cap: Label=H.card_caption(c)
   check(c.get_rect().size==Vector2(181,110) and Rect2(0,0,1152,648).encloses(Rect2(c.position+b.upgrade_window.position,c.size)),"fixed touch rectangle")
-  check(cap.text.contains(L10N.t("Lv %d/%d")%[b.lv[idx],15]) and cap.text.contains(U.preview(idx,b.lv[idx])),"localized level and effect")
+  check(H.upgrade_rendered_text(c).contains(L10N.t("Lv %d/%d")%[b.lv[idx],15]) and H.upgrade_rendered_text(c).contains(U.preview(idx,b.lv[idx])),"localized level and effect")
   check(Rect2(Vector2.ZERO,c.size).encloses(cap.get_rect()) and cap.get_minimum_size().y<=cap.size.y,"entire caption fits")
   for line in cap.text.split("\n"):
    check(cap.get_theme_font("font").get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,cap.get_theme_font_size("font_size")).x<=cap.size.x,"font width "+line)
@@ -147,7 +147,7 @@ func audit_page(b,lang: String):
   var badge: Label=c.get_node("MaxBadge")
   check(badge.visible==(b.lv[idx]==15) and not c.disabled,"max badge and tappability")
   if badge.visible:
-   check(Rect2(Vector2.ZERO,c.size).encloses(badge.get_rect()) and not badge.get_rect().intersects(cap.get_rect()),"badge fits beside text")
+   check(Rect2(Vector2.ZERO,c.size).encloses(badge.get_rect()) and not H.upgrade_labels(c).any(func(line):return badge.get_rect().intersects(line.get_rect())),"badge fits beside text")
   for other in cards:
    if other!=c: check(not c.get_rect().intersects(other.get_rect()),"no overlap")
 
@@ -228,11 +228,14 @@ func run():
    b.lv.fill(l)
    b.update_hud()
    for c in b.upgrade_buttons:
-    var caption: Label=H.card_caption(c)
-    check(caption.get_minimum_size().y<=caption.size.y,"all levels font height")
-    for line in caption.text.split("
-"):
-     check(caption.get_theme_font("font").get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,caption.get_theme_font_size("font_size")).x<=caption.size.x,"all levels font width "+line)
+    var lines:=H.upgrade_labels(c)
+    for row in range(lines.size()):
+     var caption: Label=lines[row]
+     check(caption.get_minimum_size().y<=caption.size.y and Rect2(Vector2.ZERO,c.size).encloses(caption.get_rect()),"all levels font height")
+     check(caption.get_theme_font("font").get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,caption.get_theme_font_size("font_size")).x<=caption.size.x,"all levels font width "+caption.text)
+     for earlier in range(row):
+      check(not caption.get_rect().intersects(lines[earlier].get_rect()),"caption lines separate")
+     check(not caption.get_rect().intersects(c.get_node("LevelProgress").get_rect()),"caption leaves level bar clear")
  b.lv.assign([0,3,7,10,14,15,0,3,7,10,14,15])
  b.update_hud()
  var state:=CP.capture(b)

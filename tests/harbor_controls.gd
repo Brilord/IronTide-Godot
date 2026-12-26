@@ -73,6 +73,14 @@ func visible_layout(b):
   if fixed:
    check(c.get_minimum_size().y<=c.size.y and c.size==c.custom_minimum_size,"fixed control size "+caption.text)
    check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(caption.position,caption.size)) and caption.get_minimum_size().y<=caption.size.y,"entire rendered caption fits: "+caption.text+" size "+str(caption.size)+" minimum "+str(caption.get_minimum_size())+" fontsize "+str(fs))
+   if c.get_meta("upgrade_card",false):
+    var lines:=HARBOR.upgrade_labels(c)
+    for row in range(lines.size()):
+     var line: Label=lines[row]
+     check(Rect2(Vector2.ZERO,c.size).encloses(line.get_rect()) and line.get_minimum_size().y<=line.size.y,"upgrade line inside")
+     check(line.get_theme_font("font").get_string_size(line.text,HORIZONTAL_ALIGNMENT_LEFT,-1,line.get_theme_font_size("font_size")).x<=line.size.x,"upgrade line font width")
+     for earlier in range(row):
+      check(not line.get_rect().intersects(lines[earlier].get_rect()),"upgrade lines separate")
    var glyph: TextureRect=c.get_node("CardIcon")
    check(Rect2(Vector2.ZERO,c.size).encloses(Rect2(glyph.position,glyph.size)) and not Rect2(glyph.position,glyph.size).intersects(Rect2(caption.position,caption.size)),"icon inside card and separate from text")
 
@@ -86,7 +94,7 @@ func test_locale(b,language: String):
  b.set_dock(true)
  b.set_harbor_page(false)
  b.update_hud()
- check(HARBOR.card_caption(b.upgrade_buttons[0]).text==HARBOR.upgrade_caption(b,0,HARBOR.upgrade_state(b,0)) and HARBOR.card_caption(b.upgrade_buttons[0]).text.contains(L10N.t("SHORT %d")%45),"localized short supply card "+language)
+ check(HARBOR.upgrade_rendered_text(b.upgrade_buttons[0])==HARBOR.upgrade_caption(b,0,HARBOR.upgrade_state(b,0)) and HARBOR.upgrade_rendered_text(b.upgrade_buttons[0]).contains(L10N.t("SHORT %d")%45),"localized short supply card "+language)
  check(b.upgrade_buttons[0].modulate!=Color.WHITE,"short card dimmed")
  visible_layout(b)
  b.set_harbor_page(true)
@@ -106,8 +114,8 @@ func test_locale(b,language: String):
  b.lv[2]=3
  b.lv[4]=15
  b.update_hud()
- check(HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("Lv %d/%d")%[3,15]) and HARBOR.card_caption(b.upgrade_buttons[2]).text.contains(L10N.t("%d coins")%b.up_cost(2)),"current and next cost")
- check(HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("MAX")) and HARBOR.card_caption(b.upgrade_buttons[4]).text.contains(L10N.t("Lv %d/%d")%[15,15]),"max level")
+ check(HARBOR.upgrade_rendered_text(b.upgrade_buttons[2]).contains(L10N.t("Lv %d/%d")%[3,15]) and HARBOR.upgrade_rendered_text(b.upgrade_buttons[2]).contains(L10N.t("%d coins")%b.up_cost(2)),"current and next cost")
+ check(HARBOR.upgrade_rendered_text(b.upgrade_buttons[4]).contains(L10N.t("MAX")) and HARBOR.upgrade_rendered_text(b.upgrade_buttons[4]).contains(L10N.t("Lv %d/%d")%[15,15]),"max level")
  check(b.upgrade_buttons[4].get_node("MaxBadge").visible and b.upgrade_buttons[4].get_node("LevelProgress").value==15,"gold max badge and progress")
  b.change_upgrade_page(1)
  check(b.upgrade_page_label.text=="2/2" and b.upgrade_buttons[6].visible and not b.upgrade_buttons[0].visible,"page 2")
@@ -115,7 +123,7 @@ func test_locale(b,language: String):
  b.change_upgrade_page(-1)
  b.paused=true
  b.update_hud()
- check(HARBOR.card_caption(b.upgrade_buttons[0]).text.contains(L10N.t("PAUSED")) and not b.upgrade_buttons[0].disabled,"paused card remains tappable")
+ check(HARBOR.upgrade_rendered_text(b.upgrade_buttons[0]).contains(L10N.t("PAUSED")) and not b.upgrade_buttons[0].disabled,"paused card remains tappable")
  b.paused=false
 
 func run():

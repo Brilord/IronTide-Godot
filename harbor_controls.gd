@@ -58,7 +58,7 @@ static func upgrade_caption(b,index: int,state: Dictionary) -> String:
  var level: int=b.lv[index]
  var limit: int=b.upgrade_limit(index)
  var cost_line: String=state.state if state.cost=="" else state.cost+" · "+state.state
- return L10N.t(UPGRADES.NAMES[index])+"\n"+L10N.t("Lv %d/%d")%[level,limit]+"\n"+UPGRADES.preview(index,level,limit)+"\n"+cost_line
+ return L10N.t(UPGRADES.NAMES[index])+" · "+L10N.t("Lv %d/%d")%[level,limit]+"\n"+UPGRADES.preview(index,level,limit)+"\n"+cost_line
 
 static func card_caption(button: Button) -> Label:
  return button.get_node("CardCaption") as Label
@@ -93,7 +93,7 @@ static func format_control(button: Button,caption: String,default_size: int=15):
   button.size=button.custom_minimum_size
  var label:=card_caption(button)
  if label.text!=caption:
-  var target: Vector2=button.custom_minimum_size-Vector2(46,18 if button.get_meta("upgrade_card",false) else 8)
+  var target: Vector2=button.custom_minimum_size-Vector2(46,8)
   var font:=label.get_theme_font("font")
   var lines:=caption.split("\n")
   label.text=caption
@@ -118,9 +118,41 @@ static func format_card(button: Button,caption: String,state: Dictionary):
  button.modulate=Color.WHITE if state.reason=="" else Color(.72,.77,.81)
  button.set_meta("harbor_blocked",state.reason!="")
 
+# The 4.3 export font has a much taller native multiline Label minimum
+# than newer versions. Three independently measured one-line labels keep
+# all information visible while retaining the original 181x110 tap target.
+static func upgrade_labels(button: Button) -> Array[Label]:
+ return [card_caption(button),button.get_node("EffectCaption") as Label,button.get_node("PriceCaption") as Label]
+
+static func upgrade_rendered_text(button: Button) -> String:
+ var lines: Array[String]=[]
+ for label in upgrade_labels(button):
+  if label.text!="": lines.append(label.text)
+ return "\n".join(lines)
+
+static func fit_upgrade_line(label: Label,caption: String,area: Rect2):
+ if label.text==caption and label.size==area.size: return
+ label.text=caption
+ label.position=area.position
+ var font:=label.get_theme_font("font")
+ for candidate in range(15,8,-1):
+  label.add_theme_font_size_override("font_size",candidate)
+  label.size=area.size
+  if label.get_minimum_size().y<=area.size.y-1.0 and font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,candidate).x<=area.size.x-3.0: break
+ label.size=area.size
+
 static func format_upgrade_card(button: Button,caption: String,state: Dictionary,level: int,limit: int):
- format_card(button,caption,state)
  if not button.has_node("LevelProgress"):
+  format_control(button,"")
+  for key in ["EffectCaption","PriceCaption"]:
+   var line:=Label.new()
+   line.name=key
+   line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+   line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+   line.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+   line.clip_text=true
+   line.add_theme_color_override("font_color",UI.WHITE)
+   button.add_child(line)
   var bar:=ProgressBar.new()
   bar.name="LevelProgress"
   bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -129,17 +161,24 @@ static func format_upgrade_card(button: Button,caption: String,state: Dictionary
   bar.size=Vector2(165,5)
   UI.progress(bar,UI.GOLD)
   button.add_child(bar)
-  var badge:=UI.label(button,L10N.t("MAX"),Rect2(3,69,34,20),10,UI.GOLD)
+  var badge:=UI.label(button,L10N.t("MAX"),Rect2(3,68,34,30),10,UI.GOLD)
   badge.name="MaxBadge"
   badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ var lines:=caption.split("\n")
+ var labels:=upgrade_labels(button)
+ for i in range(3):
+  fit_upgrade_line(labels[i],lines[i] if i<lines.size() else "",Rect2(40,i*32,135,32))
+ button.disabled=false
+ button.modulate=Color.WHITE if state.reason=="" or state.maxed else Color(.72,.77,.81)
+ button.set_meta("harbor_blocked",state.reason!="")
+ button.size=button.custom_minimum_size
  var bar: ProgressBar=button.get_node("LevelProgress")
  bar.max_value=maxi(1,limit)
  bar.value=level
  var badge: Label=button.get_node("MaxBadge")
  badge.text=L10N.t("MAX")
  badge.visible=state.maxed and limit>0
- if badge.visible: button.modulate=Color.WHITE
 
 static func draw_selection(canvas: CanvasItem,b):
  if not b.dock_harbor or b.result!="" or b.projectile_drill or b.camera_x>190.0: return
